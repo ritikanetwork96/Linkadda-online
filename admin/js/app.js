@@ -6008,6 +6008,34 @@ function getProductEngagementMap() {
   return map;
 }
 
+window.toggleBlockTelegramUser = async function(tgUserId, btnEl) {
+  if (!tgUserId) return;
+  if (btnEl) btnEl.disabled = true;
+  try {
+    const res = await fetch('/api/auth/customer', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...getAdminAuthHeaders() },
+      body: JSON.stringify({ action: 'toggle-block', tgUserId: String(tgUserId) }),
+    });
+    const data = await res.json();
+    if (res.ok && data?.success) {
+      const isBlocked = Boolean(data.blocked);
+      if (btnEl) {
+        btnEl.textContent = isBlocked ? '✅ Unblock' : '🚫 Block';
+        btnEl.style.color = isBlocked ? '#10b981' : '#f87171';
+        btnEl.style.borderColor = isBlocked ? 'rgba(16,185,129,0.4)' : 'rgba(239,68,68,0.35)';
+      }
+      showToast(isBlocked ? `User ${tgUserId} blocked from Mini App` : `User ${tgUserId} unblocked`, isBlocked ? 'warning' : 'success');
+    } else {
+      showToast(data?.error || 'Failed to update block status', 'danger');
+    }
+  } catch (e) {
+    showToast('Error updating block status', 'danger');
+  } finally {
+    if (btnEl) btnEl.disabled = false;
+  }
+};
+
 function renderCatalogTabs() {
   const productsCount = listCollection('products').filter((item) => item.status !== 'deleted').length;
   const categoriesCount = listCollection('categories').filter((item) => item.status !== 'deleted').length;
@@ -9062,6 +9090,9 @@ function renderTelegramUsersTableList(users = [], filter = '') {
                   ` : ''}
                   <button type="button" class="btn btn-ghost btn-sm" onclick="navigator.clipboard.writeText('${escapeHtml(String(u.id))}'); showToast('User ID copied: ${escapeHtml(String(u.id))}', 'info');" style="font-size: 11.5px; padding: 5px 10px; border-radius: 6px; border: 1px solid var(--border); display: inline-flex; align-items: center; gap: 4px;">
                     <i data-lucide="copy" style="width: 12px; height: 12px;"></i> Copy ID
+                  </button>
+                  <button type="button" class="btn btn-ghost btn-sm" onclick="window.toggleBlockTelegramUser && window.toggleBlockTelegramUser('${escapeHtml(String(u.id))}', this)" style="font-size: 11.5px; padding: 5px 10px; border-radius: 6px; border: 1px solid rgba(239, 68, 68, 0.35); color: #f87171; display: inline-flex; align-items: center; gap: 4px;">
+                    🚫 Block / Unblock
                   </button>
                 </div>
               </div>

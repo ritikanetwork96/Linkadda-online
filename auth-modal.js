@@ -2336,8 +2336,24 @@ export async function initTelegramMiniAppSync() {
       }),
     });
 
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 403 && data?.blocked) {
+      let blk = document.getElementById('tgBlockedOverlay');
+      if (!blk) {
+        blk = document.createElement('div');
+        blk.id = 'tgBlockedOverlay';
+        blk.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:#09090f;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:28px;text-align:center;';
+        blk.innerHTML = `
+          <div style="width:68px;height:68px;border-radius:50%;background:rgba(239,68,68,0.15);border:1px solid rgba(239,68,68,0.4);display:flex;align-items:center;justify-content:center;font-size:30px;margin-bottom:16px;">🚫</div>
+          <h2 style="margin:0 0 8px;font-size:20px;font-weight:800;">Access Restricted</h2>
+          <p style="margin:0;font-size:13.5px;color:#94a3b8;max-width:320px;line-height:1.5;">Your Telegram account has been blocked from accessing this Mini App by the administrator.</p>
+        `;
+        document.body.appendChild(blk);
+        document.body.style.overflow = 'hidden';
+      }
+      return;
+    }
     if (!res.ok) return;
-    const data = await res.json();
     if (!data?.success || !data?.customer) return;
 
     const cust = data.customer;

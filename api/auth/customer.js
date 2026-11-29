@@ -207,6 +207,25 @@ export default async function handler(req, res) {
       body = body || {};
       const action = String(body.action || '').trim();
 
+      // --- ADMIN: BLOCK / UNBLOCK TELEGRAM USER FROM MINI APP ---
+      if (action === 'toggle-block') {
+        if (!await isAuthorizedAdmin(req)) {
+          return res.status(401).json({ error: 'Unauthorized' });
+        }
+        const tgUserId = String(body.tgUserId || '').trim();
+        if (!tgUserId) return res.status(400).json({ error: 'tgUserId is required' });
+        const uid = `tg_${tgUserId}`;
+        const existing = await fetchCustomerRecord(uid);
+        const nextBlocked = !Boolean(existing?.blocked);
+        const updated = {
+          ...(existing || { uid, tgUserId, provider: 'telegram', createdAt: Date.now() }),
+          blocked: nextBlocked,
+          updatedAt: Date.now(),
+        };
+        await saveCustomerRecord(uid, updated);
+        return res.status(200).json({ success: true, blocked: nextBlocked, customer: updated });
+      }
+
       // --- TELEGRAM MINI APP 0-CLICK AUTO-LOGIN & CROSS-DEVICE SYNC ---
       if (action === 'telegram-login' || action === 'sync-state' || action === 'update-profile') {
         const initData = String(body.initData || '').trim();
@@ -260,6 +279,10 @@ export default async function handler(req, res) {
         const tgUserId = String(verifiedUser.id);
         const uid = `tg_${tgUserId}`;
         const existing = await fetchCustomerRecord(uid);
+
+        if (existing?.blocked === true) {
+          return res.status(403).json({ error: 'Account blocked by administrator', blocked: true });
+        }
 
         if (action === 'update-profile') {
           if (!existing) return res.status(404).json({ error: 'Customer not found' });
