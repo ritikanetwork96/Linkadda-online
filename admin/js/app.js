@@ -9103,7 +9103,7 @@ function renderTelegramUsersTableList(users = [], filter = '') {
       </div>
     ` : `
       <!-- TABLE VIEW (Clean High-Contrast Full Data Table) -->
-      <div class="tg-subscribers-table-scroll" style="overflow-x: auto; width: 100%; -webkit-overflow-scrolling: touch; border-radius: 12px; border: 1px solid var(--border);">
+      <div class="tg-subscribers-table-scroll" onscroll="window.__tgSubScrollLeft = this.scrollLeft;" style="overflow-x: auto; width: 100%; -webkit-overflow-scrolling: touch; border-radius: 12px; border: 1px solid var(--border);">
         <table class="tg-subscribers-table" style="width: 100%; border-collapse: collapse; text-align: left; font-size: 12.5px;">
           <thead>
             <tr class="tg-table-head-row" style="border-bottom: 1px solid var(--border);">
@@ -13117,6 +13117,10 @@ function renderView(data) {
     else if (current === 'banner') html = renderSingleEditorPage('banner', singleEditors.banner, data.banner || {});
     else html = renderDashboard(data);
     viewRoot.innerHTML = html;
+    const tgScroll = viewRoot.querySelector('.tg-subscribers-table-scroll');
+    if (tgScroll && window.__tgSubScrollLeft) {
+      tgScroll.scrollLeft = window.__tgSubScrollLeft;
+    }
     if (savedScrollY > 0) {
       window.scrollTo({ top: savedScrollY, behavior: 'instant' });
     }
