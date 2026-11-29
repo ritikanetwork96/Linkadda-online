@@ -11179,7 +11179,7 @@ function renderOrdersManagementView(data = {}, fullData = {}) {
             </div>
             <div>
               <div style="font-weight: 750; color: #f87171; font-size: 14px;">Trash / Deleted Orders (${items.length} items)</div>
-              <div style="font-size: 12px; color: var(--muted); margin-top: 2px;">Orders deleted from active tabs are held here. You can restore them back or permanently wipe them from the database.</div>
+              <div style="font-size: 12px; color: var(--muted); margin-top: 2px;">Orders deleted from active tabs are held here for 15 days, then automatically permanently deleted from everywhere.</div>
             </div>
           </div>
           ${items.length ? `
@@ -13056,7 +13056,23 @@ function renderView(data) {
     else if (current === 'media') html = renderMediaView(getAllUnifiedMediaItems(data || {}));
     else if (current === 'settings') html = renderSettingsManagementView(data.settings || {}, data || {});
     else if (current === 'payment') html = renderPaymentManagementView(data.payment || {}, data || {});
-    else if (current === 'orders') html = renderOrdersManagementView(data.orders || {}, data || {});
+    else if (current === 'orders') {
+      if (!window.__trashPurgeChecked) {
+        window.__trashPurgeChecked = true;
+        const FIFTEEN_DAYS_MS = 15 * 24 * 60 * 60 * 1000;
+        const nowTs = Date.now();
+        listCollection('orders').forEach((ord) => {
+          if (!ord) return;
+          const st = String(ord.status || ord.orderStatus || '').toLowerCase();
+          if (st !== 'trash') return;
+          const delTs = Number(ord.deletedAt || 0) || new Date(ord.updated_at || ord.updatedAt || 0).getTime() || 0;
+          if (delTs > 0 && (nowTs - delTs) >= FIFTEEN_DAYS_MS) {
+            deleteRecord('orders', ord.id, true).catch(() => {});
+          }
+        });
+      }
+      html = renderOrdersManagementView(data.orders || {}, data || {});
+    }
     else if (current === 'telegram') html = renderTelegramBotPageView(data);
     else if (current === 'welcome') {
       _tgBotData.activeTab = 'tgTabWelcome';
