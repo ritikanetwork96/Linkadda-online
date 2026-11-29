@@ -7630,6 +7630,52 @@ body.in-search-view #fkMobileAppbar,
   box-shadow: 0 6px 20px rgba(225, 29, 72, 0.38) !important;
 }
 
+/* ================================================================ */
+/* DESKTOP / PC VIEWPORT POLISH (992px+)                            */
+/* ================================================================ */
+@media (min-width: 992px) {
+  .fk-header-inner {
+    max-width: 1320px !important;
+    margin: 0 auto !important;
+    padding: 10px 24px !important;
+  }
+
+  .recently-viewed-section .container,
+  #appStorefrontView .container {
+    max-width: 1320px !important;
+    margin: 0 auto !important;
+    padding-left: 24px !important;
+    padding-right: 24px !important;
+  }
+
+  #categoriesGrid,
+  .categories-grid {
+    display: grid !important;
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    gap: 20px !important;
+  }
+
+  .fk-card {
+    border-radius: 18px !important;
+    transition: transform 0.24s ease, box-shadow 0.24s ease, border-color 0.24s ease !important;
+  }
+
+  .fk-card:hover {
+    transform: translateY(-4px) !important;
+    box-shadow: 0 14px 32px rgba(0, 0, 0, 0.35) !important;
+    border-color: rgba(255, 42, 141, 0.45) !important;
+  }
+}
+
+@media (min-width: 1360px) {
+  #categoriesGrid,
+  .categories-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+    gap: 22px !important;
+  }
+}
+
+
 
 [data-theme="light"] .fk-pv-shelf-section {
   border-top-color: rgba(0, 0, 0, 0.08);
