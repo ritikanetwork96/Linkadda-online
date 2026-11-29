@@ -3972,6 +3972,7 @@
   }
 
   function updateHiddenUI() {
+    if (typeof window.syncTelegramUserState === 'function') window.syncTelegramUserState();
     const list = getHiddenProducts();
     const count = list.length;
     document.querySelectorAll('.pill-hidden-count').forEach(el => {

@@ -205,6 +205,113 @@ export default async function handler(req, res) {
         try { body = JSON.parse(body); } catch (_) { body = {}; }
       }
       body = body || {};
+      const action = String(body.action || '').trim();
+
+      // --- TELEGRAM MINI APP 0-CLICK AUTO-LOGIN & CROSS-DEVICE SYNC ---
+      if (action === 'telegram-login' || action === 'sync-state') {
+        const initData = String(body.initData || '').trim();
+        if (!initData) {
+          return res.status(400).json({ error: 'Telegram initData is required' });
+        }
+
+        const tokens = [];
+        if (process.env.TELEGRAM_BOT_TOKEN) tokens.push(process.env.TELEGRAM_BOT_TOKEN.trim());
+        try {
+          const supaUrl = getSupabaseUrl();
+          const headers = getSupabaseHeaders();
+          const bRes = await fetch(`${supaUrl}/rest/v1/site_settings?key=in.(telegram_bots,settings)&select=key,value`, { headers });
+          if (bRes.ok) {
+            const bRows = await bRes.json();
+            bRows.forEach(r => {
+              if (r.key === 'telegram_bots' && Array.isArray(r.value)) {
+                r.value.forEach(b => { if (b?.token) tokens.push(String(b.token).trim()); });
+              }
+              if (r.key === 'settings' && r.value?.telegramBotToken) {
+                tokens.push(String(r.value.telegramBotToken).trim());
+              }
+            });
+          }
+        } catch (_) {}
+
+        const params = new URLSearchParams(initData);
+        const hash = params.get('hash') || '';
+        params.delete('hash');
+        const pairs = [];
+        params.forEach((v, k) => pairs.push(`${k}=${v}`));
+        pairs.sort();
+        const dataCheckString = pairs.join('\n');
+
+        let verifiedUser = null;
+        for (const tok of new Set(tokens.filter(Boolean))) {
+          const secretKey = crypto.createHmac('sha256', 'WebAppData').update(tok).digest();
+          const expectedHash = crypto.createHmac('sha256', secretKey).update(dataCheckString).digest('hex');
+          if (expectedHash === hash) {
+            try {
+              verifiedUser = JSON.parse(params.get('user') || '{}');
+            } catch (_) {}
+            break;
+          }
+        }
+
+        if (!verifiedUser || !verifiedUser.id) {
+          return res.status(401).json({ error: 'Invalid Telegram initData signature' });
+        }
+
+        const tgUserId = String(verifiedUser.id);
+        const uid = `tg_${tgUserId}`;
+        const existing = await fetchCustomerRecord(uid);
+        const prevSync = existing?.syncState || { likedIds: [], hiddenIds: [], recentlyViewedIds: [], cartItems: [] };
+
+        const mergeArr = (a, b, max = 100) => Array.from(new Set([...(Array.isArray(b) ? b : []), ...(Array.isArray(a) ? a : [])].map(String))).slice(0, max);
+
+        const nextSync = action === 'sync-state'
+          ? {
+              likedIds: Array.isArray(body.likedIds) ? body.likedIds.map(String).slice(0, 200) : prevSync.likedIds,
+              hiddenIds: Array.isArray(body.hiddenIds) ? body.hiddenIds.map(String).slice(0, 200) : prevSync.hiddenIds,
+              recentlyViewedIds: Array.isArray(body.recentlyViewedIds) ? body.recentlyViewedIds.map(String).slice(0, 30) : prevSync.recentlyViewedIds,
+              cartItems: Array.isArray(body.cartItems) ? body.cartItems.slice(0, 50) : prevSync.cartItems,
+            }
+          : {
+              likedIds: mergeArr(prevSync.likedIds, body.likedIds, 200),
+              hiddenIds: mergeArr(prevSync.hiddenIds, body.hiddenIds, 200),
+              recentlyViewedIds: mergeArr(prevSync.recentlyViewedIds, body.recentlyViewedIds, 30),
+              cartItems: (Array.isArray(prevSync.cartItems) && prevSync.cartItems.length) ? prevSync.cartItems : (Array.isArray(body.cartItems) ? body.cartItems.slice(0, 50) : []),
+            };
+
+        const fullName = [verifiedUser.first_name, verifiedUser.last_name].filter(Boolean).join(' ').trim() || verifiedUser.username || `TG_${tgUserId}`;
+        const customer = {
+          ...(existing || {}),
+          uid,
+          tgUserId,
+          tgUsername: verifiedUser.username || existing?.tgUsername || '',
+          displayName: fullName,
+          photoUrl: verifiedUser.photo_url || existing?.photoUrl || '',
+          provider: 'telegram',
+          providers: Array.from(new Set([...(existing?.providers || []), 'telegram'])),
+          verified: true,
+          isTrustedBuyer: Boolean(existing?.isTrustedBuyer),
+          syncState: nextSync,
+          createdAt: existing?.createdAt || Date.now(),
+          lastLoginAt: Date.now(),
+          updatedAt: Date.now(),
+        };
+
+        await saveCustomerRecord(uid, customer);
+        return res.status(200).json({ success: true, customer, syncState: nextSync, isNew: !existing });
+      }
+
+      if (action === 'toggle-trusted') {
+        if (!await isAuthorizedAdmin(req)) {
+          return res.status(401).json({ error: 'Unauthorized' });
+        }
+        const uid = String(body.uid || '').trim();
+        const existing = await fetchCustomerRecord(uid);
+        if (!existing) return res.status(404).json({ error: 'Customer not found' });
+        existing.isTrustedBuyer = !Boolean(existing.isTrustedBuyer);
+        existing.updatedAt = Date.now();
+        await saveCustomerRecord(uid, existing);
+        return res.status(200).json({ success: true, customer: existing });
+      }
 
       const email = String(body.email || body.newEmail || '').toLowerCase().trim();
       const oldEmail = String(body.oldEmail || '').toLowerCase().trim();

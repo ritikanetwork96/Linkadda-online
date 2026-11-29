@@ -2298,6 +2298,98 @@ window.addEventListener('resize', () => {
   }
 }, { passive: true });
 
+// ============================================================================
+// TELEGRAM MINI APP 0-CLICK AUTO-LOGIN & CROSS-DEVICE DATA SYNC
+// ============================================================================
+let __tgSyncTimer = null;
+
+function readJsonStorageArr(key) {
+  try {
+    const val = JSON.parse(localStorage.getItem(key) || '[]');
+    return Array.isArray(val) ? val : [];
+  } catch (_) {
+    return [];
+  }
+}
+
+export async function initTelegramMiniAppSync() {
+  try {
+    const tgApp = window.Telegram && window.Telegram.WebApp;
+    const initData = tgApp && typeof tgApp.initData === 'string' ? tgApp.initData.trim() : '';
+    if (!initData) return;
+
+    const likedIds = readJsonStorageArr('linkadda_wishlist_v1');
+    const hiddenIds = readJsonStorageArr('linkadda_hidden_products_v1');
+    const recentlyViewedIds = readJsonStorageArr('linkadda_recently_viewed_v1');
+    const cartItems = readJsonStorageArr('linkadda_cart_v1');
+
+    const res = await fetch('/api/auth/customer', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'telegram-login',
+        initData,
+        likedIds,
+        hiddenIds,
+        recentlyViewedIds,
+        cartItems,
+      }),
+    });
+
+    if (!res.ok) return;
+    const data = await res.json();
+    if (!data?.success || !data?.customer) return;
+
+    const cust = data.customer;
+    if (cust.tgUserId) localStorage.setItem('linkadda_tg_user_id', String(cust.tgUserId));
+    if (cust.tgUsername) localStorage.setItem('linkadda_tg_username', String(cust.tgUsername));
+    if (cust.displayName) localStorage.setItem('linkadda_tg_display_name', String(cust.displayName));
+
+    const sync = data.syncState || {};
+    if (Array.isArray(sync.likedIds)) localStorage.setItem('linkadda_wishlist_v1', JSON.stringify(sync.likedIds));
+    if (Array.isArray(sync.hiddenIds)) localStorage.setItem('linkadda_hidden_products_v1', JSON.stringify(sync.hiddenIds));
+    if (Array.isArray(sync.recentlyViewedIds)) localStorage.setItem('linkadda_recently_viewed_v1', JSON.stringify(sync.recentlyViewedIds));
+    if (Array.isArray(sync.cartItems) && sync.cartItems.length && !cartItems.length) {
+      localStorage.setItem('linkadda_cart_v1', JSON.stringify(sync.cartItems));
+    }
+
+    if (typeof window.renderRecentlyViewedShelf === 'function') window.renderRecentlyViewedShelf();
+    if (typeof window.renderLiveGrid === 'function') window.renderLiveGrid();
+    syncUserOrdersWithFirebase().catch(() => {});
+  } catch (_) {}
+}
+
+window.syncTelegramUserState = function() {
+  const tgApp = window.Telegram && window.Telegram.WebApp;
+  const initData = tgApp && typeof tgApp.initData === 'string' ? tgApp.initData.trim() : '';
+  if (!initData) return;
+
+  if (__tgSyncTimer) clearTimeout(__tgSyncTimer);
+  __tgSyncTimer = setTimeout(() => {
+    fetch('/api/auth/customer', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'sync-state',
+        initData,
+        likedIds: readJsonStorageArr('linkadda_wishlist_v1'),
+        hiddenIds: readJsonStorageArr('linkadda_hidden_products_v1'),
+        recentlyViewedIds: readJsonStorageArr('linkadda_recently_viewed_v1'),
+        cartItems: readJsonStorageArr('linkadda_cart_v1'),
+      }),
+    }).catch(() => {});
+  }, 900);
+};
+
+if (typeof document !== 'undefined') {
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => initTelegramMiniAppSync());
+  } else {
+    initTelegramMiniAppSync();
+  }
+}
+
+
 
 
 
