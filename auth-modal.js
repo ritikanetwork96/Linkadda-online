@@ -2344,6 +2344,8 @@ export async function initTelegramMiniAppSync() {
     if (cust.tgUserId) localStorage.setItem('linkadda_tg_user_id', String(cust.tgUserId));
     if (cust.tgUsername) localStorage.setItem('linkadda_tg_username', String(cust.tgUsername));
     if (cust.displayName) localStorage.setItem('linkadda_tg_display_name', String(cust.displayName));
+    if (cust.country) localStorage.setItem('linkadda_tg_country', String(cust.country));
+    renderTelegramProfileBanner(cust);
 
     const sync = data.syncState || {};
     if (Array.isArray(sync.likedIds)) localStorage.setItem('linkadda_wishlist_v1', JSON.stringify(sync.likedIds));
@@ -2379,6 +2381,56 @@ window.syncTelegramUserState = function() {
       }),
     }).catch(() => {});
   }, 900);
+};
+
+function renderTelegramProfileBanner(cust) {
+  const accountView = document.getElementById('appAccountView');
+  if (!accountView || !cust || !cust.tgUserId) return;
+  let card = document.getElementById('tgProfileInfoCard');
+  if (!card) {
+    card = document.createElement('div');
+    card.id = 'tgProfileInfoCard';
+    card.style.cssText = 'margin: 12px 16px; padding: 14px 16px; border-radius: 16px; background: linear-gradient(135deg, rgba(56,189,248,0.12), rgba(168,85,247,0.1)); border: 1px solid rgba(56,189,248,0.28); display: flex; align-items: center; justify-content: space-between; gap: 12px;';
+    const container = accountView.querySelector('.app-account-container, .account-page-content') || accountView;
+    const topbar = container.querySelector('.app-screen-topbar');
+    if (topbar && topbar.nextSibling) container.insertBefore(card, topbar.nextSibling);
+    else container.prepend(card);
+  }
+  const safeName = String(cust.displayName || 'Telegram User').replace(/</g, '&lt;');
+  const safeUid = String(cust.tgUserId).replace(/</g, '&lt;');
+  const safeCountry = cust.country ? ` · 🌍 ${String(cust.country).replace(/</g, '&lt;')}` : '';
+  const safeUser = cust.tgUsername ? ` (@${String(cust.tgUsername).replace(/</g, '&lt;')})` : '';
+  card.innerHTML = `
+    <div>
+      <div style="font-size: 14px; font-weight: 800; color: var(--la-text, #fff);">${safeName}${safeUser}</div>
+      <div style="font-size: 11.5px; color: #94a3b8; margin-top: 2px;">TG UID: <strong style="color:#38bdf8;">${safeUid}</strong>${safeCountry}</div>
+    </div>
+    <button type="button" onclick="window.editTelegramDisplayName && window.editTelegramDisplayName()" style="padding: 6px 12px; border-radius: 9999px; border: 1px solid rgba(56,189,248,0.35); background: rgba(56,189,248,0.15); color: #38bdf8; font-size: 11.5px; font-weight: 700; cursor: pointer;">
+      <i class="fa-solid fa-pen"></i> Edit Name
+    </button>
+  `;
+}
+
+window.editTelegramDisplayName = async function() {
+  const tgApp = window.Telegram && window.Telegram.WebApp;
+  const initData = tgApp && typeof tgApp.initData === 'string' ? tgApp.initData.trim() : '';
+  if (!initData) return;
+  const current = localStorage.getItem('linkadda_tg_display_name') || '';
+  const nextName = window.prompt('Enter your display name:', current);
+  if (!nextName || !nextName.trim()) return;
+  try {
+    const res = await fetch('/api/auth/customer', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'update-profile', initData, displayName: nextName.trim() }),
+    });
+    const data = await res.json();
+    if (res.ok && data?.success && data.customer) {
+      localStorage.setItem('linkadda_tg_display_name', data.customer.displayName);
+      renderTelegramProfileBanner(data.customer);
+      if (typeof showAppToast === 'function') showAppToast('✅ Profile name updated!');
+    }
+  } catch (_) {}
 };
 
 if (typeof document !== 'undefined') {

@@ -208,7 +208,7 @@ export default async function handler(req, res) {
       const action = String(body.action || '').trim();
 
       // --- TELEGRAM MINI APP 0-CLICK AUTO-LOGIN & CROSS-DEVICE SYNC ---
-      if (action === 'telegram-login' || action === 'sync-state') {
+      if (action === 'telegram-login' || action === 'sync-state' || action === 'update-profile') {
         const initData = String(body.initData || '').trim();
         if (!initData) {
           return res.status(400).json({ error: 'Telegram initData is required' });
@@ -260,6 +260,37 @@ export default async function handler(req, res) {
         const tgUserId = String(verifiedUser.id);
         const uid = `tg_${tgUserId}`;
         const existing = await fetchCustomerRecord(uid);
+
+        if (action === 'update-profile') {
+          if (!existing) return res.status(404).json({ error: 'Customer not found' });
+          const newName = String(body.displayName || '').trim().slice(0, 60);
+          if (!newName) return res.status(400).json({ error: 'Display name is required' });
+          existing.displayName = newName;
+          existing.updatedAt = Date.now();
+          await saveCustomerRecord(uid, existing);
+          return res.status(200).json({ success: true, customer: existing });
+        }
+
+        // Detect Country from headers or IP (1.5s timeout, non-blocking fallback)
+        let country = String(
+          req.headers['cf-ipcountry'] ||
+          req.headers['x-vercel-ip-country'] ||
+          existing?.country ||
+          ''
+        ).trim().toUpperCase();
+        if (!country || country === 'XX') {
+          try {
+            const fwd = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+            if (fwd && fwd !== '127.0.0.1' && fwd !== '::1') {
+              const gRes = await fetch(`https://ipapi.co/${encodeURIComponent(fwd)}/country/`, { signal: AbortSignal.timeout(1500) });
+              if (gRes.ok) {
+                const code = (await gRes.text()).trim().toUpperCase();
+                if (/^[A-Z]{2}$/.test(code)) country = code;
+              }
+            }
+          } catch (_) {}
+        }
+
         const prevSync = existing?.syncState || { likedIds: [], hiddenIds: [], recentlyViewedIds: [], cartItems: [] };
 
         const mergeArr = (a, b, max = 100) => Array.from(new Set([...(Array.isArray(b) ? b : []), ...(Array.isArray(a) ? a : [])].map(String))).slice(0, max);
@@ -284,7 +315,8 @@ export default async function handler(req, res) {
           uid,
           tgUserId,
           tgUsername: verifiedUser.username || existing?.tgUsername || '',
-          displayName: fullName,
+          displayName: existing?.displayName || fullName,
+          country: country || existing?.country || '',
           photoUrl: verifiedUser.photo_url || existing?.photoUrl || '',
           provider: 'telegram',
           providers: Array.from(new Set([...(existing?.providers || []), 'telegram'])),
