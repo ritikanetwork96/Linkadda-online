@@ -1757,16 +1757,46 @@
             <div class="fk-pv-shelf-track" id="fkPvRelatedTrack"></div>
           </section>
 
-          <!-- Smart Recommendations: New, Trending & Bestsellers -->
-          <section class="fk-pv-shelf-section" id="fkPvSuggestedSection" style="display: none;">
+          <!-- 1. Trending Deals Shelf -->
+          <section class="fk-pv-shelf-section" id="fkPvTrendingSection" style="display: none;">
             <div class="fk-pv-shelf-head">
               <div class="fk-pv-shelf-title-wrap">
                 <i class="fa-solid fa-fire" style="color: #f97316;"></i>
-                <h3 class="fk-pv-shelf-title">Recommended For You</h3>
+                <h3 class="fk-pv-shelf-title">Trending Deals</h3>
               </div>
-              <span class="fk-pv-shelf-tag">New • Trending • Bestsellers</span>
+              <button type="button" class="fk-pv-shelf-more-btn" onclick="window.closeFkProductPage && window.closeFkProductPage(); window.filterFkCategory && window.filterFkCategory('trending');">
+                <span>View More</span> <i class="fa-solid fa-chevron-right"></i>
+              </button>
             </div>
-            <div class="fk-pv-shelf-track" id="fkPvSuggestedTrack"></div>
+            <div class="fk-pv-shelf-track" id="fkPvTrendingTrack"></div>
+          </section>
+
+          <!-- 2. Bestsellers Shelf -->
+          <section class="fk-pv-shelf-section" id="fkPvBestsellersSection" style="display: none;">
+            <div class="fk-pv-shelf-head">
+              <div class="fk-pv-shelf-title-wrap">
+                <i class="fa-solid fa-crown" style="color: #eab308;"></i>
+                <h3 class="fk-pv-shelf-title">Bestsellers</h3>
+              </div>
+              <button type="button" class="fk-pv-shelf-more-btn" onclick="window.closeFkProductPage && window.closeFkProductPage(); window.filterFkCategory && window.filterFkCategory('bestsellers');">
+                <span>View More</span> <i class="fa-solid fa-chevron-right"></i>
+              </button>
+            </div>
+            <div class="fk-pv-shelf-track" id="fkPvBestsellersTrack"></div>
+          </section>
+
+          <!-- 3. New Arrivals Shelf -->
+          <section class="fk-pv-shelf-section" id="fkPvNewSection" style="display: none;">
+            <div class="fk-pv-shelf-head">
+              <div class="fk-pv-shelf-title-wrap">
+                <i class="fa-solid fa-wand-magic-sparkles" style="color: #06b6d4;"></i>
+                <h3 class="fk-pv-shelf-title">New Arrivals</h3>
+              </div>
+              <button type="button" class="fk-pv-shelf-more-btn" onclick="window.closeFkProductPage && window.closeFkProductPage(); window.filterFkCategory && window.filterFkCategory('new');">
+                <span>View More</span> <i class="fa-solid fa-chevron-right"></i>
+              </button>
+            </div>
+            <div class="fk-pv-shelf-track" id="fkPvNewTrack"></div>
           </section>
         </div>
       </div>
@@ -6388,6 +6418,11 @@
         }
       } else {
         records = records.filter(item => !hiddenList.includes(String(item.id)));
+        records.sort((a, b) => {
+          const scoreDiff = getTrendingScore(b) - getTrendingScore(a);
+          if (scoreDiff !== 0) return scoreDiff;
+          return compareCatalogSort(a, b);
+        });
       }
 
       if (!records.length) {

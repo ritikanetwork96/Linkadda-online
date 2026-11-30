@@ -1141,35 +1141,25 @@
       relSection.style.display = 'none';
     }
 
-    // 2. Suggested For You: New, Trending & Bestsellers (4 to 6 unique packs)
-    if (sugSection && sugTrack) {
-      const picks = [];
-      const addPicks = (list, label, cls, maxTake) => {
-        let taken = 0;
-        for (const p of (list || [])) {
-          if (!p) continue;
-          const pid = String(p.id || '').toLowerCase();
-          if (shownIds.has(pid)) continue;
-          shownIds.add(pid);
-          picks.push({ prod: p, label, cls });
-          taken++;
-          if (taken >= maxTake || picks.length >= 6) break;
-        }
-      };
-
-      if (typeof window.getCategoryProductsList === 'function') {
-        addPicks(window.getCategoryProductsList('new'), 'NEW', 'recom-badge', 2);
-        addPicks(window.getCategoryProductsList('trending'), 'TRENDING', 'recom-badge', 2);
-        addPicks(window.getCategoryProductsList('bestsellers'), 'BESTSELLER', 'recom-badge', 2);
-      }
-
-      if (picks.length > 0) {
-        sugTrack.innerHTML = picks.map(item => buildPvMiniCard(item.prod, item.label, item.cls)).join('');
-        sugSection.style.display = 'block';
+    // 2. Three Separate Shelves: Trending Deals, Bestsellers, New Arrivals
+    const renderSeparateShelf = (sectionId, trackId, listKey, badgeLabel) => {
+      const sec = document.getElementById(sectionId);
+      const trk = document.getElementById(trackId);
+      if (!sec || !trk) return;
+      const items = (typeof window.getCategoryProductsList === 'function' ? window.getCategoryProductsList(listKey) : [])
+        .filter(p => p && String(p.id || '').toLowerCase() !== currentId)
+        .slice(0, 6);
+      if (items.length > 0) {
+        trk.innerHTML = items.map(p => buildPvMiniCard(p, badgeLabel, 'recom-badge')).join('');
+        sec.style.display = 'block';
       } else {
-        sugSection.style.display = 'none';
+        sec.style.display = 'none';
       }
-    }
+    };
+
+    renderSeparateShelf('fkPvTrendingSection', 'fkPvTrendingTrack', 'trending', 'TRENDING');
+    renderSeparateShelf('fkPvBestsellersSection', 'fkPvBestsellersTrack', 'bestsellers', 'BESTSELLER');
+    renderSeparateShelf('fkPvNewSection', 'fkPvNewTrack', 'new', 'NEW');
   }
 
   // --- SIMULTANEOUS DUAL PRICING (INR & USD TOGETHER) ---
