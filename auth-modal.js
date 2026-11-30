@@ -2317,6 +2317,7 @@ export async function initTelegramMiniAppSync() {
     const tgApp = window.Telegram && window.Telegram.WebApp;
     const initData = tgApp && typeof tgApp.initData === 'string' ? tgApp.initData.trim() : '';
     if (!initData) return;
+    if (sessionStorage.getItem('linkadda_tg_synced_v1') === '1' && localStorage.getItem('linkadda_tg_user_id')) return;
 
     const likedIds = readJsonStorageArr('linkadda_wishlist_v1');
     const hiddenIds = readJsonStorageArr('linkadda_hidden_products_v1');
@@ -2361,6 +2362,7 @@ export async function initTelegramMiniAppSync() {
     if (cust.tgUsername) localStorage.setItem('linkadda_tg_username', String(cust.tgUsername));
     if (cust.displayName) localStorage.setItem('linkadda_tg_display_name', String(cust.displayName));
     if (cust.country) localStorage.setItem('linkadda_tg_country', String(cust.country));
+    sessionStorage.setItem('linkadda_tg_synced_v1', '1');
     renderTelegramProfileBanner(cust);
 
     const sync = data.syncState || {};

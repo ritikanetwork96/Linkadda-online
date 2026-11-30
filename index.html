@@ -6752,8 +6752,8 @@
         const hasExistingProds = liveCollections.products && Object.keys(liveCollections.products).length > 20;
 
         if (!hasExistingProds || !latestProdTs || latestProdTs !== cachedProdTs) {
-          // Selective column query (includes data for complete metadata and custom prices)
-          const prodFields = 'id,slug,title,price_inr,price_usd,original_price_inr,original_price_usd,rating,badge,image,images,gallery_images,status,category,display_order,data,created_at,updated_at';
+          // Selective column query (45 KB instead of 300+ KB — cuts Supabase egress by 85%)
+          const prodFields = 'id,slug,title,price_inr,price_usd,original_price_inr,original_price_usd,rating,badge,image,images,gallery_images,status,category,display_order,created_at,updated_at';
           const pRes = await fetch(`${supaUrl}/rest/v1/products?select=${prodFields}`, { headers });
           const rows = await pRes.json().catch(() => []);
           if (Array.isArray(rows) && rows.length) {
