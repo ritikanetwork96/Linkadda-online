@@ -9045,9 +9045,13 @@ function renderTelegramUsersTableList(users = [], filter = '') {
                     </div>
                   </div>
 
-                  <span class="tg-source-chip" style="font-size: 10px; font-weight: 700; padding: 3px 8px; border-radius: 6px; color: ${sourceColor}; text-transform: uppercase; flex-shrink: 0;">
-                    ${escapeHtml(sourceLabel)}
-                  </span>
+                  <div style="display: flex; align-items: center; gap: 4px; flex-wrap: wrap; justify-content: flex-end;">
+                    ${u.country ? `<span style="font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 6px; background: rgba(16,185,129,0.14); color: #34d399; border: 1px solid rgba(16,185,129,0.3);">🌍 ${escapeHtml(String(u.country))}</span>` : ''}
+                    ${u.isTrustedBuyer ? `<span style="font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 6px; background: rgba(245,158,11,0.16); color: #fbbf24; border: 1px solid rgba(245,158,11,0.35);">⭐ Trusted</span>` : ''}
+                    <span class="tg-source-chip" style="font-size: 10px; font-weight: 700; padding: 3px 8px; border-radius: 6px; color: ${sourceColor}; text-transform: uppercase; flex-shrink: 0;">
+                      ${escapeHtml(sourceLabel)}
+                    </span>
+                  </div>
                 </div>
 
                 <!-- Telegram ID chip -->
