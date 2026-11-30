@@ -1970,6 +1970,31 @@
     [data-theme="light"] #bannerSwitchSub {
       color: #64748b !important;
     }
+
+    /* ── EXPRESS CHECKOUT LUXURY UI & TYPOGRAPHY POLISH ── */
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif !important;
+    }
+    h1, h2, h3, .sec-title, .pay-amount-hero, .order-title {
+      font-family: 'Outfit', 'Inter', sans-serif !important;
+      letter-spacing: -0.02em;
+    }
+    .btn-proceed, .btn-submit-order, .upi-app-btn {
+      background: linear-gradient(135deg, #ff2a8d 0%, #8b5cf6 100%) !important;
+      border: none !important;
+      border-radius: 14px !important;
+      font-weight: 800 !important;
+      box-shadow: 0 8px 24px rgba(255, 42, 141, 0.35) !important;
+      transition: transform 0.2s ease, box-shadow 0.2s ease !important;
+    }
+    .btn-proceed:hover, .btn-submit-order:hover, .upi-app-btn:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 12px 28px rgba(255, 42, 141, 0.45) !important;
+    }
+    .qr-frame {
+      border-radius: 20px !important;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28) !important;
+    }
   </style>
 </head>
 <body>
@@ -2083,6 +2108,25 @@
 
     <button class="btn-proceed" onclick="gotoPayScreen()">
       <i class="fa-solid fa-lock"></i> Proceed to Payment
+    </button>
+    <script>
+      // Express Checkout: if only 1 method (e.g. UPI in INR mode) is rendered, auto-select & jump straight to QR + Screenshot screen
+      (function autoSkipSingleMethod() {
+        var tries = 0;
+        var t = setInterval(function() {
+          tries++;
+          var cards = document.querySelectorAll('#methodGrid .method-card, #methodGrid .pay-method-card');
+          var s1 = document.getElementById('screen1');
+          if (cards.length === 1 && s1 && s1.style.display !== 'none' && typeof window.gotoPayScreen === 'function') {
+            clearInterval(t);
+            cards[0].click();
+            setTimeout(function() { window.gotoPayScreen(); }, 60);
+          } else if (cards.length > 1 || tries > 20) {
+            clearInterval(t);
+          }
+        }, 120);
+      })();
+    </script>
     </button>
 
     <div class="trust-row">
