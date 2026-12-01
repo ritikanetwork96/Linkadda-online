@@ -3,66 +3,208 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Secure Payment Redirect</title>
+  <title>Secure UPI Payment</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
   <style>
+    * { box-sizing: border-box; }
     body {
       margin: 0;
       min-height: 100vh;
       display: flex;
-      flex-direction: column;
       align-items: center;
       justify-content: center;
-      background: #0b0f19;
+      background: radial-gradient(circle at top, #181326 0%, #09090f 70%);
       color: #f8fafc;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      text-align: center;
-      padding: 24px;
+      padding: 18px;
     }
-    .spinner {
-      width: 42px;
-      height: 42px;
-      border: 3px solid rgba(255, 255, 255, 0.15);
-      border-top-color: #ff2a8d;
-      border-radius: 50%;
-      animation: spin 0.8s linear infinite;
+    .card {
+      width: 100%;
+      max-width: 390px;
+      background: rgba(20, 18, 32, 0.94);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-top: 2px solid #8b5cf6;
+      border-radius: 22px;
+      padding: 24px 20px;
+      text-align: center;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 12px;
+      border-radius: 999px;
+      background: rgba(16, 185, 129, 0.12);
+      border: 1px solid rgba(16, 185, 129, 0.3);
+      color: #34d399;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.05em;
       margin-bottom: 16px;
     }
-    @keyframes spin { to { transform: rotate(360deg); } }
-    .btn {
-      margin-top: 16px;
-      padding: 12px 24px;
-      border-radius: 12px;
-      background: linear-gradient(135deg, #ff2a8d, #8b5cf6);
+    .app-icon {
+      width: 58px;
+      height: 58px;
+      border-radius: 16px;
+      margin: 0 auto 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 24px;
+      font-weight: 900;
+      color: #fff;
+      background: #5f259f;
+      box-shadow: 0 10px 25px rgba(95, 37, 159, 0.45);
+    }
+    h1 { margin: 0 0 6px; font-size: 20px; font-weight: 800; }
+    .sub { margin: 0 0 18px; font-size: 12.5px; color: #94a3b8; }
+    .amt-box {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 16px;
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px dashed rgba(255, 255, 255, 0.14);
+      margin-bottom: 14px;
+    }
+    .amt-val { font-size: 22px; font-weight: 900; color: #10b981; }
+    .btn-primary {
+      display: block;
+      width: 100%;
+      padding: 13px 16px;
+      border-radius: 14px;
+      background: linear-gradient(135deg, #6366f1, #8b5cf6);
       color: #fff;
       text-decoration: none;
-      font-weight: 700;
+      font-weight: 800;
       font-size: 14px;
-      display: none;
+      margin-bottom: 10px;
+      box-shadow: 0 8px 22px rgba(99, 102, 241, 0.35);
+    }
+    .btn-secondary {
+      display: block;
+      width: 100%;
+      padding: 12px 16px;
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      color: #e2e8f0;
+      text-decoration: none;
+      font-weight: 700;
+      font-size: 13px;
+      margin-bottom: 14px;
+    }
+    .vpa-box {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 9px 12px;
+      border-radius: 12px;
+      background: rgba(0, 0, 0, 0.35);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      font-size: 12.5px;
+      margin-bottom: 14px;
+    }
+    .copy-btn {
+      padding: 5px 11px;
+      border-radius: 8px;
+      border: 1px solid rgba(16, 185, 129, 0.35);
+      background: rgba(16, 185, 129, 0.14);
+      color: #34d399;
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .qr-wrap {
+      display: inline-block;
+      padding: 10px;
+      background: #fff;
+      border-radius: 14px;
+      margin-top: 8px;
     }
   </style>
 </head>
 <body>
-  <div class="spinner"></div>
-  <div style="font-size: 16px; font-weight: 700;">Opening Secure Payment...</div>
-  <div style="font-size: 12.5px; color: #94a3b8; margin-top: 6px;">Please wait a moment</div>
-  <a id="fallbackBtn" class="btn" href="#">Tap Here to Continue</a>
+  <div class="card">
+    <div class="pill">🛡️ SECURE UPI PAY</div>
+    <div class="app-icon" id="appIcon">पे</div>
+    <h1 id="appTitle">Opening UPI App...</h1>
+    <p class="sub">Your payment is prepared with auto-filled amount.</p>
+
+    <div class="amt-box">
+      <span style="font-size: 12.5px; color: #94a3b8;">Amount Payable:</span>
+      <span class="amt-val" id="amtText">₹0.00</span>
+    </div>
+
+    <a id="openAppBtn" class="btn-primary" href="#">↗ Tap to Open UPI App Now</a>
+    <a id="anyUpiBtn" class="btn-secondary" href="#">⚡ Pay with Any Other UPI App</a>
+
+    <div class="vpa-box" id="vpaRow" style="display:none;">
+      <span id="vpaText" style="font-weight:600;">—</span>
+      <button type="button" class="copy-btn" onclick="copyVpa()">Copy</button>
+    </div>
+
+    <div id="qrWrap" class="qr-wrap" style="display:none;">
+      <div id="qrCode"></div>
+    </div>
+  </div>
 
   <script>
-    (function () {
+    const q = new URLSearchParams(window.location.search);
+    const to = (q.get('to') || '').trim();
+    const app = (q.get('app') || '').toLowerCase();
+    let pa = q.get('pa') || '';
+    let am = q.get('am') || '';
+    let pn = q.get('pn') || 'Merchant';
+    let tn = q.get('tn') || 'Order Payment';
+
+    if (to) {
       try {
-        var params = new URLSearchParams(window.location.search);
-        var to = params.get('to') || '';
-        if (to && /^(https?:|upi:|tez:|phonepe:|paytmmp:)/i.test(to.trim())) {
-          var clean = to.trim();
-          var btn = document.getElementById('fallbackBtn');
-          if (btn) {
-            btn.href = clean;
-            setTimeout(function () { btn.style.display = 'inline-block'; }, 1800);
-          }
-          window.location.replace(clean);
-        }
+        const u = new URL(to.replace(/^tez:\/\/upi\/pay/i, 'upi://pay').replace(/^phonepe:\/\/pay/i, 'upi://pay').replace(/^paytmmp:\/\/pay/i, 'upi://pay'));
+        pa = pa || u.searchParams.get('pa') || '';
+        am = am || u.searchParams.get('am') || '';
+        pn = u.searchParams.get('pn') || pn;
+        tn = u.searchParams.get('tn') || tn;
       } catch (_) {}
-    })();
+    }
+
+    const numAm = Number(String(am).replace(/[^\d.]/g, '')) || 0;
+    document.getElementById('amtText').textContent = '₹' + numAm.toFixed(2);
+
+    const genericUpi = pa ? `upi://pay?pa=${encodeURIComponent(pa)}&pn=${encodeURIComponent(pn)}&am=${encodeURIComponent(numAm)}&cu=INR&tn=${encodeURIComponent(tn)}` : (to || '#');
+    const appLabel = app === 'gpay' ? 'Google Pay' : (app === 'paytm' ? 'Paytm' : (app === 'phonepe' ? 'PhonePe' : 'UPI App'));
+    const iconEl = document.getElementById('appIcon');
+    if (app === 'gpay') { iconEl.textContent = 'G'; iconEl.style.background = '#1a73e8'; }
+    else if (app === 'paytm') { iconEl.textContent = 'P'; iconEl.style.background = '#00baf2'; }
+    else { iconEl.textContent = 'पे'; iconEl.style.background = '#5f259f'; }
+
+    document.getElementById('appTitle').textContent = `Opening ${appLabel}...`;
+    const primaryUrl = to || genericUpi;
+    document.getElementById('openAppBtn').textContent = `↗ Tap to Open ${appLabel} Now`;
+    document.getElementById('openAppBtn').href = primaryUrl;
+    document.getElementById('anyUpiBtn').href = genericUpi;
+
+    if (pa) {
+      document.getElementById('vpaRow').style.display = 'flex';
+      document.getElementById('vpaText').textContent = pa;
+      if (typeof QRCode !== 'undefined') {
+        document.getElementById('qrWrap').style.display = 'inline-block';
+        new QRCode(document.getElementById('qrCode'), { text: genericUpi, width: 150, height: 150 });
+      }
+    }
+
+    function copyVpa() {
+      if (!pa) return;
+      navigator.clipboard?.writeText(pa);
+      const btn = document.querySelector('.copy-btn');
+      if (btn) { btn.textContent = 'Copied!'; setTimeout(() => { btn.textContent = 'Copy'; }, 1500); }
+    }
+
+    if (primaryUrl && primaryUrl !== '#') {
+      setTimeout(() => { window.location.href = primaryUrl; }, 250);
+    }
   </script>
 </body>
 </html>
