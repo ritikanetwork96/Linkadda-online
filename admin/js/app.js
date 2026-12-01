@@ -6416,10 +6416,13 @@ function renderDashboard(data) {
             </thead>
             <tbody>
               ${(() => {
-                const activeRecentOrders = orders.filter((o) => {
-                  const st = String(o?.status || o?.orderStatus || o?.paymentStatus || '').toLowerCase();
-                  return st !== 'trash' && st !== 'deleted';
-                });
+                const allOrdersList = (typeof listCollection === 'function' ? listCollection('orders') : orders) || [];
+                const activeRecentOrders = allOrdersList
+                  .filter((o) => {
+                    const st = String(o?.status || o?.orderStatus || o?.paymentStatus || '').toLowerCase();
+                    return st !== 'trash' && st !== 'deleted';
+                  })
+                  .slice(0, 8);
                 return activeRecentOrders.length ? activeRecentOrders.map((item) => {
                 const proof = orderPaymentProof(item);
                 const isPaid = isPaidOrder(item);
