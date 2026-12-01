@@ -7680,6 +7680,103 @@ footer.footer {
   display: none !important;
 }
 
+/* ================================================================ */
+/* SUBTLE MICRO-ANIMATIONS (NAVBAR, WISHLIST HEART, PRIMARY CTAS)   */
+/* ================================================================ */
+.fk-notif-btn-wrap,
+.fk-orders-btn-wrap,
+.fk-cart-btn-wrap,
+.fk-filter-btn {
+  transition: background-color 0.25s ease, transform 0.25s ease, box-shadow 0.25s ease !important;
+}
+
+.fk-notif-btn-wrap:hover,
+.fk-orders-btn-wrap:hover,
+.fk-cart-btn-wrap:hover,
+.fk-filter-btn:hover {
+  transform: scale(1.1) !important;
+  background: rgba(255, 42, 141, 0.14) !important;
+}
+
+.fk-cart-btn-wrap:hover i,
+.fk-cart-btn-wrap:hover .bi-cart3 {
+  animation: cartWiggle 0.4s ease;
+}
+
+@keyframes cartWiggle {
+  0%, 100% { transform: rotate(0deg); }
+  25% { transform: rotate(-10deg); }
+  75% { transform: rotate(8deg); }
+}
+
+.fk-card-wishlist-btn,
+#fkPvWishlistBtn {
+  transition: color 0.22s ease, transform 0.22s ease, background-color 0.22s ease !important;
+}
+
+.fk-card-wishlist-btn:hover,
+#fkPvWishlistBtn:hover {
+  color: #ef4444 !important;
+  transform: scale(1.12) !important;
+}
+
+.fk-card-wishlist-btn.active,
+.fk-card-wishlist-btn.active-liked,
+#fkPvWishlistBtn.active-liked {
+  animation: heartPop 0.32s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes heartPop {
+  0% { transform: scale(1); }
+  50% { transform: scale(1.28); }
+  100% { transform: scale(1); }
+}
+
+.fk-card-btn-cart,
+.fk-card-btn-buy,
+.fk-btn-cart-action,
+.fk-btn-buy-action,
+.rv-btn-buy,
+.btn-primary {
+  transition: transform 0.2s ease, box-shadow 0.2s ease, filter 0.2s ease !important;
+}
+
+.fk-card-btn-cart:hover,
+.fk-card-btn-buy:hover,
+.fk-btn-cart-action:hover,
+.fk-btn-buy-action:hover,
+.rv-btn-buy:hover,
+.btn-primary:hover {
+  transform: translateY(-2px) !important;
+  box-shadow: 0 8px 20px rgba(255, 42, 141, 0.3) !important;
+}
+
+.fk-card-btn-cart:active,
+.fk-card-btn-buy:active,
+.fk-btn-cart-action:active,
+.fk-btn-buy-action:active,
+.rv-btn-buy:active,
+.btn-primary:active {
+  transform: scale(0.97) !important;
+}
+
+.fk-card-btn-cart i,
+.fk-card-btn-buy i,
+.fk-btn-cart-action i,
+.fk-btn-buy-action i,
+.rv-btn-buy i {
+  transition: transform 0.2s ease !important;
+}
+
+.fk-card-btn-cart:hover i,
+.fk-card-btn-buy:hover i,
+.fk-btn-cart-action:hover i,
+.fk-btn-buy-action:hover i,
+.rv-btn-buy:hover i {
+  transform: translateX(3px) !important;
+}
+
+
 
 
 [data-theme="light"] .fk-pv-shelf-section {
