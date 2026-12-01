@@ -7675,6 +7675,11 @@ body.in-search-view #fkMobileAppbar,
   }
 }
 
+/* Hide main storefront footer so infinite product scroll is uninterrupted */
+footer.footer {
+  display: none !important;
+}
+
 
 
 [data-theme="light"] .fk-pv-shelf-section {
