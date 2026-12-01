@@ -2120,11 +2120,11 @@
           if (cards.length === 1 && s1 && s1.style.display !== 'none' && typeof window.gotoPayScreen === 'function') {
             clearInterval(t);
             cards[0].click();
-            setTimeout(function() { window.gotoPayScreen(); }, 60);
-          } else if (cards.length > 1 || tries > 20) {
+            window.gotoPayScreen();
+          } else if (cards.length > 1 || tries > 60) {
             clearInterval(t);
           }
-        }, 120);
+        }, 15);
       })();
     </script>
     </button>
