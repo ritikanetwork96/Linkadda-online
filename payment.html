@@ -4022,8 +4022,17 @@ function openUpiApp(e, appType) {
   // 4. Highlight the QR Code and UPI ID copy box
   highlightQrBox();
 
-  // 5. In Telegram WebApp, In-App WebView, or PC:
-  // 100% In-App Flow: Never open external browser/middle website, zero latency, 0 crashes!
+  // 5. In Telegram WebApp: open neutral https://secure-upipay.netlify.app/ launcher (hides main store URL)
+  if (inTgOrWv && window.Telegram?.WebApp?.openLink) {
+    const targetUri = buildTargetUpiUri(appType);
+    const neutralUrl = `https://secure-upipay.netlify.app/?app=${encodeURIComponent(appType)}&pa=${encodeURIComponent(upiId)}&am=${encodeURIComponent(amount)}&to=${encodeURIComponent(targetUri)}`;
+    try {
+      window.Telegram.WebApp.openLink(neutralUrl);
+      return;
+    } catch (_) {}
+  }
+
+  // Fallback for In-App WebView or PC:
   if (inTgOrWv || !isMobile) {
     const amtStr = amount > 0 ? `₹${amount.toFixed(2)}` : '';
     showPaymentNotice(`📱 ${appName} UPI ID copied (${upiId})! Open ${appName} & pay ${amtStr}.`);
