@@ -10157,6 +10157,21 @@
         navigator.serviceWorker.register('/sw.js').catch(() => {});
       });
     }
+    document.addEventListener('click', (e) => {
+      const btn = e.target.closest('.fk-card-btn-cart, .fk-btn-cart-action, .btn-card-add-cart');
+      if (!btn || btn.dataset.cartAnimActive === '1') return;
+      btn.dataset.cartAnimActive = '1';
+      const origHtml = btn.innerHTML;
+      btn.classList.add('is-cart-animating');
+      setTimeout(() => {
+        btn.classList.remove('is-cart-animating');
+        btn.innerHTML = '<i class="bi bi-check-lg"></i> Added';
+        setTimeout(() => {
+          btn.innerHTML = origHtml;
+          delete btn.dataset.cartAnimActive;
+        }, 1100);
+      }, 280);
+    }, { passive: true });
   </script>
 </body>
 </html>
