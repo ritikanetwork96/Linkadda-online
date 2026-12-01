@@ -6415,7 +6415,12 @@ function renderDashboard(data) {
               </tr>
             </thead>
             <tbody>
-              ${orders.length ? orders.map((item) => {
+              ${(() => {
+                const activeRecentOrders = orders.filter((o) => {
+                  const st = String(o?.status || o?.orderStatus || o?.paymentStatus || '').toLowerCase();
+                  return st !== 'trash' && st !== 'deleted';
+                });
+                return activeRecentOrders.length ? activeRecentOrders.map((item) => {
                 const proof = orderPaymentProof(item);
                 const isPaid = isPaidOrder(item);
                 const isFailed = isFailedOrder(item);
@@ -6483,7 +6488,8 @@ function renderDashboard(data) {
                     <div style="font-size: 14px; font-weight: 600; color: var(--text);">No recent orders yet</div>
                   </td>
                 </tr>
-              `}
+              `;
+              })()}
             </tbody>
           </table>
         </div>
