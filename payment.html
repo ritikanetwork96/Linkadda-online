@@ -2151,10 +2151,21 @@
         <span class="lbl">Amount</span>
         <span class="val" id="detailProductAmount">—</span>
       </div>
-      <div class="summary-row">
+      <div class="summary-row" id="detailProductUSDRow">
         <span class="lbl">USD</span>
         <span class="val" id="detailProductUSD">—</span>
       </div>
+      <script>
+        (function syncUsdRowVisibility() {
+          const obs = new MutationObserver(() => {
+            const lbl = (document.getElementById('detailPaymentMethodLabel')?.textContent || '').toLowerCase();
+            const row = document.getElementById('detailProductUSDRow');
+            if (row) row.style.display = (lbl.includes('upi') || lbl.includes('inr')) ? 'none' : '';
+          });
+          const target = document.getElementById('detailPaymentMethodLabel');
+          if (target) obs.observe(target, { childList: true, characterData: true, subtree: true });
+        })();
+      </script>
       <div class="summary-row">
         <span class="lbl">Payment Method</span>
         <span class="val" id="detailPaymentMethodLabel">—</span>
