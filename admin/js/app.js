@@ -9194,22 +9194,31 @@ function renderTelegramUsersTableList(users = [], filter = '') {
                     </div>
                   </td>
                   <td style="padding: 10px 14px; white-space: nowrap;">
-                    <span style="font-size: 10px; font-weight: 700; padding: 3px 8px; border-radius: 6px; background: rgba(255,255,255,0.05); color: ${sourceColor}; border: 1px solid rgba(255,255,255,0.08); text-transform: uppercase;">
-                      ${escapeHtml(sourceLabel)}
-                    </span>
+                    <div style="display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap;">
+                      ${u.country ? `<span style="font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 5px; background: rgba(16,185,129,0.14); color: #34d399; border: 1px solid rgba(16,185,129,0.3);">🌍 ${escapeHtml(String(u.country))}</span>` : ''}
+                      ${u.isTrustedBuyer ? `<span style="font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 5px; background: rgba(245,158,11,0.16); color: #fbbf24; border: 1px solid rgba(245,158,11,0.35);">⭐ Trusted</span>` : ''}
+                      <span style="font-size: 10px; font-weight: 700; padding: 3px 8px; border-radius: 6px; background: rgba(255,255,255,0.05); color: ${sourceColor}; border: 1px solid rgba(255,255,255,0.08); text-transform: uppercase;">
+                        ${escapeHtml(sourceLabel)}
+                      </span>
+                    </div>
                   </td>
                   <td style="padding: 10px 14px; white-space: nowrap;">
                     <div style="font-size: 11.5px; color: var(--text);">${escapeHtml(timeStr)}</div>
                     ${timeRel ? `<div style="font-size: 10px; color: var(--muted);">${escapeHtml(timeRel)}</div>` : ''}
                   </td>
                   <td style="padding: 10px 14px; text-align: right; white-space: nowrap;">
-                    ${hasUsername 
-                      ? `<a href="https://t.me/${escapeHtml(u.username)}" target="_blank" class="btn btn-ghost btn-sm" style="font-size: 11px; padding: 4px 9px; border-radius: 6px; display: inline-flex; align-items: center; gap: 4px; border: 1px solid rgba(56, 189, 248, 0.3); color: #38bdf8;">
-                          <i data-lucide="message-circle" style="width: 12px; height: 12px;"></i> Chat
-                         </a>`
-                      : `<button type="button" class="btn btn-ghost btn-sm" onclick="navigator.clipboard.writeText('${escapeHtml(String(u.id))}'); showToast('User ID copied: ${escapeHtml(String(u.id))}', 'info');" style="font-size: 11px; padding: 4px 9px; border-radius: 6px; border: 1px solid var(--border);">
-                          <i data-lucide="copy" style="width: 11px; height: 11px;"></i> Copy ID
-                         </button>`}
+                    <div style="display: inline-flex; align-items: center; gap: 5px;">
+                      ${hasUsername 
+                        ? `<a href="https://t.me/${escapeHtml(u.username)}" target="_blank" class="btn btn-ghost btn-sm" style="font-size: 11px; padding: 4px 9px; border-radius: 6px; display: inline-flex; align-items: center; gap: 4px; border: 1px solid rgba(56, 189, 248, 0.3); color: #38bdf8;">
+                            <i data-lucide="message-circle" style="width: 12px; height: 12px;"></i> Chat
+                           </a>`
+                        : `<button type="button" class="btn btn-ghost btn-sm" onclick="navigator.clipboard.writeText('${escapeHtml(String(u.id))}'); showToast('User ID copied: ${escapeHtml(String(u.id))}', 'info');" style="font-size: 11px; padding: 4px 9px; border-radius: 6px; border: 1px solid var(--border);">
+                            <i data-lucide="copy" style="width: 11px; height: 11px;"></i> Copy ID
+                           </button>`}
+                      <button type="button" class="btn btn-ghost btn-sm" onclick="window.toggleBlockTelegramUser && window.toggleBlockTelegramUser('${escapeHtml(String(u.id))}', this)" style="font-size: 11px; padding: 4px 9px; border-radius: 6px; border: 1px solid rgba(239, 68, 68, 0.35); color: #f87171;">
+                        🚫 Block
+                      </button>
+                    </div>
                   </td>
                 </tr>
               `;
