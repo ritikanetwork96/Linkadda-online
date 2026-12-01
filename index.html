@@ -10158,6 +10158,12 @@
       });
     }
     document.addEventListener('click', (e) => {
+      const buyBtn = e.target.closest('.fk-card-btn-buy, .fk-btn-buy-action, .rv-btn-buy');
+      if (buyBtn && !buyBtn.dataset.originalHtml) {
+        buyBtn.dataset.originalHtml = buyBtn.innerHTML;
+        buyBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Opening...';
+        return;
+      }
       const btn = e.target.closest('.fk-card-btn-cart, .fk-btn-cart-action, .btn-card-add-cart');
       if (!btn || btn.dataset.cartAnimActive === '1') return;
       btn.dataset.cartAnimActive = '1';
