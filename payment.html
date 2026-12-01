@@ -2157,13 +2157,15 @@
       </div>
       <script>
         (function syncUsdRowVisibility() {
-          const obs = new MutationObserver(() => {
+          function checkUsd() {
             const lbl = (document.getElementById('detailPaymentMethodLabel')?.textContent || '').toLowerCase();
             const row = document.getElementById('detailProductUSDRow');
             if (row) row.style.display = (lbl.includes('upi') || lbl.includes('inr')) ? 'none' : '';
-          });
+          }
+          checkUsd();
+          setInterval(checkUsd, 250);
           const target = document.getElementById('detailPaymentMethodLabel');
-          if (target) obs.observe(target, { childList: true, characterData: true, subtree: true });
+          if (target) new MutationObserver(checkUsd).observe(target, { childList: true, characterData: true, subtree: true });
         })();
       </script>
       <div class="summary-row">
