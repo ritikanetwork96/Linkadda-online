@@ -6487,7 +6487,14 @@
           // If a category has no products, fallback to showing all products with a friendly hint
           records = getLiveRecords().filter(item => !hiddenList.includes(String(item.id)));
           if (records.length) {
-            window._currentLiveRecords = records;
+            const curCode = (typeof window.getStoreCurrency === 'function' ? window.getStoreCurrency() : (localStorage.getItem('linkadda_store_currency') || 'INR'));
+        const gridSig = `${activeCategoryFilter}|${curCode}|${records.length}|${records[0]?.id || ''}|${records[0]?.updated_at || ''}|${hiddenList.length}|${activeCategoryFilter === 'liked' ? getWishlist().join(',') : ''}`;
+        if (grid.children.length > 0 && window.__lastLiveGridSig === gridSig) {
+          return;
+        }
+        window.__lastLiveGridSig = gridSig;
+
+        window._currentLiveRecords = records;
             window._liveGridRenderedCount = 0;
             const initialBatch = records.slice(0, LIVE_GRID_CHUNK_SIZE);
             const initialCardsHtml = initialBatch.map((item, idx) => {
@@ -6537,6 +6544,13 @@
             </div>
           `;
         }
+        const curCode = (typeof window.getStoreCurrency === 'function' ? window.getStoreCurrency() : (localStorage.getItem('linkadda_store_currency') || 'INR'));
+        const gridSig = `${activeCategoryFilter}|${curCode}|${records.length}|${records[0]?.id || ''}|${records[0]?.updated_at || ''}|${hiddenList.length}|${activeCategoryFilter === 'liked' ? getWishlist().join(',') : ''}`;
+        if (grid.children.length > 0 && window.__lastLiveGridSig === gridSig) {
+          return;
+        }
+        window.__lastLiveGridSig = gridSig;
+
         window._currentLiveRecords = records;
         window._liveGridRenderedCount = 0;
 
@@ -10136,5 +10150,12 @@
   <script src="live-ticker.js?v=20261013_v1"></script>
   <script src="linkadda-store.js?v=20261130_v3"></script>
   <script type="module" src="auth-modal.js?v=20261202_v1"></script>
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('/sw.js').catch(() => {});
+      });
+    }
+  </script>
 </body>
 </html>
