@@ -6256,6 +6256,19 @@
     });
 
     liveGridSentinelObserver.observe(sentinel);
+
+    if (!window.__liveGridScrollFallbackBound) {
+      window.__liveGridScrollFallbackBound = true;
+      window.addEventListener('scroll', () => {
+        const s = document.getElementById('liveGridSentinel');
+        if (s && s.getBoundingClientRect().top < window.innerHeight + 600) {
+          loadMoreLiveGridProducts();
+        }
+      }, { passive: true });
+    }
+    if (sentinel.getBoundingClientRect().top < window.innerHeight + 600) {
+      setTimeout(loadMoreLiveGridProducts, 80);
+    }
   }
 
   function loadMoreLiveGridProducts() {
