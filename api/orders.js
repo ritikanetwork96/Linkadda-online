@@ -27,11 +27,37 @@ export default async function handler(req, res) {
   if (req.method === 'GET') {
     const q = req.query || {};
     const orderId = String(q.orderId || q.order_id || q.id || '').trim();
+    const checkUtr = String(q.checkUtr || q.utr || '').trim();
     const customerUid = String(q.customerUid || q.customer_uid || '').trim();
     const visitorId = String(q.visitorId || q.visitor_id || '').trim();
     const tgUserId = String(q.tgUserId || q.telegramUserId || q.tg_user_id || '').trim();
     const email = String(q.email || q.customerEmail || '').trim().toLowerCase();
     const phone = String(q.phone || q.customerPhone || '').trim();
+
+    if (checkUtr) {
+      try {
+        const utrRes = await fetch(`${url}/rest/v1/orders?utr=ilike.${encodeURIComponent(checkUtr)}&select=id,order_id,status,utr&limit=10`, {
+          headers
+        });
+        if (!utrRes.ok) {
+          return res.status(200).json({ success: true, duplicate: false });
+        }
+        const utrRows = await utrRes.json();
+        const conflicting = (utrRows || []).find(r => {
+          const rId = String(r.order_id || r.id || '').trim();
+          if (orderId && rId === orderId) return false;
+          const st = String(r.status || 'pending').toLowerCase();
+          return !['rejected', 'failed', 'cancelled', 'trash', 'deleted'].includes(st);
+        });
+        return res.status(200).json({
+          success: true,
+          duplicate: Boolean(conflicting),
+          duplicateOrderId: conflicting ? (conflicting.order_id || conflicting.id) : null
+        });
+      } catch (err) {
+        return res.status(200).json({ success: true, duplicate: false });
+      }
+    }
 
     if (!orderId && !customerUid && !visitorId && !tgUserId && !email && !phone) {
       return res.status(400).json({ success: false, error: 'Query parameter (orderId, customerUid, visitorId, etc.) required' });
@@ -166,6 +192,33 @@ export default async function handler(req, res) {
     }
 
     try {
+      const cleanUtr = String(payload.utr || payload.transactionId || '').replace(/\s+/g, '').trim();
+
+      // Server-side Duplicate UTR / Transaction ID protection
+      if (cleanUtr) {
+        try {
+          const dupRes = await fetch(`${url}/rest/v1/orders?utr=ilike.${encodeURIComponent(cleanUtr)}&select=id,order_id,status&limit=10`, {
+            headers
+          });
+          if (dupRes.ok) {
+            const dupRows = await dupRes.json();
+            const existingDup = (dupRows || []).find(r => {
+              const rId = String(r.order_id || r.id || '').trim();
+              if (rId === String(orderId).trim()) return false;
+              const st = String(r.status || 'pending').toLowerCase();
+              return !['rejected', 'failed', 'cancelled', 'trash', 'deleted'].includes(st);
+            });
+            if (existingDup) {
+              return res.status(409).json({
+                success: false,
+                code: 'DUPLICATE_UTR',
+                error: 'This UTR / Transaction ID has already been submitted for another order.'
+              });
+            }
+          }
+        } catch (_) {}
+      }
+
       // Strip base64 raw data from nested data to protect bandwidth & memory
       const safeData = { ...(payload.data || payload) };
       if (typeof safeData.screenshotRaw === 'string' && safeData.screenshotRaw.startsWith('data:')) {
@@ -197,9 +250,9 @@ export default async function handler(req, res) {
         currency: payload.currency || 'INR',
         payment_method: payload.paymentMethod || 'UPI',
         payment_proof: payload.paymentProof || payload.screenshotUrl || '',
-        utr: payload.utr || payload.transactionId || '',
+        utr: cleanUtr,
         status: 'pending',
-        data: { ...safeData, status: 'pending', approved: false }
+        data: { ...safeData, utr: cleanUtr, transactionId: cleanUtr, status: 'pending', approved: false }
       };
 
       const supaRes = await fetch(`${url}/rest/v1/orders`, {

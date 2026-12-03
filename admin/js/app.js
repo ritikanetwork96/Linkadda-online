@@ -4714,6 +4714,109 @@ function renderAcquisitionChannels(summary) {
   `;
 }
 
+function renderPaymentMethodBreakdown(summary) {
+  const ordersList = listCollection('orders').filter((item) => !isTrashOrder(item));
+  const groups = {
+    upi: { label: 'UPI (GPay / PhonePe / Paytm)', icon: 'smartphone', color: '#34d399', total: 0, paid: 0, revenueINR: 0, revenueUSDT: 0 },
+    binance: { label: 'Binance Pay & Crypto (USDT)', icon: 'coins', color: '#fbbf24', total: 0, paid: 0, revenueINR: 0, revenueUSDT: 0 },
+    paypal: { label: 'PayPal', icon: 'wallet', color: '#38bdf8', total: 0, paid: 0, revenueINR: 0, revenueUSDT: 0 },
+    other: { label: 'Other / Custom Methods', icon: 'credit-card', color: '#a78bfa', total: 0, paid: 0, revenueINR: 0, revenueUSDT: 0 },
+  };
+
+  let withUtrCount = 0;
+  const utrCounter = new Map();
+
+  ordersList.forEach((item) => {
+    const m = orderMethodLabel(item).toLowerCase();
+    const bucket = m.includes('upi')
+      ? groups.upi
+      : (m.includes('binance') || m.includes('usdt') || m.includes('bep') || m.includes('eth') || m.includes('erc') || m.includes('crypto'))
+        ? groups.binance
+        : m.includes('paypal')
+          ? groups.paypal
+          : groups.other;
+
+    bucket.total += 1;
+    if (isPaidOrder(item)) {
+      bucket.paid += 1;
+      const info = getOrderCurrencyAndAmount(item);
+      if (info.isUsdt) bucket.revenueUSDT += info.amount;
+      else bucket.revenueINR += info.amount;
+    }
+
+    const utr = orderUtrValue(item).toLowerCase();
+    if (utr && utr !== '-') {
+      withUtrCount += 1;
+      if (!isFailedOrder(item)) {
+        utrCounter.set(utr, (utrCounter.get(utr) || 0) + 1);
+      }
+    }
+  });
+
+  const duplicateUtrTotal = [...utrCounter.values()].filter((c) => c > 1).length;
+  const utrCoveragePct = ordersList.length ? Math.round((withUtrCount / ordersList.length) * 100) : 0;
+  const totalOrders = Math.max(1, ordersList.length);
+  const bucketRows = Object.values(groups).filter((g) => g.total > 0 || g.label.includes('UPI') || g.label.includes('Binance'));
+
+  return `
+    <div class="analytics-products-panel panel glass" style="margin-bottom: 20px;">
+      <div class="panel-head analytics-products-head" style="margin-bottom: 16px;">
+        <div>
+          <h3 style="display: flex; align-items: center; gap: 8px;">
+            <i data-lucide="wallet-cards" style="color: #34d399; width: 20px; height: 20px;"></i>
+            Payment Gateway Revenue & UTR Security Health
+          </h3>
+          <p class="section-subtitle">Method-wise INR / USDT conversion performance and duplicate UTR fraud check across ${formatNumber(ordersList.length)} active orders.</p>
+        </div>
+        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+          <span class="badge" style="background: rgba(16,185,129,0.16); color: #34d399; font-weight: 700;">
+            <i data-lucide="shield-check" style="width: 13px; height: 13px;"></i> ${utrCoveragePct}% UTR Verified (${formatNumber(withUtrCount)})
+          </span>
+          ${duplicateUtrTotal > 0 ? `
+            <span class="badge" style="background: rgba(239,68,68,0.18); color: #f87171; border: 1px solid rgba(239,68,68,0.35); font-weight: 700;">
+              <i data-lucide="alert-triangle" style="width: 13px; height: 13px;"></i> ${duplicateUtrTotal} Duplicate UTR Flagged
+            </span>
+          ` : `
+            <span class="badge" style="background: rgba(99,102,241,0.16); color: #a5b4fc; font-weight: 700;">
+              0 Duplicate UTRs
+            </span>
+          `}
+        </div>
+      </div>
+
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px;">
+        ${bucketRows.map((g) => {
+          const sharePct = Math.round((g.total / totalOrders) * 100);
+          const convPct = g.total ? Math.round((g.paid / g.total) * 100) : 0;
+          return `
+            <div style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); border-radius: 14px; padding: 14px 16px;">
+              <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px;">
+                <span style="display: inline-flex; align-items: center; gap: 8px; font-weight: 700; font-size: 13px; color: var(--text);">
+                  <span style="width: 28px; height: 28px; border-radius: 8px; background: ${g.color}22; color: ${g.color}; display: inline-flex; align-items: center; justify-content: center;">
+                    <i data-lucide="${g.icon}" style="width: 15px; height: 15px;"></i>
+                  </span>
+                  ${escapeHtml(g.label)}
+                </span>
+              </div>
+              <div style="display: flex; align-items: baseline; justify-content: space-between; gap: 8px;">
+                <strong style="font-size: 20px; color: #fff;">₹${formatNumber(g.revenueINR)}</strong>
+                ${g.revenueUSDT > 0 ? `<span style="font-size: 13px; font-weight: 700; color: #34d399;">+$${formatNumber(g.revenueUSDT)} USDT</span>` : `<span style="font-size: 11px; color: var(--muted);">${g.paid}/${g.total} paid</span>`}
+              </div>
+              <div class="funnel-progress-track" style="margin: 10px 0 6px; height: 6px;">
+                <div class="funnel-progress-bar" style="width: ${Math.max(4, sharePct)}%; background: ${g.color};"></div>
+              </div>
+              <div style="display: flex; justify-content: space-between; font-size: 11px; color: var(--muted);">
+                <span>${g.total} orders (${sharePct}%)</span>
+                <span style="color: ${g.color}; font-weight: 700;">${convPct}% approved</span>
+              </div>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    </div>
+  `;
+}
+
 function renderTopProductsAnalytics(products, totalClicks) {
   const productList = Array.isArray(products) && products.length ? products : listCollection('products').filter(p => p.status !== 'deleted');
   if (!productList.length) {
@@ -5738,6 +5841,7 @@ function buildCatalogFilters(node, items) {
         <button class="btn btn-ghost" data-action="bulk" data-bulk-action="hide" ${selectedCount ? '' : 'disabled'}>Hide</button>
         <button class="btn btn-ghost" data-action="bulk" data-bulk-action="show" ${selectedCount ? '' : 'disabled'}>Show</button>
         <button class="btn btn-ghost" data-action="bulk" data-bulk-action="move-category" ${selectedCount && node === 'products' ? '' : 'disabled'}>Move Category</button>
+        <button class="btn btn-primary" data-action="bulk" data-bulk-action="bulk-edit" ${selectedCount && node === 'products' ? '' : 'disabled'}><i data-lucide="sliders-horizontal"></i> Bulk Edit Price/Badge</button>
         <button class="btn btn-danger" data-action="bulk" data-bulk-action="delete" ${selectedCount ? '' : 'disabled'}>Delete</button>
       </div>
     </div>
@@ -6217,7 +6321,7 @@ function renderCollectionInner(node, schema, data) {
       </div>
       <div class="toolbar catalog-header-actions">
         ${isCatalog ? `<button class="btn btn-ghost" data-action="select-visible"><i data-lucide="square-check"></i> ${ui.selection.size ? 'Clear Visible' : 'Select Visible'}</button>` : ''}
-        ${node === 'products' ? `<button class="btn btn-ghost" data-action="bulk" data-bulk-action="move-category" ${totalSelected ? '' : 'disabled'}><i data-lucide="move-right"></i> Move Category</button>` : ''}
+        ${node === 'products' ? `<button class="btn btn-ghost" data-action="bulk" data-bulk-action="move-category" ${totalSelected ? '' : 'disabled'}><i data-lucide="move-right"></i> Move Category</button><button class="btn btn-primary" data-action="bulk" data-bulk-action="bulk-edit" ${totalSelected ? '' : 'disabled'}><i data-lucide="sliders-horizontal"></i> Bulk Edit (${totalSelected})</button>` : ''}
         ${!isCatalog ? `<button class="btn btn-primary" data-action="add" data-node="${node}"><i data-lucide="plus"></i> Add ${escapeHtml(schema.label)}</button>` : ''}
       </div>
     </div>
@@ -6996,7 +7100,215 @@ async function applyBulkAction(action, node, ids) {
   }
   if (action === 'move-category' && node === 'products') {
     openMoveCategoryModal(selectedIds);
+    return;
   }
+  if (action === 'bulk-edit' && node === 'products') {
+    openBulkEditProductsModal(selectedIds);
+  }
+}
+
+function openBulkEditProductsModal(ids) {
+  const selectedIds = [...ids].filter(Boolean);
+  if (!selectedIds.length) {
+    showToast('Select at least 1 product first', 'warning');
+    return;
+  }
+  openModal(`
+    <div class="panel-head">
+      <div>
+        <h2 class="section-title">Bulk Edit ${selectedIds.length} Product${selectedIds.length === 1 ? '' : 's'}</h2>
+        <p class="section-subtitle">Update INR/USD pricing, discount MRP, badge, or store visibility in one click.</p>
+      </div>
+      <button class="btn btn-ghost" data-close-modal type="button"><i data-lucide="x"></i></button>
+    </div>
+    <form id="bulkEditProductsForm" style="display:flex;flex-direction:column;gap:14px;">
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;">
+        <div class="field">
+          <label>Price Update Mode</label>
+          <select class="select" name="priceMode" id="bulkPriceMode">
+            <option value="keep">Keep existing prices</option>
+            <option value="set">Set exact INR & USD price</option>
+            <option value="percent">Apply % discount / markup (e.g. -20 or +10)</option>
+            <option value="flat">Add / subtract flat amount (e.g. -50 or +50)</option>
+          </select>
+        </div>
+        <div class="field" id="bulkPriceInrWrap" style="display:none;">
+          <label id="bulkPriceInrLabel">INR Value</label>
+          <input class="input" type="number" step="any" name="inrValue" placeholder="e.g. 99 or -20" />
+        </div>
+        <div class="field" id="bulkPriceUsdWrap" style="display:none;">
+          <label id="bulkPriceUsdLabel">USD Value (optional)</label>
+          <input class="input" type="number" step="any" name="usdValue" placeholder="e.g. 4.99 or -20" />
+        </div>
+      </div>
+
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;">
+        <div class="field">
+          <label>Original Cut Price (MRP)</label>
+          <select class="select" name="mrpMode">
+            <option value="keep">Keep existing MRP</option>
+            <option value="old_price">Set old selling price as Cut MRP (when discounted)</option>
+            <option value="clear">Clear Cut MRP</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Store Visibility</label>
+          <select class="select" name="statusMode">
+            <option value="keep">Keep current status</option>
+            <option value="active">Active (Live on Store)</option>
+            <option value="hidden">Hidden</option>
+          </select>
+        </div>
+      </div>
+
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;">
+        <div class="field">
+          <label>Product Badge</label>
+          <select class="select" name="badgeMode" id="bulkBadgeMode">
+            <option value="keep">Keep existing badges</option>
+            <option value="HOT">HOT</option>
+            <option value="BESTSELLER">BESTSELLER</option>
+            <option value="FLASH SALE">FLASH SALE</option>
+            <option value="NEW">NEW</option>
+            <option value="custom">Custom Badge Text...</option>
+            <option value="clear">Clear Badge</option>
+          </select>
+        </div>
+        <div class="field" id="bulkCustomBadgeWrap" style="display:none;">
+          <label>Custom Badge Label</label>
+          <input class="input" type="text" name="customBadge" placeholder="e.g. 50% OFF" maxlength="24" />
+        </div>
+      </div>
+
+      <div class="toolbar" style="margin-top:8px;justify-content:flex-end;gap:10px;">
+        <button type="button" class="btn btn-ghost" data-close-modal>Cancel</button>
+        <button type="submit" class="btn btn-primary"><i data-lucide="check"></i> Apply to ${selectedIds.length} Product${selectedIds.length === 1 ? '' : 's'}</button>
+      </div>
+    </form>
+  `);
+
+  const form = document.getElementById('bulkEditProductsForm');
+  const priceModeEl = document.getElementById('bulkPriceMode');
+  const inrWrap = document.getElementById('bulkPriceInrWrap');
+  const usdWrap = document.getElementById('bulkPriceUsdWrap');
+  const inrLabel = document.getElementById('bulkPriceInrLabel');
+  const usdLabel = document.getElementById('bulkPriceUsdLabel');
+  const badgeModeEl = document.getElementById('bulkBadgeMode');
+  const customBadgeWrap = document.getElementById('bulkCustomBadgeWrap');
+
+  priceModeEl?.addEventListener('change', () => {
+    const mode = priceModeEl.value;
+    const show = mode !== 'keep';
+    if (inrWrap) inrWrap.style.display = show ? 'flex' : 'none';
+    if (usdWrap) usdWrap.style.display = show ? 'flex' : 'none';
+    if (mode === 'set') {
+      if (inrLabel) inrLabel.textContent = 'Exact INR Price (₹)';
+      if (usdLabel) usdLabel.textContent = 'Exact USD Price ($)';
+    } else if (mode === 'percent') {
+      if (inrLabel) inrLabel.textContent = 'INR % Change (e.g. -20 for 20% off)';
+      if (usdLabel) usdLabel.textContent = 'USD % Change (blank = same as INR %)';
+    } else if (mode === 'flat') {
+      if (inrLabel) inrLabel.textContent = 'INR ± Amount (e.g. -50)';
+      if (usdLabel) usdLabel.textContent = 'USD ± Amount (e.g. -2)';
+    }
+  });
+
+  badgeModeEl?.addEventListener('change', () => {
+    if (customBadgeWrap) customBadgeWrap.style.display = badgeModeEl.value === 'custom' ? 'flex' : 'none';
+  });
+
+  form?.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const fd = new FormData(form);
+    const priceMode = String(fd.get('priceMode') || 'keep');
+    const inrInput = String(fd.get('inrValue') || '').trim();
+    const usdInput = String(fd.get('usdValue') || '').trim();
+    const mrpMode = String(fd.get('mrpMode') || 'keep');
+    const statusMode = String(fd.get('statusMode') || 'keep');
+    const badgeMode = String(fd.get('badgeMode') || 'keep');
+    const customBadge = String(fd.get('customBadge') || '').trim();
+
+    const submitBtn = form.querySelector('button[type="submit"]');
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = `Updating 0/${selectedIds.length}...`;
+    }
+
+    const allProds = listCollection('products');
+    let updatedCount = 0;
+    const parseNum = (v) => {
+      const n = parseFloat(String(v ?? '').replace(/[^\d.-]/g, ''));
+      return Number.isFinite(n) ? n : 0;
+    };
+
+    for (const id of selectedIds) {
+      const prod = allProds.find((p) => String(p.id) === String(id)) || {};
+      const patch = {};
+      const curINR = parseNum(prod.priceINR ?? prod.price_inr ?? prod.inr);
+      const curUSD = parseNum(prod.priceUSD ?? prod.price_usd ?? prod.usd);
+
+      if (priceMode !== 'keep') {
+        const hasInr = inrInput !== '' && Number.isFinite(Number(inrInput));
+        const hasUsd = usdInput !== '' && Number.isFinite(Number(usdInput));
+        let nextINR = curINR;
+        let nextUSD = curUSD;
+
+        if (priceMode === 'set') {
+          if (hasInr) nextINR = Math.max(0, Math.round(Number(inrInput)));
+          if (hasUsd) nextUSD = Math.max(0, Number(Number(usdInput).toFixed(2)));
+        } else if (priceMode === 'percent') {
+          const pctInr = hasInr ? Number(inrInput) : 0;
+          const pctUsd = hasUsd ? Number(usdInput) : pctInr;
+          if (curINR > 0 && pctInr !== 0) nextINR = Math.max(1, Math.round(curINR * (1 + pctInr / 100)));
+          if (curUSD > 0 && pctUsd !== 0) nextUSD = Math.max(0.5, Number((curUSD * (1 + pctUsd / 100)).toFixed(2)));
+        } else if (priceMode === 'flat') {
+          if (hasInr && curINR > 0) nextINR = Math.max(1, Math.round(curINR + Number(inrInput)));
+          if (hasUsd && curUSD > 0) nextUSD = Math.max(0.5, Number((curUSD + Number(usdInput)).toFixed(2)));
+        }
+
+        if (nextINR !== curINR) {
+          patch.priceINR = String(nextINR);
+          patch.price_inr = nextINR;
+          patch.inr = String(nextINR);
+          if (mrpMode === 'old_price' && nextINR < curINR) {
+            patch.originalPriceINR = String(Math.round(curINR));
+            patch.original_price_inr = Math.round(curINR);
+          }
+        }
+        if (nextUSD !== curUSD) {
+          patch.priceUSD = String(nextUSD);
+          patch.price_usd = nextUSD;
+          patch.usd = String(nextUSD);
+          if (mrpMode === 'old_price' && nextUSD < curUSD) {
+            patch.originalPriceUSD = String(curUSD);
+            patch.original_price_usd = curUSD;
+          }
+        }
+      }
+
+      if (mrpMode === 'clear') {
+        patch.originalPriceINR = '';
+        patch.original_price_inr = 0;
+        patch.originalPriceUSD = '';
+        patch.original_price_usd = 0;
+      }
+      if (statusMode !== 'keep') patch.status = statusMode;
+      if (badgeMode === 'clear') patch.badge = '';
+      else if (badgeMode === 'custom') patch.badge = customBadge;
+      else if (badgeMode !== 'keep') patch.badge = badgeMode;
+
+      if (Object.keys(patch).length > 0) {
+        await updateRecord('products', id, patch);
+        updatedCount += 1;
+      }
+      if (submitBtn) submitBtn.textContent = `Updating ${updatedCount}/${selectedIds.length}...`;
+    }
+
+    clearSelection();
+    closeModal();
+    showToast(`Bulk updated ${updatedCount} product${updatedCount === 1 ? '' : 's'}!`, 'success');
+    renderView(ui.data || {});
+  }, { once: true });
 }
 
 function renderSingleEditorPage(node, schema, data = {}) {
@@ -7378,8 +7690,12 @@ function orderMethodLabel(item = {}) {
   return m;
 }
 
+function orderUtrValue(item = {}) {
+  return candidateText(item, ['utr', 'transactionId', 'txnId', 'referenceId'], '');
+}
+
 function orderTransactionId(item = {}) {
-  return candidateText(item, ['transactionId', 'referenceId', 'txnId', 'paymentId', 'orderId', 'checkoutToken', 'id'], '-');
+  return candidateText(item, ['utr', 'transactionId', 'referenceId', 'txnId', 'paymentId', 'orderId', 'checkoutToken', 'id'], '-');
 }
 
 function orderStatusValue(item = {}) {
@@ -10821,6 +11137,14 @@ function renderOrderDetailsModal(item = {}) {
   const methodName = orderMethodLabel(item);
   const orderId = item.id || item.orderId || '-';
   const prodName = orderProductName(item);
+  const allUtrCountMap = new Map();
+  listCollection('orders').forEach((ord) => {
+    if (!ord || isTrashOrder(ord) || isFailedOrder(ord)) return;
+    const u = orderUtrValue(ord).trim().toLowerCase();
+    if (u) allUtrCountMap.set(u, (allUtrCountMap.get(u) || 0) + 1);
+  });
+  const ordUtr = orderUtrValue(item).trim();
+  const isDupUtr = Boolean(ordUtr && !isFailed && (allUtrCountMap.get(ordUtr.toLowerCase()) || 0) > 1);
 
   return `
     <div class="order-inspector-container" style="width: 100%; max-width: 960px; margin: 0 auto; padding: 4px 4px 30px 4px; box-sizing: border-box;">
@@ -10889,9 +11213,12 @@ function renderOrderDetailsModal(item = {}) {
               <span style="color: var(--muted);">Order Date:</span>
               <span style="color: #fff;">${escapeHtml(formatDateTime(orderDateValue(item)))} (${escapeHtml(formatRelativeTime(orderDateValue(item)))})</span>
             </div>
-            <div style="display: flex; justify-content: space-between; font-size: 12.5px; border-bottom: 1px solid rgba(255,255,255,0.06); padding-bottom: 6px;">
-              <span style="color: var(--muted);">Txn / Ref ID:</span>
-              <code style="color: #818cf8; font-size: 11.5px;">${escapeHtml(orderTransactionId(item))}</code>
+            <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12.5px; border-bottom: 1px solid rgba(255,255,255,0.06); padding-bottom: 6px;">
+              <span style="color: var(--muted);">UTR / Txn Ref ID:</span>
+              <span style="display: inline-flex; align-items: center; gap: 6px;">
+                <code style="color: ${isDupUtr ? '#f87171' : '#818cf8'}; font-size: 12px; font-weight: 700;">${escapeHtml(orderTransactionId(item))}</code>
+                ${isDupUtr ? `<span class="badge" style="background: rgba(239,68,68,0.2); color: #f87171; border: 1px solid rgba(239,68,68,0.4); font-size: 10px; padding: 1px 6px;">⚠️ DUPLICATE</span>` : ''}
+              </span>
             </div>
             <div style="display: flex; justify-content: space-between; font-size: 12.5px;">
               <span style="color: var(--muted);">Payment State:</span>
@@ -11150,6 +11477,12 @@ function renderOrdersManagementView(data = {}, fullData = {}) {
 
   const methods = [...new Set(allOrders.map((item) => orderMethodLabel(item)).filter((value) => value && value !== 'Unknown'))];
   const fleetBots = Array.isArray(_tgBotData?.bots) ? _tgBotData.bots : [];
+  const utrFreqMap = new Map();
+  allOrders.forEach((ord) => {
+    if (!ord || isTrashOrder(ord) || isFailedOrder(ord)) return;
+    const u = orderUtrValue(ord).trim().toLowerCase();
+    if (u) utrFreqMap.set(u, (utrFreqMap.get(u) || 0) + 1);
+  });
 
   return `
     <div class="page active management-page-shell" style="max-width: 1240px; margin: 0 auto; padding-bottom: 60px;">
@@ -11249,7 +11582,7 @@ function renderOrdersManagementView(data = {}, fullData = {}) {
         <div class="management-filterbar" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px;">
           <div class="field" style="grid-column: span 2;">
             <label for="orderSearch" style="font-size: 11px; font-weight: 700; text-transform: uppercase; color: var(--muted);">Search Orders</label>
-            <input class="input" id="orderSearch" type="search" placeholder="Search by Product, Order ID, buyer, or amount..." value="${escapeHtml(ui.management.search || '')}" />
+            <input class="input" id="orderSearch" type="search" placeholder="Search by Product, Order ID, UTR, buyer, or amount..." value="${escapeHtml(ui.management.search || '')}" />
           </div>
           <div class="field">
             <label for="orderBotFilter" style="font-size: 11px; font-weight: 700; text-transform: uppercase; color: var(--muted);">Channel / Bot Fleet</label>
@@ -11304,6 +11637,8 @@ function renderOrdersManagementView(data = {}, fullData = {}) {
               const methodLower = method.toLowerCase();
               const methodClass = methodLower.includes('upi') ? 'upi' : methodLower.includes('binance') ? 'binance' : methodLower.includes('paypal') ? 'paypal' : 'crypto';
               const formattedAmt = formatOrderAmount(item);
+              const ordUtr = orderUtrValue(item).trim();
+              const isDupUtr = Boolean(ordUtr && !isFailed && (utrFreqMap.get(ordUtr.toLowerCase()) || 0) > 1);
               const orderBotName = item.source_bot_username || item.data?.sourceBotUsername || (item.source_bot_id || item.data?.sourceBotId || '').replace(/^bot_/, '');
               const isBotOrder = Boolean(orderBotName);
 
@@ -11329,6 +11664,14 @@ function renderOrdersManagementView(data = {}, fullData = {}) {
                         <span class="order-id-badge" onclick="copyText('${escapeHtml(orderId)}'); showToast('Order ID copied!');" title="Click to Copy #${escapeHtml(orderId)}">
                           <i data-lucide="copy" style="width: 10px; height: 10px;"></i> #${escapeHtml(shortId)}
                         </span>
+                        ${ordUtr ? `
+                          <div style="margin-top: 4px; display: flex; align-items: center; gap: 5px; flex-wrap: wrap;">
+                            <span onclick="copyText('${escapeHtml(ordUtr)}'); showToast('UTR copied!');" title="Click to copy UTR / Txn ID" style="cursor: pointer; font-family: monospace; font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 5px; background: ${isDupUtr ? 'rgba(239,68,68,0.16)' : 'rgba(99,102,241,0.14)'}; color: ${isDupUtr ? '#fca5a5' : '#a5b4fc'}; border: 1px solid ${isDupUtr ? 'rgba(239,68,68,0.4)' : 'rgba(99,102,241,0.28)'};">
+                              UTR: ${escapeHtml(ordUtr.length > 16 ? ordUtr.slice(0, 14) + '…' : ordUtr)}
+                            </span>
+                            ${isDupUtr ? `<span style="font-size: 10px; font-weight: 800; color: #f87171;">⚠️ DUPLICATE</span>` : ''}
+                          </div>
+                        ` : ''}
                       </div>
                     </div>
                   </td>
@@ -13008,6 +13351,9 @@ function renderAnalyticsView(data) {
 
         <div class="toolbar analytics-toolbar">
           ${renderRangeSwitch()}
+          <button class="btn btn-ghost" data-action="export-analytics-csv" type="button" title="Download Analytics Summary CSV">
+            <i data-lucide="download"></i> Export Report
+          </button>
           <button class="btn btn-ghost" data-action="refresh" type="button" title="Fetch latest analytics">
             <i data-lucide="refresh-cw"></i> Refresh
           </button>
@@ -13044,6 +13390,9 @@ function renderAnalyticsView(data) {
         ${renderConversionFunnel(summary)}
         ${renderAcquisitionChannels(summary)}
       </div>
+
+      <!-- Gateway Revenue & UTR Security Health -->
+      ${renderPaymentMethodBreakdown(summary)}
 
       <!-- Live Visitor Stream & Traffic Source Intelligence -->
       ${renderLiveVisitorStream(summary)}
@@ -15590,13 +15939,14 @@ function attachGlobalHandlers() {
         showToast('No orders found to export', 'warning');
         return;
       }
-      const headers = ['Order ID', 'Product', 'Customer', 'Amount', 'Method', 'Status', 'Date', 'Proof URL'];
+      const headers = ['Order ID', 'Product', 'Customer', 'Amount', 'Method', 'UTR / Txn ID', 'Status', 'Date', 'Proof URL'];
       const rows = allOrders.map((o) => [
         `"${String(o.id || o.orderId || '').replace(/"/g, '""')}"`,
         `"${String(orderProductName(o) || '').replace(/"/g, '""')}"`,
         `"${String(orderCustomerLabel(o) || '').replace(/"/g, '""')}"`,
         `"${String(o.amountDisplay || o.amount || o.inr || 0).replace(/"/g, '""')}"`,
         `"${String(orderMethodLabel(o) || '').replace(/"/g, '""')}"`,
+        `"${String(orderUtrValue(o) || '').replace(/"/g, '""')}"`,
         `"${String(orderStatusValue(o) || '').replace(/"/g, '""')}"`,
         `"${String(formatDateTime(orderDateValue(o))).replace(/"/g, '""')}"`,
         `"${String(orderPaymentProof(o) || '').replace(/"/g, '""')}"`
@@ -15604,6 +15954,32 @@ function attachGlobalHandlers() {
       const csv = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
       downloadTextFile(`linkadda-orders-${new Date().toISOString().slice(0, 10)}.csv`, csv);
       showToast('Orders exported to CSV!');
+      return;
+    }
+    if (action === 'export-analytics-csv') {
+      const summary = summarizeDashboard();
+      const topProducts = buildTopProducts(summary);
+      const reportLines = [
+        'Section,Metric,Value',
+        `"Overview (${summary.range})","Store Visitors","${summary.visitors || 0}"`,
+        `"Overview (${summary.range})","Order Clicks","${summary.clicks || 0}"`,
+        `"Overview (${summary.range})","Total Orders","${summary.orders || 0}"`,
+        `"Overview (${summary.range})","Approved Orders","${summary.paidOrdersCount || summary.allPaidOrdersCount || 0}"`,
+        `"Overview (${summary.range})","Verified Revenue INR","${summary.revenueINR || 0}"`,
+        `"Overview (${summary.range})","Verified Revenue USDT","${summary.revenueUSDT || 0}"`,
+        '',
+        'Top Product,Category,Price INR,Price USD,Clicks,Orders',
+        ...topProducts.map((p) => [
+          `"${String(p.title || p.name || '').replace(/"/g, '""')}"`,
+          `"${String(p.category || '').replace(/"/g, '""')}"`,
+          `"${String(p.priceINR || p.price_inr || 0)}"`,
+          `"${String(p.priceUSD || p.price_usd || 0)}"`,
+          `"${Number(p.clicks || 0)}"`,
+          `"${Number(p.orders || 0)}"`,
+        ].join(','))
+      ];
+      downloadTextFile(`linkadda-analytics-${summary.range}-${new Date().toISOString().slice(0, 10)}.csv`, reportLines.join('\n'));
+      showToast('Analytics report downloaded!');
       return;
     }
     if (action === 'copy-order-id') {

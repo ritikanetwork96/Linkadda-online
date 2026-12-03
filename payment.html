@@ -2464,6 +2464,18 @@
       <p>Tap to choose your payment confirmation screenshot<br><span style="color:var(--border2)">JPG · PNG · WEBP supported</span></p>
     </div>
 
+    <div class="card" id="utrCard" style="margin-bottom:14px;">
+      <label for="utrInput" id="utrFieldLabel" style="display:flex;align-items:center;justify-content:space-between;font-size:12px;font-weight:700;color:#e2e8f0;margin-bottom:8px;">
+        <span><i class="bi bi-shield-check" style="color:#34d399;margin-right:5px;"></i> 12-Digit UPI UTR / Ref Number <span style="color:var(--pink);">*</span></span>
+        <span style="font-size:10px;font-weight:700;color:#34d399;background:rgba(16,185,129,0.12);border:1px solid rgba(16,185,129,0.28);padding:2px 7px;border-radius:999px;">REQUIRED</span>
+      </label>
+      <input type="text" id="utrInput" autocomplete="off" spellcheck="false" inputmode="numeric" maxlength="12" placeholder="e.g. 412345678901" oninput="this.value=this.value.replace(/\s+/g,''); document.getElementById('alertUtr')?.classList.remove('show');" style="width:100%;padding:12px 14px;border-radius:12px;border:1px solid rgba(148,163,184,0.28);background:rgba(15,23,42,0.85);color:#ffffff;font-family:'JetBrains Mono',monospace;font-size:14px;font-weight:700;letter-spacing:0.6px;outline:none;transition:border-color 0.2s;" />
+      <div id="utrHint" style="font-size:11px;color:var(--muted);margin-top:7px;line-height:1.4;">
+        <i class="bi bi-info-circle" style="color:var(--purple-light);margin-right:4px;"></i> Enter the 12-digit UTR / UPI Ref ID shown after payment (GPay, PhonePe, Paytm). Duplicate UTRs are blocked.
+      </div>
+    </div>
+
+    <div class="alert" id="alertUtr"><i class="fa-solid fa-circle-exclamation"></i> <span id="alertUtrMsg">Please enter a valid 12-digit UTR / Reference number.</span></div>
     <div class="alert" id="alertUpload"><i class="fa-solid fa-circle-exclamation"></i> Please upload your payment screenshot first.</div>
 
     <button class="btn-proceed" onclick="confirmUpload()">
@@ -2533,6 +2545,10 @@
       <div class="summary-row">
         <span class="lbl">Payment Via</span>
         <span class="val" id="finalMethod">—</span>
+      </div>
+      <div class="summary-row">
+        <span class="lbl">UTR / Txn ID</span>
+        <span class="val" id="finalUtr" style="font-family:'JetBrains Mono',monospace;color:#a5b4fc;">—</span>
       </div>
       <div class="summary-row">
         <span class="lbl">Status</span>
@@ -5505,6 +5521,24 @@ function gotoUploadScreen() {
     document.getElementById('uploadAmount').textContent = selectedMethod === 'upi'
       ? (orderData.inr || '—') : paymentAmountForMethod(selectedMethod);
     document.getElementById('uploadMethod').textContent = customName || names[selectedMethod] || (selectedMethod ? selectedMethod.toUpperCase() : '—');
+    const utrInputEl = document.getElementById('utrInput');
+    const utrLabelEl = document.getElementById('utrFieldLabel');
+    const utrHintEl = document.getElementById('utrHint');
+    if (utrInputEl) {
+      if (selectedMethod === 'upi') {
+        if (utrLabelEl) utrLabelEl.innerHTML = '<span><i class="bi bi-shield-check" style="color:#34d399;margin-right:5px;"></i> 12-Digit UPI UTR / Ref Number <span style="color:var(--pink);">*</span></span><span style="font-size:10px;font-weight:700;color:#34d399;background:rgba(16,185,129,0.12);border:1px solid rgba(16,185,129,0.28);padding:2px 7px;border-radius:999px;">REQUIRED</span>';
+        utrInputEl.setAttribute('inputmode', 'numeric');
+        utrInputEl.setAttribute('maxlength', '12');
+        utrInputEl.placeholder = 'e.g. 412345678901';
+        if (utrHintEl) utrHintEl.innerHTML = '<i class="bi bi-info-circle" style="color:var(--purple-light);margin-right:4px;"></i> Enter the 12-digit UTR / UPI Ref ID shown in GPay, PhonePe, or Paytm. Duplicate UTRs are blocked.';
+      } else {
+        if (utrLabelEl) utrLabelEl.innerHTML = '<span><i class="bi bi-shield-check" style="color:#34d399;margin-right:5px;"></i> Transaction ID / Hash (TxID) <span style="color:var(--pink);">*</span></span><span style="font-size:10px;font-weight:700;color:#34d399;background:rgba(16,185,129,0.12);border:1px solid rgba(16,185,129,0.28);padding:2px 7px;border-radius:999px;">REQUIRED</span>';
+        utrInputEl.setAttribute('inputmode', 'text');
+        utrInputEl.setAttribute('maxlength', '120');
+        utrInputEl.placeholder = 'e.g. 0x9f2a... or Txn ID';
+        if (utrHintEl) utrHintEl.innerHTML = '<i class="bi bi-info-circle" style="color:var(--purple-light);margin-right:4px;"></i> Paste your Transaction Hash / Order ID for fast verification. Duplicate IDs are blocked.';
+      }
+    }
     showScreen(3);
   });
 }
@@ -5539,6 +5573,39 @@ function handleScreenshot(e) {
 // ———— CONFIRM UPLOAD ————
 let orderSubmissionInProgress = false;
 
+async function checkDuplicateUtrRemote(cleanUtr, currentOrderId) {
+  if (!cleanUtr) return false;
+  try {
+    const controller = new AbortController();
+    const tid = setTimeout(() => controller.abort(), 3500);
+    const res = await fetch(`/api/orders?checkUtr=${encodeURIComponent(cleanUtr)}&orderId=${encodeURIComponent(currentOrderId || '')}`, {
+      signal: controller.signal
+    });
+    clearTimeout(tid);
+    if (res && res.ok) {
+      const json = await res.json();
+      if (json && typeof json.duplicate === 'boolean') return json.duplicate;
+    }
+  } catch (_) {}
+  try {
+    const supaUrl = 'https://xazhsjotzoentrkminol.supabase.co';
+    const supaServiceKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inhhemhzam90em9lbnRya21pbm9sIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc5NDU2MTM2NCwiZXhwIjoyMTEwMTM3MzY0fQ.sO_ZTRbmS7XInvK8YE6XEGz37URqzVmxxtsRABCGfHw';
+    const r = await fetch(`${supaUrl}/rest/v1/orders?utr=ilike.${encodeURIComponent(cleanUtr)}&select=id,order_id,status&limit=5`, {
+      headers: { 'apikey': supaServiceKey, 'Authorization': `Bearer ${supaServiceKey}` }
+    });
+    if (r && r.ok) {
+      const rows = await r.json();
+      return Boolean((rows || []).find(row => {
+        const rId = String(row.order_id || row.id || '').trim();
+        if (currentOrderId && rId === String(currentOrderId).trim()) return false;
+        const st = String(row.status || 'pending').toLowerCase();
+        return !['rejected', 'failed', 'cancelled', 'trash', 'deleted'].includes(st);
+      }));
+    }
+  } catch (_) {}
+  return false;
+}
+
 async function confirmUpload() {
   // 1. Strict multi-click prevention: ignore if already submitting
   if (orderSubmissionInProgress) {
@@ -5553,6 +5620,32 @@ async function confirmUpload() {
     return;
   }
 
+  // Validate UTR / Transaction ID
+  const utrEl = document.getElementById('utrInput');
+  const alertUtrEl = document.getElementById('alertUtr');
+  const alertUtrMsg = document.getElementById('alertUtrMsg');
+  const rawUtr = utrEl ? String(utrEl.value || '').replace(/\s+/g, '').trim() : '';
+  const showUtrError = (msg) => {
+    if (alertUtrMsg) alertUtrMsg.textContent = msg;
+    if (alertUtrEl) alertUtrEl.classList.add('show');
+    if (utrEl) {
+      utrEl.style.borderColor = '#f43f5e';
+      utrEl.focus();
+    }
+  };
+  if (selectedMethod === 'upi') {
+    if (!/^\d{12}$/.test(rawUtr)) {
+      showUtrError('Please enter a valid 12-digit UPI UTR / Reference number (digits only).');
+      return;
+    }
+  } else if (!/^[a-zA-Z0-9_-]{6,120}$/.test(rawUtr)) {
+    showUtrError('Please enter a valid Transaction ID / Hash (minimum 6 characters).');
+    return;
+  }
+  if (utrEl) utrEl.style.borderColor = 'rgba(16,185,129,0.5)';
+  if (alertUtrEl) alertUtrEl.classList.remove('show');
+  orderData.utr = rawUtr;
+
   // Lock flag immediately
   orderSubmissionInProgress = true;
 
@@ -5563,7 +5656,7 @@ async function confirmUpload() {
     submitBtn.disabled = true;
     submitBtn.style.pointerEvents = 'none';
     submitBtn.style.opacity = '0.9';
-    submitBtn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i> Submitting Order...';
+    submitBtn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i> Verifying UTR & Submitting...';
   }
 
   // 2. Lock ONE single unique order ID immediately — guaranteed no duplicate orders on rapid taps
@@ -5582,6 +5675,20 @@ async function confirmUpload() {
   const targetOrderId = orderData.orderId || requestedCheckout.orderId || ('ord_' + Date.now());
   orderData.orderId = targetOrderId;
 
+  // Check duplicate UTR before confirming order submission
+  const isDuplicateUtr = await checkDuplicateUtrRemote(rawUtr, targetOrderId);
+  if (isDuplicateUtr) {
+    orderSubmissionInProgress = false;
+    if (submitBtn) {
+      submitBtn.disabled = false;
+      submitBtn.style.pointerEvents = '';
+      submitBtn.style.opacity = '';
+      submitBtn.innerHTML = originalText;
+    }
+    showUtrError('This UTR / Transaction ID has already been submitted! Duplicate payment proofs are blocked.');
+    return;
+  }
+
   try {
     const names = { upi: 'UPI', bep20: 'USDT BEP-20', eth: 'USDT ERC-20', binancepay: 'Binance Pay', paypal: 'PayPal' };
     const amountText = paymentAmountForMethod(selectedMethod);
@@ -5592,6 +5699,8 @@ async function confirmUpload() {
     document.getElementById('finalName').textContent = resolvedPackName;
     document.getElementById('finalAmount').textContent = amountText;
     document.getElementById('finalMethod').textContent = methodName;
+    const finalUtrEl = document.getElementById('finalUtr');
+    if (finalUtrEl) finalUtrEl.textContent = rawUtr || '—';
 
     document.getElementById('successCatName').textContent = resolvedPackName;
     document.getElementById('successAmtLine').textContent = amountText + ' via ' + methodName;
@@ -6032,6 +6141,8 @@ async function saveOrderToFirebase(amountText, methodName) {
       gateway: methodName,
       screenshotUrl: compressedProof,
       paymentProof: compressedProof,
+      utr: String(orderData.utr || '').trim(),
+      transactionId: String(orderData.utr || '').trim(),
       paymentStatus: 'pending',
       orderStatus: 'pending',
       status: 'pending',
@@ -6407,10 +6518,12 @@ async function saveOrderToFirebase(amountText, methodName) {
 
 function buildTelegramOrderUrl(orderId, amountText, methodName) {
   const cleanUrl = String(CONFIG.telegramUrl || 'https://t.me/TRUSTED_BROTHER1234').trim().replace(/\/$/, '');
+  const utrLine = orderData.utr ? `🔢 UTR / Txn ID: ${orderData.utr}\n` : '';
   const tgMessage = `🛒 New Order — Linkadda Online\n` +
     `📦 Category: ${orderData.name}\n` +
     `💰 Amount Paid: ${amountText}\n` +
     `💳 Payment Method: ${methodName}\n` +
+    utrLine +
     `─────────────────\n` +
     `✅ Payment done! Screenshot attached below.\n` +
     `Please confirm my order. 🙏`;
