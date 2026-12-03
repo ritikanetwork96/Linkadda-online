@@ -2037,6 +2037,9 @@
       background: rgba(139, 92, 246, 0.14) !important;
       border-color: rgba(168, 85, 247, 0.5) !important;
     }
+    .upi-fast-app-btn:active {
+      transform: scale(0.95) !important;
+    }
     .timer-card {
       border-radius: 14px !important;
       background: rgba(255, 255, 255, 0.03) !important;
@@ -2258,17 +2261,17 @@
           <!-- One-Tap Interactive UPI App Launchers -->
           <div style="margin-bottom:14px;">
             <div style="font-size:11px;color:var(--muted);font-weight:700;letter-spacing:0.5px;text-transform:uppercase;text-align:center;margin-bottom:8px;">Tap App to Pay Instantly (Locked Amount):</div>
-            <div style="display:grid;grid-template-columns:repeat(3, 1fr);gap:8px;">
-              <a href="javascript:void(0)" id="upiFastBtnGpay" class="upi-fast-app-btn" onclick="openUpiApp(event, 'gpay')" title="Pay with Google Pay" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:10px 4px;border-radius:12px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.14);text-decoration:none;color:#f8fafc;font-size:11.5px;font-weight:700;transition:all 0.2s;">
-                <span style="display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:8px;background:#ffffff;box-shadow:0 2px 6px rgba(0,0,0,0.25);"><img src="images/gpay.svg" alt="GPay" style="width:20px;height:20px;object-fit:contain;" /></span>
+            <div style="display:grid;grid-template-columns:repeat(3, 1fr);gap:10px;">
+              <a href="javascript:void(0)" id="upiFastBtnGpay" class="upi-fast-app-btn" onclick="openUpiApp(event, 'gpay')" title="Pay with Google Pay" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;padding:12px 6px;border-radius:14px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.14);text-decoration:none;color:#f8fafc;font-size:12px;font-weight:700;transition:all 0.2s;">
+                <span style="display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius:12px;background:#ffffff;box-shadow:0 4px 12px rgba(0,0,0,0.28);"><img src="images/gpay.svg" alt="Google Pay" style="width:26px;height:26px;object-fit:contain;" /></span>
                 <span>Google Pay</span>
               </a>
-              <a href="javascript:void(0)" id="upiFastBtnPhonepe" class="upi-fast-app-btn" onclick="openUpiApp(event, 'phonepe')" title="Pay with PhonePe" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:10px 4px;border-radius:12px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.14);text-decoration:none;color:#f8fafc;font-size:11.5px;font-weight:700;transition:all 0.2s;">
-                <span style="display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:8px;background:#5f259f;box-shadow:0 2px 6px rgba(95,37,159,0.45);"><img src="images/phonepe.svg" alt="PhonePe" style="width:20px;height:20px;object-fit:contain;" /></span>
+              <a href="javascript:void(0)" id="upiFastBtnPhonepe" class="upi-fast-app-btn" onclick="openUpiApp(event, 'phonepe')" title="Pay with PhonePe" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;padding:12px 6px;border-radius:14px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.14);text-decoration:none;color:#f8fafc;font-size:12px;font-weight:700;transition:all 0.2s;">
+                <span style="display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius:12px;background:#5f259f;box-shadow:0 4px 12px rgba(95,37,159,0.5);"><img src="images/phonepe.svg" alt="PhonePe" style="width:26px;height:26px;object-fit:contain;" /></span>
                 <span>PhonePe</span>
               </a>
-              <a href="javascript:void(0)" id="upiFastBtnPaytm" class="upi-fast-app-btn" onclick="openUpiApp(event, 'paytm')" title="Pay with Paytm" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:10px 4px;border-radius:12px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.14);text-decoration:none;color:#f8fafc;font-size:11.5px;font-weight:700;transition:all 0.2s;">
-                <span style="display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:8px;background:#002970;box-shadow:0 2px 6px rgba(0,41,112,0.45);"><img src="images/paytm.svg" alt="Paytm" style="width:24px;height:16px;object-fit:contain;" /></span>
+              <a href="javascript:void(0)" id="upiFastBtnPaytm" class="upi-fast-app-btn" onclick="openUpiApp(event, 'paytm')" title="Pay with Paytm" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;padding:12px 6px;border-radius:14px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.14);text-decoration:none;color:#f8fafc;font-size:12px;font-weight:700;transition:all 0.2s;">
+                <span style="display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius:12px;background:#ffffff;box-shadow:0 4px 12px rgba(0,186,242,0.35);"><img src="images/paytm.svg" alt="Paytm" style="width:30px;height:20px;object-fit:contain;" /></span>
                 <span>Paytm</span>
               </a>
             </div>
@@ -2282,14 +2285,14 @@
           </div>
           <div class="qr-label">Scan with GPay · PhonePe · Paytm · Any UPI App</div>
           <a href="javascript:void(0)" id="upiDirectPayBtn" class="btn-upi-direct" onclick="openUpiApp(event, 'any')" style="display: none; align-items: center; justify-content: center; gap: 6px; margin: 10px auto 6px; padding: 8px 18px; border-radius: 9999px; background: rgba(16, 185, 129, 0.14); border: 1px solid rgba(16, 185, 129, 0.35); color: #34d399; font-weight: 700; font-size: 0.8rem; text-decoration: none; transition: all 0.2s ease;">
-            <i class="fa-solid fa-bolt"></i> Pay via UPI App (Auto-Fill Amount)
+            <i class="bi bi-lightning-charge-fill"></i> Pay via UPI App (Auto-Fill Amount)
           </a>
-          <button class="download-qr-btn" onclick="downloadCurrentQRCode('upi')"><i class="fa-solid fa-download"></i> Download QR Code</button>
+          <button class="download-qr-btn" onclick="downloadCurrentQRCode('upi')"><i class="bi bi-download"></i> Download QR Code</button>
         </div>
         <div class="or-divider">or copy UPI ID</div>
         <div class="addr-box">
           <div class="addr-text" id="upiIdText">—</div>
-          <button class="copy-btn" id="copyUpi" onclick="copyText(CONFIG.upiId, this)"><i class="fa-solid fa-copy"></i> Copy</button>
+          <button class="copy-btn" id="copyUpi" onclick="copyText(CONFIG.upiId, this)"><i class="bi bi-copy"></i> Copy</button>
         </div>
         <div class="pay-note">Open Google Pay, PhonePe or Paytm → Scan QR or enter UPI ID → Send <strong>exact amount</strong> as shown above.</div>
       </div>
