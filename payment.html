@@ -2073,11 +2073,15 @@
       background: rgba(255, 255, 255, 0.03) !important;
       border: 1px solid rgba(255, 255, 255, 0.08) !important;
     }
-    #paidBtn, .btn-submit-order {
-      height: 50px !important;
+    #paidBtn, .btn-paid, .btn-submit-order {
+      position: sticky !important;
+      bottom: max(12px, env(safe-area-inset-bottom)) !important;
+      z-index: 50 !important;
+      height: 52px !important;
       font-size: 15px !important;
       border-radius: 14px !important;
       letter-spacing: 0.01em !important;
+      box-shadow: 0 -8px 28px rgba(9, 9, 15, 0.75), 0 8px 24px rgba(255, 42, 141, 0.45) !important;
     }
   </style>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
