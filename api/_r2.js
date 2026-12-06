@@ -1,4 +1,4 @@
-import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3';
+import { S3Client, PutObjectCommand, GetObjectCommand } from '@aws-sdk/client-s3';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -80,6 +80,28 @@ export async function uploadBufferToR2(key, buffer, contentType = 'image/jpeg', 
 
   const publicUrl = getPublicR2Url(cleanKey);
   return { key: cleanKey, bucket: cfg.bucket, publicUrl };
+}
+
+export async function getBufferFromR2(key) {
+  const client = getR2Client();
+  const cfg = getR2Config();
+  if (!client) return null;
+  const cleanKey = String(key || '').replace(/^\/+/, '');
+  try {
+    const out = await client.send(new GetObjectCommand({
+      Bucket: cfg.bucket,
+      Key: cleanKey,
+    }));
+    if (!out || !out.Body) return null;
+    const chunks = [];
+    for await (const chunk of out.Body) {
+      chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : chunk);
+    }
+    return Buffer.concat(chunks);
+  } catch (err) {
+    if (err?.$metadata?.httpStatusCode === 404 || err?.name === 'NoSuchKey') return null;
+    return null;
+  }
 }
 
 export async function uploadBase64ToR2(folder, filename, base64String) {
