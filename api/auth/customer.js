@@ -1,27 +1,15 @@
 import crypto from 'node:crypto';
 import { deriveCustomerId, handleCors, verifyAdminRequest } from '../_utils.js';
+import { d1RestFetch } from '../_d1.js';
 
-const ACTIVE_SUPABASE_URL = 'https://xazhsjotzoentrkminol.supabase.co';
-const ACTIVE_SERVICE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inhhemhzam90em9lbnRya21pbm9sIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc5NDU2MTM2NCwiZXhwIjoyMTEwMTM3MzY0fQ.sO_ZTRbmS7XInvK8YE6XEGz37URqzVmxxtsRABCGfHw';
+const fetch = (input, init) => (typeof input === 'string' && input.includes('/rest/v1/')) ? d1RestFetch(input, init) : globalThis.fetch(input, init);
 
 function getSupabaseHeaders() {
-  let supaKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY || '').trim();
-  if (!supaKey || !supaKey.includes('xazhsjotzoentrkminol')) {
-    supaKey = ACTIVE_SERVICE_KEY;
-  }
-  return {
-    'apikey': supaKey,
-    'Authorization': `Bearer ${supaKey}`,
-    'Content-Type': 'application/json',
-  };
+  return { 'Content-Type': 'application/json' };
 }
 
 function getSupabaseUrl() {
-  let url = (process.env.SUPABASE_URL || '').replace(/\/+$/, '');
-  if (!url || !url.includes('xazhsjotzoentrkminol')) {
-    url = ACTIVE_SUPABASE_URL;
-  }
-  return url;
+  return 'https://d1.internal';
 }
 
 export const computeCustomerId = deriveCustomerId;

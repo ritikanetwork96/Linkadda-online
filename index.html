@@ -6802,42 +6802,22 @@
     window.__lastRestSyncTime = now;
 
     try {
-      const supaUrl = 'https://xazhsjotzoentrkminol.supabase.co';
-      const supaKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inhhemhzam90em9lbnRya21pbm9sIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQ1NjEzNjQsImV4cCI6MjExMDEzNzM2NH0.fcPhOQl-nLM5sLxl-elVgzEYmYG_C5-OkIy-rD_vn-0';
-      const headers = { 'apikey': supaKey, 'Authorization': `Bearer ${supaKey}` };
+      const R2_CACHE_BASE = 'https://pub-81f10c1135f54a719e5d96e8d7896960.r2.dev/cache';
 
-      // 1. Sync live products: 48-byte timestamp check against localStorage
+      // 1. Sync live products & categories from Cloudflare R2 JSON Cache (₹0 Egress)
       try {
-        const checkRes = await fetch(`${supaUrl}/rest/v1/products?select=updated_at&order=updated_at.desc&limit=1`, { headers });
-        const checkRows = await checkRes.json().catch(() => []);
-        const latestProdTs = checkRows && checkRows[0] ? checkRows[0].updated_at : null;
-        const cachedProdTs = localStorage.getItem('linkadda_products_last_sync_v4');
-        const hasExistingProds = liveCollections.products && Object.keys(liveCollections.products).length > 20;
+        const catRes = await fetch(`${R2_CACHE_BASE}/catalog.json`);
+        const catJson = catRes.ok ? await catRes.json().catch(() => null) : null;
+        if (catJson) {
+          const latestTs = String(catJson.generatedAt || '');
+          const cachedProdTs = localStorage.getItem('linkadda_products_last_sync_v4');
+          const hasExistingProds = liveCollections.products && Object.keys(liveCollections.products).length > 20;
 
-        if (!hasExistingProds || !latestProdTs || latestProdTs !== cachedProdTs) {
-          // Selective column query (45 KB instead of 300+ KB — cuts Supabase egress by 85%)
-          const prodFields = 'id,slug,title,price_inr,price_usd,original_price_inr,original_price_usd,rating,badge,image,images,gallery_images,status,category,display_order,created_at,updated_at';
-          const pRes = await fetch(`${supaUrl}/rest/v1/products?select=${prodFields}`, { headers });
-          const rows = await pRes.json().catch(() => []);
-          if (Array.isArray(rows) && rows.length) {
+          if ((!hasExistingProds || !latestTs || latestTs !== cachedProdTs) && Array.isArray(catJson.products) && catJson.products.length) {
             const data = {};
-            rows.forEach(item => {
+            catJson.products.forEach(item => {
               const cleanTitle = item.title || item.name || '';
               const { inr, usd } = resolveProductPrice(item);
-              if (item.data && typeof item.data === 'object') {
-                delete item.data.channelLink;
-                delete item.data.orderLink;
-                delete item.data.deliveryLink;
-                delete item.data.fileUrl;
-                delete item.data.downloadLink;
-                if (item.data.data && typeof item.data.data === 'object') {
-                  delete item.data.data.channelLink;
-                  delete item.data.data.orderLink;
-                  delete item.data.data.deliveryLink;
-                  delete item.data.data.fileUrl;
-                  delete item.data.data.downloadLink;
-                }
-              }
               const mainImg = item.image || '';
               let imgs = Array.isArray(item.images) && item.images.length ? item.images : [];
               if (mainImg && (!imgs.length || imgs[0] !== mainImg)) {
@@ -6869,31 +6849,17 @@
             liveCollections.products = data;
             saveCachedLiveData();
             scheduleRenderLiveStore();
-            if (latestProdTs) localStorage.setItem('linkadda_products_last_sync_v4', String(latestProdTs));
+            if (latestTs) localStorage.setItem('linkadda_products_last_sync_v4', latestTs);
           }
-        }
-      } catch (err) {
-        console.warn('REST product sync guard:', err);
-      }
 
-      // 2. Sync live categories: 48-byte timestamp check
-      try {
-        const catCheckRes = await fetch(`${supaUrl}/rest/v1/categories?select=updated_at&order=updated_at.desc&limit=1`, { headers });
-        const catCheckRows = await catCheckRes.json().catch(() => []);
-        const latestCatTs = catCheckRows && catCheckRows[0] ? catCheckRows[0].updated_at : null;
-        const cachedCatTs = localStorage.getItem('linkadda_categories_last_sync');
-        const hasExistingCats = liveCollections.categories && Object.keys(liveCollections.categories).length > 5;
-
-        if (!hasExistingCats || !latestCatTs || latestCatTs !== cachedCatTs) {
-          const catFields = 'id,slug,name,image,badge,display_order,updated_at,data';
-          const cRes = await fetch(`${supaUrl}/rest/v1/categories?select=${catFields}`, { headers });
-          const rows = await cRes.json().catch(() => []);
-          if (Array.isArray(rows) && rows.length) {
-            const data = {};
-            rows.forEach(item => {
+          const cachedCatTs = localStorage.getItem('linkadda_categories_last_sync');
+          const hasExistingCats = liveCollections.categories && Object.keys(liveCollections.categories).length > 5;
+          if ((!hasExistingCats || !latestTs || latestTs !== cachedCatTs) && Array.isArray(catJson.categories) && catJson.categories.length) {
+            const cData = {};
+            catJson.categories.forEach(item => {
               const pData = (item.data && typeof item.data === 'object') ? item.data : {};
               const cleanName = item.name || pData.title || pData.name || '';
-              data[item.id] = {
+              cData[item.id] = {
                 ...(liveCollections.categories?.[item.id] || {}),
                 ...pData,
                 ...item,
@@ -6906,54 +6872,53 @@
                 displayOrder: item.display_order ?? pData.displayOrder ?? 0,
               };
             });
-            liveCollections.categories = data;
+            liveCollections.categories = cData;
             saveCachedLiveData();
             scheduleRenderLiveStore();
-            if (latestCatTs) localStorage.setItem('linkadda_categories_last_sync', String(latestCatTs));
+            if (latestTs) localStorage.setItem('linkadda_categories_last_sync', latestTs);
           }
         }
       } catch (err) {
-        console.warn('REST category sync guard:', err);
+        console.warn('R2 catalog sync guard:', err);
       }
 
-      // 3. Sync live site_settings (pinned deal banner, hero, faq, testimonials, settings, tg_support_contact)
+      // 2. Sync live site_settings from Cloudflare R2 JSON Cache (₹0 Egress)
       try {
-        const sRes = await fetch(`${supaUrl}/rest/v1/site_settings?key=in.(banner,hero,faq,testimonials,settings,tg_support_contact)&select=key,value`, { headers });
-        const rows = await sRes.json().catch(() => []);
-        if (Array.isArray(rows) && rows.length) {
+        const sRes = await fetch(`${R2_CACHE_BASE}/settings.json`);
+        const sJson = sRes.ok ? await sRes.json().catch(() => null) : null;
+        const cfg = sJson && sJson.settings ? sJson.settings : null;
+        if (cfg) {
           let bannerUpdated = false;
-          rows.forEach(row => {
-            if (row.key === 'settings' && row.value && typeof row.value === 'object') {
-              liveCollections.settings = row.value;
-              if (typeof applySiteSettings === 'function') applySiteSettings(row.value);
-            }
-            if (row.key === 'tg_support_contact' && row.value && (row.value.url || row.value.username)) {
-              if (typeof applySiteSettings === 'function') applySiteSettings({ telegram: row.value.url || row.value.username });
-            }
-            if (row.key === 'banner' && row.value && typeof row.value === 'object') {
-              liveCollections.banner = row.value;
-              if (typeof applyBanner === 'function') applyBanner(row.value);
-              if (typeof renderPinnedBanner === 'function') renderPinnedBanner();
-              bannerUpdated = true;
-            }
-            if (row.key === 'hero' && row.value && typeof applyHero === 'function') {
-              applyHero(row.value);
-            }
-            if (row.key === 'faq' && row.value && typeof applyFaq === 'function') {
-              applyFaq(row.value);
-            }
-            if (row.key === 'testimonials' && row.value) {
-              liveCollections.testimonials = row.value;
-              if (typeof applyTestimonials === 'function') applyTestimonials(row.value);
-            }
-          });
+          if (cfg.settings && typeof cfg.settings === 'object') {
+            liveCollections.settings = cfg.settings;
+            if (typeof applySiteSettings === 'function') applySiteSettings(cfg.settings);
+          }
+          if (cfg.tg_support_contact && (cfg.tg_support_contact.url || cfg.tg_support_contact.username)) {
+            if (typeof applySiteSettings === 'function') applySiteSettings({ telegram: cfg.tg_support_contact.url || cfg.tg_support_contact.username });
+          }
+          if (cfg.banner && typeof cfg.banner === 'object') {
+            liveCollections.banner = cfg.banner;
+            if (typeof applyBanner === 'function') applyBanner(cfg.banner);
+            if (typeof renderPinnedBanner === 'function') renderPinnedBanner();
+            bannerUpdated = true;
+          }
+          if (cfg.hero && typeof applyHero === 'function') {
+            applyHero(cfg.hero);
+          }
+          if (cfg.faq && typeof applyFaq === 'function') {
+            applyFaq(cfg.faq);
+          }
+          if (cfg.testimonials) {
+            liveCollections.testimonials = cfg.testimonials;
+            if (typeof applyTestimonials === 'function') applyTestimonials(cfg.testimonials);
+          }
           if (bannerUpdated) {
             saveCachedLiveData();
           }
         }
       } catch (_) {}
 
-      // 4. Sync live product orders & metrics for dynamic discovery ranking (sessionStorage 15-min TTL cuts egress by 99%)
+      // 3. Sync live discovery metrics from Cloudflare R2 JSON Cache (₹0 DB Egress)
       try {
         const metricsCacheKey = 'linkadda_discovery_metrics_cache_v1';
         let cachedMetrics = null;
@@ -6962,55 +6927,34 @@
           if (raw) cachedMetrics = JSON.parse(raw);
         } catch (_) {}
 
-        const now = Date.now();
-        const isFresh = cachedMetrics && cachedMetrics.savedAt && (now - cachedMetrics.savedAt < 15 * 60 * 1000); // 15 min TTL
-
+        const isFresh = cachedMetrics && cachedMetrics.savedAt && (now - cachedMetrics.savedAt < 15 * 60 * 1000);
         if (isFresh && cachedMetrics.ordersMap && cachedMetrics.metricsMap) {
           window.__productOrdersCount = cachedMetrics.ordersMap;
           window.__productMetrics = cachedMetrics.metricsMap;
         } else {
-          const [ordersRes, eventsRes] = await Promise.all([
-            fetch(`${supaUrl}/rest/v1/orders?select=product_id,status&limit=500`, { headers, signal: AbortSignal.timeout(4000) }).catch(() => null),
-            fetch(`${supaUrl}/rest/v1/events?select=event_type,product_id&limit=500`, { headers, signal: AbortSignal.timeout(4000) }).catch(() => null)
-          ]);
-
+          const mRes = await fetch(`${R2_CACHE_BASE}/metrics.json`, { signal: AbortSignal.timeout(4000) }).catch(() => null);
+          const mJson = (mRes && mRes.ok) ? await mRes.json().catch(() => null) : null;
           let newOrdersMap = window.__productOrdersCount || {};
           let newMetricsMap = window.__productMetrics || {};
-
-          if (ordersRes && ordersRes.ok) {
-            const orderRows = await ordersRes.json().catch(() => []);
-            if (Array.isArray(orderRows)) {
-              newOrdersMap = {};
-              orderRows.forEach(o => {
-                const pid = String(o.product_id || '').trim();
-                if (pid) {
-                  newOrdersMap[pid] = (newOrdersMap[pid] || 0) + 1;
-                  newOrdersMap[pid.toLowerCase()] = (newOrdersMap[pid.toLowerCase()] || 0) + 1;
-                }
-              });
-              window.__productOrdersCount = newOrdersMap;
-            }
+          if (mJson && mJson.ordersMap) {
+            newOrdersMap = {};
+            Object.entries(mJson.ordersMap).forEach(([pid, cnt]) => {
+              newOrdersMap[pid] = cnt;
+              newOrdersMap[String(pid).toLowerCase()] = cnt;
+            });
+            window.__productOrdersCount = newOrdersMap;
           }
-
-          if (eventsRes && eventsRes.ok) {
-            const eventRows = await eventsRes.json().catch(() => []);
-            if (Array.isArray(eventRows)) {
-              newMetricsMap = {};
-              eventRows.forEach(ev => {
-                const pid = String(ev.product_id || '').trim();
-                const type = String(ev.event_type || '').toLowerCase();
-                if (pid) {
-                  if (!newMetricsMap[pid]) {
-                    newMetricsMap[pid] = { views: 0, likes: 0, shares: 0, orderClicks: 0 };
-                  }
-                  if (type === 'product_view' || type.includes('view')) newMetricsMap[pid].views++;
-                  else if (type === 'product_like' || type.includes('like')) newMetricsMap[pid].likes++;
-                  else if (type === 'product_share' || type.includes('share')) newMetricsMap[pid].shares++;
-                  else if (type === 'order_click' || type.includes('click') || type.includes('order')) newMetricsMap[pid].orderClicks++;
-                }
-              });
-              window.__productMetrics = newMetricsMap;
-            }
+          if (mJson && mJson.metricsMap) {
+            newMetricsMap = {};
+            Object.entries(mJson.metricsMap).forEach(([pid, st]) => {
+              newMetricsMap[pid] = {
+                views: st.views || 0,
+                likes: st.likes || 0,
+                shares: st.shares || 0,
+                orderClicks: st.clicks || st.orderClicks || 0,
+              };
+            });
+            window.__productMetrics = newMetricsMap;
           }
 
           try {

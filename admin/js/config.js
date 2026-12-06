@@ -21,10 +21,10 @@ export const R2_CONFIG = {
 };
 export const RUSTFS_CONFIG = R2_CONFIG;
 
-// Supabase public config (Anon Key only — Zero secrets on frontend!)
+// Cloudflare D1 + R2 Backend Config (Zero credentials exposed in browser)
 export const SUPABASE_CONFIG = {
-  url: 'https://xazhsjotzoentrkminol.supabase.co',
-  anonKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inhhemhzam90em9lbnRya21pbm9sIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQ1NjEzNjQsImV4cCI6MjExMDEzNzM2NH0.fcPhOQl-nLM5sLxl-elVgzEYmYG_C5-OkIy-rD_vn-0',
+  url: '',
+  anonKey: '',
   bucket: 'linkadda-shop',
 };
 

@@ -63,7 +63,7 @@ export function getPublicR2Url(key) {
   return `${cfg.publicUrl}/${encodeURI(cleanKey)}`;
 }
 
-export async function uploadBufferToR2(key, buffer, contentType = 'image/jpeg') {
+export async function uploadBufferToR2(key, buffer, contentType = 'image/jpeg', cacheControl = 'public, max-age=31536000, immutable') {
   const client = getR2Client();
   const cfg = getR2Config();
   if (!client) {
@@ -75,7 +75,7 @@ export async function uploadBufferToR2(key, buffer, contentType = 'image/jpeg') 
     Key: cleanKey,
     Body: buffer,
     ContentType: contentType,
-    CacheControl: 'public, max-age=31536000, immutable',
+    CacheControl: cacheControl,
   }));
 
   const publicUrl = getPublicR2Url(cleanKey);

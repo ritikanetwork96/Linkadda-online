@@ -192,18 +192,12 @@ async function syncCustomerToDatabase(user) {
     }).catch(() => {});
   } catch (_) {}
 
-  // 2. Direct Supabase sync to events table
+  // 2. Track customer login in Cloudflare D1 events API
   try {
-    const supaUrl = 'https://xazhsjotzoentrkminol.supabase.co';
-    const supaKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inhhemhzam90em9lbnRya21pbm9sIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQ1NjEzNjQsImV4cCI6MjExMDEzNzM2NH0.fcPhOQl-nLM5sLxl-elVgzEYmYG_C5-OkIy-rD_vn-0';
-    fetch(`${supaUrl}/rest/v1/events`, {
+    fetch(getApiEndpoint('/api/track/event'), {
       method: 'POST',
-      headers: {
-        'apikey': supaKey,
-        'Authorization': `Bearer ${supaKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify([{
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
         event_type: 'customer_login',
         visitor_id: user.uid,
         data: {
@@ -214,7 +208,7 @@ async function syncCustomerToDatabase(user) {
           createdAt: user.createdAt,
           lastLoginAt: user.lastLoginAt,
         }
-      }])
+      })
     }).catch(() => {});
   } catch (_) {}
 }
@@ -1142,22 +1136,20 @@ export async function syncUserOrdersWithFirebase() {
           }
         } catch (_) {}
 
-        // 2. Fallback to direct Supabase query with service key bypass of RLS
+        // 2. Secondary fallback via Render /api/orders D1 endpoint if relative failed
         if (!resolved) {
-          const supaUrl = 'https://xazhsjotzoentrkminol.supabase.co';
-          const supaServiceKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inhhemhzam90em9lbnRya21pbm9sIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc5NDU2MTM2NCwiZXhwIjoyMTEwMTM3MzY0fQ.sO_ZTRbmS7XInvK8YE6XEGz37URqzVmxxtsRABCGfHw';
-          const supaHdrs = { 'apikey': supaServiceKey, 'Authorization': `Bearer ${supaServiceKey}` };
-          const sRes = await fetch(`${supaUrl}/rest/v1/orders?id=eq.${encodeURIComponent(ord.orderId)}&select=*`, { headers: supaHdrs }).catch(() => null);
-          if (sRes && sRes.ok) {
-            const rows = await sRes.json().catch(() => []);
-            if (rows && rows.length) {
-              const r = rows[0].data || rows[0];
-              isApproved = rows[0].status === 'approved' || rows[0].status === 'paid' || r.status === 'paid' || r.status === 'approved' || r.status === 'confirmed';
-              isRejected = rows[0].status === 'rejected' || r.status === 'rejected';
-              rejectionReason = rows[0].rejection_reason || r.rejectionReason || r.rejection_reason || r.rejectReason || '';
-              link = rows[0].channel_link || r.channelLink || r.downloadLink || r.fileUrl || '';
-              if (rows[0].product_title && !ord.productName) ord.productName = rows[0].product_title;
-              if (rows[0].amount && !ord.amount) ord.amount = rows[0].amount;
+          const fallbackUrl = `https://linkadda-online.onrender.com/api/orders?orderId=${encodeURIComponent(ord.orderId)}`;
+          const fRes = await fetch(fallbackUrl, { cache: 'no-store' }).catch(() => null);
+          if (fRes && fRes.ok) {
+            const fJson = await fRes.json().catch(() => null);
+            const r = fJson?.order;
+            if (r) {
+              isApproved = r.status === 'approved' || r.status === 'paid' || r.status === 'confirmed';
+              isRejected = r.status === 'rejected';
+              rejectionReason = r.rejectionReason || '';
+              link = r.channelLink || r.downloadLink || '';
+              if (r.productName && !ord.productName) ord.productName = r.productName;
+              if (r.amount && !ord.amount) ord.amount = r.amount;
             }
           }
         }

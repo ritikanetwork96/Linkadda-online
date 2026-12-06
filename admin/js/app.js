@@ -1,5 +1,5 @@
 import { APP_CONFIG, NAV_ITEMS } from './config.js';
-import { auth, db, ref, get, set, update, remove } from './firebase.js';
+import { auth, db, ref, get, set, update, remove, adminD1RestFetch } from './firebase.js';
 import {
   protectRoute,
   logout,
@@ -8736,11 +8736,7 @@ async function loadTelegramBotAdminFullData(force = false) {
   _tgBotData.isLoading = true;
   try {
     // ⚡ STEP 1: Direct Supabase Service-Role Sync (<50ms, zero server spinup lag)
-    const supaServiceKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inhhemhzam90em9lbnRya21pbm9sIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc5NDU2MTM2NCwiZXhwIjoyMTEwMTM3MzY0fQ.sO_ZTRbmS7XInvK8YE6XEGz37URqzVmxxtsRABCGfHw';
-    const sbSettingsRes = await fetch('https://xazhsjotzoentrkminol.supabase.co/rest/v1/site_settings?key=in.(settings,tg_support_contact,tg_bot_users,tg_connected_bots,tg_admin_chat_ids,tg_admin_profiles,tg_global_welcome_message,tg_bot_welcome_messages)&select=key,value', {
-      headers: { 'apikey': supaServiceKey, 'Authorization': `Bearer ${supaServiceKey}` },
-      cache: 'no-store'
-    }).then(r => r.json()).catch(() => null);
+    const sbSettingsRes = await adminD1RestFetch('/rest/v1/site_settings?key=in.(settings,tg_support_contact,tg_bot_users,tg_connected_bots,tg_admin_chat_ids,tg_admin_profiles,tg_global_welcome_message,tg_bot_welcome_messages)&select=key,value').then(r => r.json()).catch(() => null);
 
     if (Array.isArray(sbSettingsRes)) {
       // 0. Support Telegram Contact
@@ -11393,19 +11389,12 @@ async function executeRejectOrder(targetOrderId, reason) {
 
     await updateRecord('orders', targetOrderId, rejectPayload);
 
-    // Direct Supabase update with service role key
     try {
-      const supaUrl = 'https://xazhsjotzoentrkminol.supabase.co';
-      const serviceKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inhhemhzam90em9lbnRya21pbm9sIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc5NDU2MTM2NCwiZXhwIjoyMTEwMTM3MzY0fQ.sO_ZTRbmS7XInvK8YE6XEGz37URqzVmxxtsRABCGfHw';
-      await fetch(`${supaUrl}/rest/v1/orders?or=(id.eq.${encodeURIComponent(targetOrderId)},order_id.eq.${encodeURIComponent(targetOrderId)})`, {
+      await adminD1RestFetch(`/rest/v1/orders?or=(id.eq.${encodeURIComponent(targetOrderId)},order_id.eq.${encodeURIComponent(targetOrderId)})`, {
         method: 'PATCH',
-        headers: {
-          'apikey': serviceKey,
-          'Authorization': `Bearer ${serviceKey}`,
-          'Content-Type': 'application/json'
-        },
         body: JSON.stringify({
           status: 'rejected',
+          rejection_reason: reason,
           updated_at: new Date().toISOString(),
           data: {
             ...rejectPayload,
@@ -14279,16 +14268,8 @@ function attachGlobalHandlers() {
       try {
         _tgBotData.globalWelcomeMessage = newTemplate;
 
-        // Dual-Layer Write: Instant Direct Supabase sync (<40ms)
-        const supaServiceKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inhhemhzam90em9lbnRya21pbm9sIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc5NDU2MTM2NCwiZXhwIjoyMTEwMTM3MzY0fQ.sO_ZTRbmS7XInvK8YE6XEGz37URqzVmxxtsRABCGfHw';
-        await fetch('https://xazhsjotzoentrkminol.supabase.co/rest/v1/site_settings', {
+        await adminD1RestFetch('/rest/v1/site_settings', {
           method: 'POST',
-          headers: {
-            'apikey': supaServiceKey,
-            'Authorization': `Bearer ${supaServiceKey}`,
-            'Content-Type': 'application/json',
-            'Prefer': 'resolution=merge-duplicates'
-          },
           body: JSON.stringify([{ key: 'tg_global_welcome_message', value: newTemplate, updated_at: new Date().toISOString() }])
         }).catch(() => {});
 
@@ -14349,15 +14330,8 @@ function attachGlobalHandlers() {
             _tgBotData.globalWelcomeMessage = newTemplate;
             _tgBotData.botWelcomeMessages = {};
 
-            const supaServiceKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inhhemhzam90em9lbnRya21pbm9sIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc5NDU2MTM2NCwiZXhwIjoyMTEwMTM3MzY0fQ.sO_ZTRbmS7XInvK8YE6XEGz37URqzVmxxtsRABCGfHw';
-            await fetch('https://xazhsjotzoentrkminol.supabase.co/rest/v1/site_settings', {
+            await adminD1RestFetch('/rest/v1/site_settings', {
               method: 'POST',
-              headers: {
-                'apikey': supaServiceKey,
-                'Authorization': `Bearer ${supaServiceKey}`,
-                'Content-Type': 'application/json',
-                'Prefer': 'resolution=merge-duplicates'
-              },
               body: JSON.stringify([
                 { key: 'tg_global_welcome_message', value: newTemplate, updated_at: new Date().toISOString() },
                 { key: 'tg_bot_welcome_messages', value: {}, updated_at: new Date().toISOString() }
@@ -14465,15 +14439,8 @@ function attachGlobalHandlers() {
               delete _tgBotData.botWelcomeMessages[cleanId];
             }
 
-            const supaServiceKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inhhemhzam90em9lbnRya21pbm9sIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc5NDU2MTM2NCwiZXhwIjoyMTEwMTM3MzY0fQ.sO_ZTRbmS7XInvK8YE6XEGz37URqzVmxxtsRABCGfHw';
-            await fetch('https://xazhsjotzoentrkminol.supabase.co/rest/v1/site_settings', {
+            await adminD1RestFetch('/rest/v1/site_settings', {
               method: 'POST',
-              headers: {
-                'apikey': supaServiceKey,
-                'Authorization': `Bearer ${supaServiceKey}`,
-                'Content-Type': 'application/json',
-                'Prefer': 'resolution=merge-duplicates'
-              },
               body: JSON.stringify([{ key: 'tg_bot_welcome_messages', value: _tgBotData.botWelcomeMessages, updated_at: new Date().toISOString() }])
             }).catch(() => {});
 
@@ -14509,15 +14476,8 @@ function attachGlobalHandlers() {
           delete _tgBotData.botWelcomeMessages[cleanId];
         }
 
-        const supaServiceKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inhhemhzam90em9lbnRya21pbm9sIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc5NDU2MTM2NCwiZXhwIjoyMTEwMTM3MzY0fQ.sO_ZTRbmS7XInvK8YE6XEGz37URqzVmxxtsRABCGfHw';
-        await fetch('https://xazhsjotzoentrkminol.supabase.co/rest/v1/site_settings', {
+        await adminD1RestFetch('/rest/v1/site_settings', {
           method: 'POST',
-          headers: {
-            'apikey': supaServiceKey,
-            'Authorization': `Bearer ${supaServiceKey}`,
-            'Content-Type': 'application/json',
-            'Prefer': 'resolution=merge-duplicates'
-          },
           body: JSON.stringify([{ key: 'tg_bot_welcome_messages', value: _tgBotData.botWelcomeMessages, updated_at: new Date().toISOString() }])
         }).catch(() => {});
 
@@ -14796,13 +14756,10 @@ function attachGlobalHandlers() {
         }
         try {
           localStorage.setItem('linkadda_tg_fleet_bots', JSON.stringify(_tgBotData.bots));
-          const supaUrl = 'https://xazhsjotzoentrkminol.supabase.co';
-          const supaKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inhhemhzam90em9lbnRya21pbm9sIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc5NDU2MTM2NCwiZXhwIjoyMTEwMTM3MzY0fQ.sO_ZTRbmS7XInvK8YE6XEGz37URqzVmxxtsRABCGfHw';
           const botsMap = {};
           (_tgBotData.bots || []).forEach(b => { if (b && b.botId) botsMap[b.botId] = b; });
-          await fetch(`${supaUrl}/rest/v1/site_settings`, {
+          await adminD1RestFetch('/rest/v1/site_settings', {
             method: 'POST',
-            headers: { 'apikey': supaKey, 'Authorization': `Bearer ${supaKey}`, 'Content-Type': 'application/json', 'Prefer': 'resolution=merge-duplicates' },
             body: JSON.stringify([{ key: 'tg_connected_bots', value: botsMap, updated_at: new Date().toISOString() }])
           });
         } catch (_) {}
@@ -14902,13 +14859,10 @@ function attachGlobalHandlers() {
         }
         try {
           localStorage.setItem('linkadda_tg_fleet_bots', JSON.stringify(_tgBotData.bots));
-          const supaUrl = 'https://xazhsjotzoentrkminol.supabase.co';
-          const supaKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inhhemhzam90em9lbnRya21pbm9sIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc5NDU2MTM2NCwiZXhwIjoyMTEwMTM3MzY0fQ.sO_ZTRbmS7XInvK8YE6XEGz37URqzVmxxtsRABCGfHw';
           const botsMap = {};
           (_tgBotData.bots || []).forEach(b => { if (b && b.botId) botsMap[b.botId] = b; });
-          await fetch(`${supaUrl}/rest/v1/site_settings`, {
+          await adminD1RestFetch('/rest/v1/site_settings', {
             method: 'POST',
-            headers: { 'apikey': supaKey, 'Authorization': `Bearer ${supaKey}`, 'Content-Type': 'application/json', 'Prefer': 'resolution=merge-duplicates' },
             body: JSON.stringify([{ key: 'tg_connected_bots', value: botsMap, updated_at: new Date().toISOString() }])
           });
         } catch (_) {}
@@ -15048,15 +15002,11 @@ function attachGlobalHandlers() {
           _tgBotData.adminProfiles = { ..._tgBotData.adminProfiles, ...result.adminProfiles };
         }
 
-        // Direct Supabase service-role sync so addition persists immediately without RLS blocks
         try {
-          const supaUrl = 'https://xazhsjotzoentrkminol.supabase.co';
-          const supaKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inhhemhzam90em9lbnRya21pbm9sIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc5NDU2MTM2NCwiZXhwIjoyMTEwMTM3MzY0fQ.sO_ZTRbmS7XInvK8YE6XEGz37URqzVmxxtsRABCGfHw';
           localStorage.setItem('linkadda_tg_admins', JSON.stringify(_tgBotData.admins));
           localStorage.setItem('linkadda_tg_admin_profiles', JSON.stringify(_tgBotData.adminProfiles));
-          await fetch(`${supaUrl}/rest/v1/site_settings`, {
+          await adminD1RestFetch('/rest/v1/site_settings', {
             method: 'POST',
-            headers: { 'apikey': supaKey, 'Authorization': `Bearer ${supaKey}`, 'Content-Type': 'application/json', 'Prefer': 'resolution=merge-duplicates' },
             body: JSON.stringify([
               { key: 'tg_admin_chat_ids', value: _tgBotData.admins, updated_at: new Date().toISOString() },
               { key: 'tg_admin_profiles', value: _tgBotData.adminProfiles, updated_at: new Date().toISOString() }
@@ -15113,15 +15063,11 @@ function attachGlobalHandlers() {
           delete _tgBotData.adminProfiles[cleanId];
         }
 
-        // ⚡ Direct Supabase service-role sync so deletion persists instantly & independently
         try {
-          const supaUrl = 'https://xazhsjotzoentrkminol.supabase.co';
-          const supaKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inhhemhzam90em9lbnRya21pbm9sIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc5NDU2MTM2NCwiZXhwIjoyMTEwMTM3MzY0fQ.sO_ZTRbmS7XInvK8YE6XEGz37URqzVmxxtsRABCGfHw';
           localStorage.setItem('linkadda_tg_admins', JSON.stringify(_tgBotData.admins));
           localStorage.setItem('linkadda_tg_admin_profiles', JSON.stringify(_tgBotData.adminProfiles));
-          await fetch(`${supaUrl}/rest/v1/site_settings`, {
+          await adminD1RestFetch('/rest/v1/site_settings', {
             method: 'POST',
-            headers: { 'apikey': supaKey, 'Authorization': `Bearer ${supaKey}`, 'Content-Type': 'application/json', 'Prefer': 'resolution=merge-duplicates' },
             body: JSON.stringify([
               { key: 'tg_admin_chat_ids', value: _tgBotData.admins, updated_at: new Date().toISOString() },
               { key: 'tg_admin_profiles', value: _tgBotData.adminProfiles || {}, updated_at: new Date().toISOString() }
@@ -15179,13 +15125,9 @@ function attachGlobalHandlers() {
           updatedAt: Date.now()
         };
 
-        // Direct Supabase sync
         try {
-          const supaUrl = 'https://xazhsjotzoentrkminol.supabase.co';
-          const supaKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inhhemhzam90em9lbnRya21pbm9sIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQ1NjEzNjQsImV4cCI6MjExMDEzNzM2NH0.fcPhOQl-nLM5sLxl-elVgzEYmYG_C5-OkIy-rD_vn-0';
-          await fetch(`${supaUrl}/rest/v1/site_settings`, {
+          await adminD1RestFetch('/rest/v1/site_settings', {
             method: 'POST',
-            headers: { 'apikey': supaKey, 'Authorization': `Bearer ${supaKey}`, 'Content-Type': 'application/json', 'Prefer': 'resolution=merge-duplicates' },
             body: JSON.stringify([
               { key: 'tg_admin_profiles', value: _tgBotData.adminProfiles, updated_at: new Date().toISOString() }
             ])
@@ -16320,14 +16262,9 @@ function attachGlobalHandlers() {
           await deleteRecord('orders', targetOrderId, true);
         }
 
-        // Direct Companion node cleanup in Supabase
         try {
-          const supaUrl = 'https://xazhsjotzoentrkminol.supabase.co';
-          const supaKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inhhemhzam90em9lbnRya21pbm9sIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc5NDU2MTM2NCwiZXhwIjoyMTEwMTM3MzY0fQ.sO_ZTRbmS7XInvK8YE6XEGz37URqzVmxxtsRABCGfHw';
-          const hdrs = { 'apikey': supaKey, 'Authorization': `Bearer ${supaKey}` };
-          await fetch(`${supaUrl}/rest/v1/orders?or=(id.eq.${encodeURIComponent(targetOrderId)},order_id.eq.${encodeURIComponent(targetOrderId)})`, {
-            method: 'DELETE',
-            headers: hdrs
+          await adminD1RestFetch(`/rest/v1/orders?or=(id.eq.${encodeURIComponent(targetOrderId)},order_id.eq.${encodeURIComponent(targetOrderId)})`, {
+            method: 'DELETE'
           });
         } catch (_) {}
 
@@ -16765,14 +16702,11 @@ function attachGlobalHandlers() {
       try {
         await updateRecord('settings', null, nextSettings);
 
-        // Instant dual-sync to Supabase tg_support_contact and Telegram bot fleet store
         if (nextSettings.telegram) {
           const cleanTg = String(nextSettings.telegram).trim().replace(/^https?:\/\/t\.me\//i, '').replace(/^@/, '').replace(/\/+$/, '');
           _tgBotData.supportTelegram = cleanTg;
-          const supaKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inhhemhzam90em9lbnRya21pbm9sIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc5NDU2MTM2NCwiZXhwIjoyMTEwMTM3MzY0fQ.sO_ZTRbmS7XInvK8YE6XEGz37URqzVmxxtsRABCGfHw';
-          fetch('https://xazhsjotzoentrkminol.supabase.co/rest/v1/site_settings', {
+          adminD1RestFetch('/rest/v1/site_settings', {
             method: 'POST',
-            headers: { 'apikey': supaKey, 'Authorization': `Bearer ${supaKey}`, 'Content-Type': 'application/json', 'Prefer': 'resolution=merge-duplicates' },
             body: JSON.stringify([{
               key: 'tg_support_contact',
               value: { username: cleanTg, url: `https://t.me/${cleanTg}`, label: `Support Desk (@${cleanTg})`, text: `@${cleanTg}`, updatedAt: Date.now() },
@@ -16820,13 +16754,8 @@ function attachGlobalHandlers() {
         _tgBotData.supportTelegram = clean;
         if (badge) badge.textContent = `@${clean}`;
 
-        const supaKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inhhemhzam90em9lbnRya21pbm9sIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc5NDU2MTM2NCwiZXhwIjoyMTEwMTM3MzY0fQ.sO_ZTRbmS7XInvK8YE6XEGz37URqzVmxxtsRABCGfHw';
-        const supaUrl = 'https://xazhsjotzoentrkminol.supabase.co';
-
-        // 1. Update tg_support_contact in Supabase
-        fetch(`${supaUrl}/rest/v1/site_settings`, {
+        adminD1RestFetch('/rest/v1/site_settings', {
           method: 'POST',
-          headers: { 'apikey': supaKey, 'Authorization': `Bearer ${supaKey}`, 'Content-Type': 'application/json', 'Prefer': 'resolution=merge-duplicates' },
           body: JSON.stringify([{
             key: 'tg_support_contact',
             value: { username: clean, url: `https://t.me/${clean}`, label: `Support Desk (@${clean})`, text: `@${clean}`, updatedAt: Date.now() },
@@ -16834,21 +16763,19 @@ function attachGlobalHandlers() {
           }])
         }).catch(() => {});
 
-        // 2. Update settings table in Supabase
-        fetch(`${supaUrl}/rest/v1/site_settings?key=eq.settings&select=value`, {
-          headers: { 'apikey': supaKey, 'Authorization': `Bearer ${supaKey}` }
-        }).then(r => r.json()).then(rows => {
-          if (rows?.[0]?.value) {
-            const currentSettings = rows[0].value;
-            currentSettings.telegram = `https://t.me/${clean}`;
-            currentSettings.updatedAt = Date.now();
-            fetch(`${supaUrl}/rest/v1/site_settings?key=eq.settings`, {
-              method: 'PATCH',
-              headers: { 'apikey': supaKey, 'Authorization': `Bearer ${supaKey}`, 'Content-Type': 'application/json' },
-              body: JSON.stringify({ value: currentSettings, updated_at: new Date().toISOString() })
-            }).catch(() => {});
-          }
-        }).catch(() => {});
+        adminD1RestFetch('/rest/v1/site_settings?key=eq.settings&select=value')
+          .then(r => r.json())
+          .then(rows => {
+            if (rows?.[0]?.value) {
+              const currentSettings = rows[0].value;
+              currentSettings.telegram = `https://t.me/${clean}`;
+              currentSettings.updatedAt = Date.now();
+              adminD1RestFetch('/rest/v1/site_settings?key=eq.settings', {
+                method: 'PATCH',
+                body: JSON.stringify({ value: currentSettings, updated_at: new Date().toISOString() })
+              }).catch(() => {});
+            }
+          }).catch(() => {});
 
         // 3. Sync to bot API runtime
         await telegramApiFetch('save-support-contact', {

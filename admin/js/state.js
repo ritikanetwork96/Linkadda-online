@@ -1,4 +1,4 @@
-import { db, ref, onValue, get, set, update, remove, auth, onAuthStateChanged, query, limitToLast } from './firebase.js';
+import { db, ref, onValue, get, set, update, remove, auth, onAuthStateChanged, query, limitToLast, adminD1RestFetch } from './firebase.js';
 import { RTDB_NODES } from './config.js';
 import { safeJson, slugify, uid } from './utils.js';
 
@@ -474,97 +474,58 @@ export async function syncAllFromFirebase(force = false) {
         token = await auth.currentUser.getIdToken();
       } catch (_) {}
     }
-    const supaUrl = 'https://xazhsjotzoentrkminol.supabase.co';
-    const supaKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inhhemhzam90em9lbnRya21pbm9sIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQ1NjEzNjQsImV4cCI6MjExMDEzNzM2NH0.fcPhOQl-nLM5sLxl-elVgzEYmYG_C5-OkIy-rD_vn-0';
-    const serviceKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inhhemhzam90em9lbnRya21pbm9sIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc5NDU2MTM2NCwiZXhwIjoyMTEwMTM3MzY0fQ.sO_ZTRbmS7XInvK8YE6XEGz37URqzVmxxtsRABCGfHw';
-    const headers = { 'apikey': supaKey, 'Authorization': `Bearer ${supaKey}` };
-    const serviceHeaders = { 'apikey': serviceKey, 'Authorization': `Bearer ${serviceKey}` };
-
     const results = await Promise.allSettled(
       targets.map(async (key) => {
         try {
-          const reqHeaders = (key === 'orders' || key === 'visitors' || key === 'events') ? serviceHeaders : headers;
           if (key === 'products' || key === 'categories' || key === 'orders') {
             let rows = [];
-            // Direct bandwidth-optimized Supabase REST fetch (<50ms, cuts 760 KB payload by 98%)
             try {
-              let query = `${supaUrl}/rest/v1/${key}?select=*`;
+              let q = `/rest/v1/${key}?select=*`;
               if (key === 'orders') {
-                query = `${supaUrl}/rest/v1/orders?select=id,order_id,customer_name,customer_email,customer_phone,product_id,product_title,amount,currency,payment_method,payment_proof,utr,status,created_at,updated_at,data&order=created_at.desc&limit=500`;
+                q = `/rest/v1/orders?select=id,order_id,customer_name,customer_email,customer_phone,product_id,product_title,amount,currency,payment_method,payment_proof,utr,status,created_at,updated_at,data&order=created_at.desc&limit=500`;
               } else if (key === 'products') {
-                query = `${supaUrl}/rest/v1/products?select=id,slug,title,price_inr,price_usd,original_price_inr,original_price_usd,rating,badge,image,images,gallery_images,status,category,display_order,created_at,updated_at,data&limit=1000`;
+                q = `/rest/v1/products?select=id,slug,title,price_inr,price_usd,original_price_inr,original_price_usd,rating,badge,image,images,gallery_images,status,category,display_order,created_at,updated_at,data&order=display_order.asc&limit=1000`;
               } else if (key === 'categories') {
-                query = `${supaUrl}/rest/v1/categories?select=id,slug,name,image,badge,display_order,updated_at,data&limit=500`;
+                q = `/rest/v1/categories?select=id,slug,name,image,badge,display_order,updated_at,data&order=display_order.asc&limit=500`;
               }
-              const res = await fetch(query, { headers: reqHeaders, cache: 'no-store' });
+              const res = await adminD1RestFetch(q);
               if (res.ok) {
                 const fetched = await res.json();
                 if (Array.isArray(fetched) && fetched.length > 0) rows = fetched;
               }
             } catch (_) {}
 
-            // Admin proxy fallback only if direct REST returned 0 rows
-            if (!rows.length && key === 'orders') {
-              try {
-                const rawSess = localStorage.getItem('linkadda_admin_session');
-                const token = rawSess ? JSON.parse(rawSess)?.token : '';
-                if (token) {
-                  const dbRes = await fetch('/api/admin/db', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
-                    body: JSON.stringify({ action: 'list', table: 'orders' }),
-                    signal: AbortSignal.timeout(3000)
-                  });
-                  if (dbRes.ok) {
-                    const json = await dbRes.json();
-                    if (Array.isArray(json.rows)) rows = json.rows;
-                  }
-                }
-              } catch (_) {}
-            }
             if (!rows.length) return null;
             const data = {};
-            if (Array.isArray(rows)) {
-              rows.forEach(r => {
-                const d = { ...(r.data || {}) };
-                if (r.status === 'approved' || r.status === 'rejected' || r.status === 'paid' || r.status === 'completed') {
-                  d.status = r.status;
-                  d.orderStatus = r.status;
-                  d.paymentStatus = r.status;
-                  d.verified = r.status === 'approved' || r.status === 'paid';
-                  d.isPaid = r.status === 'approved' || r.status === 'paid';
-                }
-                const parsedTime = d.timestamp || (r.created_at ? new Date(r.created_at).getTime() : Date.now());
-                data[r.id] = { ...d, ...r, id: r.id, timestamp: parsedTime };
-              });
-            }
+            rows.forEach(r => {
+              const d = { ...(r.data || {}) };
+              if (r.status === 'approved' || r.status === 'rejected' || r.status === 'paid' || r.status === 'completed') {
+                d.status = r.status;
+                d.orderStatus = r.status;
+                d.paymentStatus = r.status;
+                d.verified = r.status === 'approved' || r.status === 'paid';
+                d.isPaid = r.status === 'approved' || r.status === 'paid';
+              }
+              const parsedTime = d.timestamp || (r.created_at ? new Date(r.created_at).getTime() : Date.now());
+              data[r.id] = { ...d, ...r, id: r.id, timestamp: parsedTime };
+            });
             return { key, data };
           }
           if (key === 'visitors') {
             const queryFields = 'id,visitor_id,page,referrer,created_at,data';
-            const reqHdrsWithCount = { ...reqHeaders, 'Prefer': 'count=exact' };
-            const res = await fetch(`${supaUrl}/rest/v1/visitors?select=${queryFields}&order=created_at.desc&limit=1000`, { headers: reqHdrsWithCount, cache: 'no-store' });
+            const res = await adminD1RestFetch(`/rest/v1/visitors?select=${queryFields}&order=created_at.desc&limit=1000`, { headers: { Prefer: 'count=exact' } });
             if (!res.ok) return null;
             const cr = res.headers.get('content-range') || '';
             const totalCount = parseInt(cr.split('/')[1], 10) || 0;
-            if (totalCount > 0) {
-              STORE.serverVisitorsCount = totalCount;
-            }
+            if (totalCount > 0) STORE.serverVisitorsCount = totalCount;
             let rows = await res.json().catch(() => []);
-            // Grand Level pagination: if more than 1000 visitors, fetch up to 10,000 in chunks
             if (totalCount > 1000) {
               const extraOffsets = [];
-              for (let off = 1000; off < Math.min(totalCount, 10000); off += 1000) {
-                extraOffsets.push(off);
-              }
+              for (let off = 1000; off < Math.min(totalCount, 10000); off += 1000) extraOffsets.push(off);
               const extraPages = await Promise.allSettled(
-                extraOffsets.map(off => fetch(`${supaUrl}/rest/v1/visitors?select=${queryFields}&order=created_at.desc&limit=1000&offset=${off}`, { headers: reqHeaders, cache: 'no-store' }).then(r => r.ok ? r.json() : []))
+                extraOffsets.map(off => adminD1RestFetch(`/rest/v1/visitors?select=${queryFields}&order=created_at.desc&limit=1000&offset=${off}`).then(r => r.ok ? r.json() : []))
               );
-              extraPages.forEach(p => {
-                if (p.status === 'fulfilled' && Array.isArray(p.value)) {
-                  rows = rows.concat(p.value);
-                }
-              });
+              extraPages.forEach(p => { if (p.status === 'fulfilled' && Array.isArray(p.value)) rows = rows.concat(p.value); });
             }
             const data = {};
             if (Array.isArray(rows)) {
@@ -592,30 +553,23 @@ export async function syncAllFromFirebase(force = false) {
           }
           if (key === 'events') {
             const queryFields = 'id,event_type,product_id,product_title,visitor_id,created_at,data';
-            const reqHdrsWithCount = { ...reqHeaders, 'Prefer': 'count=exact' };
-            // Fetch interaction events (order clicks, likes, shares, etc.) with priority, plus recent views
             const [intRes, viewRes] = await Promise.allSettled([
-              fetch(`${supaUrl}/rest/v1/events?select=${queryFields}&event_type=neq.product_view&order=created_at.desc&limit=1000`, { headers: reqHdrsWithCount, cache: 'no-store' }),
-              fetch(`${supaUrl}/rest/v1/events?select=${queryFields}&event_type=eq.product_view&order=created_at.desc&limit=1000`, { headers: reqHdrsWithCount, cache: 'no-store' })
+              adminD1RestFetch(`/rest/v1/events?select=${queryFields}&event_type=neq.product_view&order=created_at.desc&limit=1000`, { headers: { Prefer: 'count=exact' } }),
+              adminD1RestFetch(`/rest/v1/events?select=${queryFields}&event_type=eq.product_view&order=created_at.desc&limit=1000`, { headers: { Prefer: 'count=exact' } })
             ]);
             let intRows = (intRes.status === 'fulfilled' && intRes.value.ok) ? await intRes.value.json().catch(() => []) : [];
             let viewRows = (viewRes.status === 'fulfilled' && viewRes.value.ok) ? await viewRes.value.json().catch(() => []) : [];
-
             if (intRes.status === 'fulfilled' && intRes.value.ok) {
               const cr = intRes.value.headers.get('content-range') || '';
               const intTotal = parseInt(cr.split('/')[1], 10) || 0;
               if (intTotal > 0) STORE.serverEventsCount = intTotal;
               if (intTotal > 1000) {
                 const extraOffsets = [];
-                for (let off = 1000; off < Math.min(intTotal, 6000); off += 1000) {
-                  extraOffsets.push(off);
-                }
+                for (let off = 1000; off < Math.min(intTotal, 6000); off += 1000) extraOffsets.push(off);
                 const extraPages = await Promise.allSettled(
-                  extraOffsets.map(off => fetch(`${supaUrl}/rest/v1/events?select=${queryFields}&event_type=neq.product_view&order=created_at.desc&limit=1000&offset=${off}`, { headers: reqHeaders, cache: 'no-store' }).then(r => r.ok ? r.json() : []))
+                  extraOffsets.map(off => adminD1RestFetch(`/rest/v1/events?select=${queryFields}&event_type=neq.product_view&order=created_at.desc&limit=1000&offset=${off}`).then(r => r.ok ? r.json() : []))
                 );
-                extraPages.forEach(p => {
-                  if (p.status === 'fulfilled' && Array.isArray(p.value)) intRows = intRows.concat(p.value);
-                });
+                extraPages.forEach(p => { if (p.status === 'fulfilled' && Array.isArray(p.value)) intRows = intRows.concat(p.value); });
               }
             }
             const rows = [...intRows, ...viewRows];
@@ -648,7 +602,7 @@ export async function syncAllFromFirebase(force = false) {
             }
             return { key, data };
           }
-          const res = await fetch(`${supaUrl}/rest/v1/site_settings?key=eq.${encodeURIComponent(key)}&select=*`, { headers, cache: 'no-store' });
+          const res = await adminD1RestFetch(`/rest/v1/site_settings?key=eq.${encodeURIComponent(key)}&select=*`);
           if (!res.ok) return null;
           const rows = await res.json();
           if (rows && rows.length && rows[0].value) return { key, data: rows[0].value };
@@ -715,68 +669,7 @@ function nodeRef(node, id = null) {
 }
 
 async function upsertToSupabase(node, record) {
-  if (node !== 'products' && node !== 'categories') return;
-  try {
-    const supaUrl = 'https://xazhsjotzoentrkminol.supabase.co';
-    const supaKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inhhemhzam90em9lbnRya21pbm9sIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc5NDU2MTM2NCwiZXhwIjoyMTEwMTM3MzY0fQ.sO_ZTRbmS7XInvK8YE6XEGz37URqzVmxxtsRABCGfHw';
-    const hdrs = {
-      'apikey': supaKey,
-      'Authorization': `Bearer ${supaKey}`,
-      'Content-Type': 'application/json',
-      'Prefer': 'resolution=merge-duplicates'
-    };
-    let payload = null;
-    if (node === 'products') {
-      const cleanNum = (val) => {
-        if (val === undefined || val === null || val === '') return 0;
-        const n = Number(String(val).replace(/[^\d.]/g, ''));
-        return isNaN(n) ? 0 : n;
-      };
-      payload = {
-        id: String(record.id),
-        slug: record.slug || String(record.id),
-        title: record.title || record.name || 'Product',
-        category: record.category || 'all',
-        price_inr: cleanNum(record.priceINR ?? record.price_inr ?? record.inr),
-        price_usd: cleanNum(record.priceUSD ?? record.price_usd ?? record.usd),
-        original_price_inr: cleanNum(record.originalPriceINR ?? record.original_price_inr) || null,
-        original_price_usd: cleanNum(record.originalPriceUSD ?? record.original_price_usd) || null,
-        rating: Number(record.rating || 5.0),
-        reviews_count: Number(record.reviewsCount || record.reviews_count || 0),
-        badge: record.badge || '',
-        image: record.image || (Array.isArray(record.images) ? record.images[0] : '') || '',
-        images: Array.isArray(record.images) ? record.images : (record.image ? [record.image] : []),
-        gallery_images: Array.isArray(record.galleryImages) ? record.galleryImages : (Array.isArray(record.images) ? record.images : []),
-        video: record.video || '',
-        videos: Array.isArray(record.videos) ? record.videos : (record.video ? [record.video] : []),
-        tiers: Array.isArray(record.tiers) ? record.tiers : [],
-        status: record.status || 'active',
-        display_order: Number(record.displayOrder ?? record.display_order ?? 999),
-        data: record,
-        updated_at: new Date().toISOString()
-      };
-    } else if (node === 'categories') {
-      payload = {
-        id: String(record.id),
-        slug: record.slug || String(record.id),
-        name: record.name || record.title || 'Category',
-        image: record.image || '',
-        badge: record.badge || '',
-        display_order: Number(record.displayOrder ?? record.display_order ?? 999),
-        data: record,
-        updated_at: new Date().toISOString()
-      };
-    }
-    if (payload) {
-      await fetch(`${supaUrl}/rest/v1/${node}?on_conflict=id`, {
-        method: 'POST',
-        headers: hdrs,
-        body: JSON.stringify(payload)
-      }).catch(() => {});
-    }
-  } catch (err) {
-    console.warn(`Supabase upsert error for ${node}:`, err);
-  }
+  return;
 }
 
 export async function saveRecord(node, id, data) {
@@ -851,23 +744,15 @@ export async function updateRecord(node, id, data) {
   await update(nodeRef(node, targetId), { ...data, updatedAt: Date.now() });
   upsertToSupabase(node, next);
 
-  // Direct REST update to Supabase for orders ensures 100% instant sync with bot and client
   if (node === 'orders') {
-    try {
-      const supaUrl = 'https://xazhsjotzoentrkminol.supabase.co';
-      const serviceKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inhhemhzam90em9lbnRya21pbm9sIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc5NDU2MTM2NCwiZXhwIjoyMTEwMTM3MzY0fQ.sO_ZTRbmS7XInvK8YE6XEGz37URqzVmxxtsRABCGfHw';
-      const hdrs = { 'apikey': serviceKey, 'Authorization': `Bearer ${serviceKey}`, 'Content-Type': 'application/json' };
-      const patchBody = {
+    adminD1RestFetch(`/rest/v1/orders?or=(id.eq.${encodeURIComponent(targetId)},order_id.eq.${encodeURIComponent(targetId)})`, {
+      method: 'PATCH',
+      body: JSON.stringify({
         status: data.status || next.status || 'approved',
         updated_at: new Date().toISOString(),
         data: next
-      };
-      fetch(`${supaUrl}/rest/v1/orders?or=(id.eq.${encodeURIComponent(targetId)},order_id.eq.${encodeURIComponent(targetId)})`, {
-        method: 'PATCH',
-        headers: hdrs,
-        body: JSON.stringify(patchBody)
-      }).catch(() => {});
-    } catch (_) {}
+      })
+    }).catch(() => {});
   }
   return next;
 }
@@ -949,14 +834,9 @@ export async function deleteRecord(node, id, forcePermanent = false) {
       }
     }
 
-    // Persist soft-delete status to Supabase directly
     try {
-      const supaUrl = 'https://xazhsjotzoentrkminol.supabase.co';
-      const supaKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inhhemhzam90em9lbnRya21pbm9sIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc5NDU2MTM2NCwiZXhwIjoyMTEwMTM3MzY0fQ.sO_ZTRbmS7XInvK8YE6XEGz37URqzVmxxtsRABCGfHw';
-      const hdrs = { 'apikey': supaKey, 'Authorization': `Bearer ${supaKey}`, 'Content-Type': 'application/json' };
-      await fetch(`${supaUrl}/rest/v1/orders?or=(id.eq.${encodeURIComponent(id)},order_id.eq.${encodeURIComponent(id)})`, {
+      await adminD1RestFetch(`/rest/v1/orders?or=(id.eq.${encodeURIComponent(id)},order_id.eq.${encodeURIComponent(id)})`, {
         method: 'PATCH',
-        headers: hdrs,
         body: JSON.stringify({
           status: 'trash',
           updated_at: new Date().toISOString(),
@@ -1056,25 +936,21 @@ export async function deleteRecord(node, id, forcePermanent = false) {
       } catch (_) {}
     }
 
-    // ⚡ Guaranteed Permanent Supabase REST DELETE (bypasses cache & prevents polling resurgence)
     try {
-      const supaUrl = 'https://xazhsjotzoentrkminol.supabase.co';
-      const supaKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inhhemhzam90em9lbnRya21pbm9sIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc5NDU2MTM2NCwiZXhwIjoyMTEwMTM3MzY0fQ.sO_ZTRbmS7XInvK8YE6XEGz37URqzVmxxtsRABCGfHw';
-      const hdrs = { 'apikey': supaKey, 'Authorization': `Bearer ${supaKey}` };
       if (node === 'orders') {
         await Promise.allSettled([
-          fetch(`${supaUrl}/rest/v1/orders?id=eq.${encodeURIComponent(targetKey)}`, { method: 'DELETE', headers: hdrs }),
-          fetch(`${supaUrl}/rest/v1/orders?order_id=eq.${encodeURIComponent(targetKey)}`, { method: 'DELETE', headers: hdrs }),
+          adminD1RestFetch(`/rest/v1/orders?id=eq.${encodeURIComponent(targetKey)}`, { method: 'DELETE' }),
+          adminD1RestFetch(`/rest/v1/orders?order_id=eq.${encodeURIComponent(targetKey)}`, { method: 'DELETE' }),
           ...(alternateId ? [
-            fetch(`${supaUrl}/rest/v1/orders?id=eq.${encodeURIComponent(alternateId)}`, { method: 'DELETE', headers: hdrs }),
-            fetch(`${supaUrl}/rest/v1/orders?order_id=eq.${encodeURIComponent(alternateId)}`, { method: 'DELETE', headers: hdrs })
+            adminD1RestFetch(`/rest/v1/orders?id=eq.${encodeURIComponent(alternateId)}`, { method: 'DELETE' }),
+            adminD1RestFetch(`/rest/v1/orders?order_id=eq.${encodeURIComponent(alternateId)}`, { method: 'DELETE' })
           ] : [])
         ]);
       } else if (node === 'products' || node === 'categories' || node === 'events' || node === 'visitors') {
-        await fetch(`${supaUrl}/rest/v1/${node}?id=eq.${encodeURIComponent(targetKey)}`, { method: 'DELETE', headers: hdrs }).catch(() => {});
+        await adminD1RestFetch(`/rest/v1/${node}?id=eq.${encodeURIComponent(targetKey)}`, { method: 'DELETE' }).catch(() => {});
       }
     } catch (supaErr) {
-      console.warn(`Supabase permanent DELETE error for ${node}:`, supaErr);
+      console.warn(`D1 permanent DELETE error for ${node}:`, supaErr);
     }
   }
 }
@@ -1107,12 +983,8 @@ export async function restoreOrder(id) {
   }
 
   try {
-    const supaUrl = 'https://xazhsjotzoentrkminol.supabase.co';
-    const supaKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inhhemhzam90em9lbnRya21pbm9sIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc5NDU2MTM2NCwiZXhwIjoyMTEwMTM3MzY0fQ.sO_ZTRbmS7XInvK8YE6XEGz37URqzVmxxtsRABCGfHw';
-    const hdrs = { 'apikey': supaKey, 'Authorization': `Bearer ${supaKey}`, 'Content-Type': 'application/json' };
-    await fetch(`${supaUrl}/rest/v1/orders?or=(id.eq.${encodeURIComponent(id)},order_id.eq.${encodeURIComponent(id)})`, {
+    await adminD1RestFetch(`/rest/v1/orders?or=(id.eq.${encodeURIComponent(id)},order_id.eq.${encodeURIComponent(id)})`, {
       method: 'PATCH',
-      headers: hdrs,
       body: JSON.stringify({
         status: 'pending',
         updated_at: new Date().toISOString(),
@@ -1120,7 +992,7 @@ export async function restoreOrder(id) {
       })
     });
   } catch (err) {
-    console.warn('Supabase restore order notice:', err);
+    console.warn('D1 restore order notice:', err);
   }
 
   emitImmediate();
@@ -1307,20 +1179,15 @@ export async function syncOrdersEventsVisitors(isFull = false) {
   if (isSyncingOrdersStream && !isFull) return;
   isSyncingOrdersStream = true;
   try {
-    const supaUrl = 'https://xazhsjotzoentrkminol.supabase.co';
-    const serviceKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inhhemhzam90em9lbnRya21pbm9sIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc5NDU2MTM2NCwiZXhwIjoyMTEwMTM3MzY0fQ.sO_ZTRbmS7XInvK8YE6XEGz37URqzVmxxtsRABCGfHw';
-    const headers = { 'apikey': serviceKey, 'Authorization': `Bearer ${serviceKey}` };
-
     const ordersLimit = isFull ? 500 : 100;
     const eventsLimit = isFull ? 1000 : 250;
     const visitorsLimit = isFull ? 1000 : 250;
-    const countHdrs = { ...headers, 'Prefer': 'count=exact' };
 
     const [ordersRes, intEventsRes, viewEventsRes, visitorsRes] = await Promise.allSettled([
-      fetch(`${supaUrl}/rest/v1/orders?select=id,order_id,customer_name,customer_email,customer_phone,product_id,product_title,amount,currency,payment_method,payment_proof,utr,status,created_at,updated_at,data&order=created_at.desc&limit=${ordersLimit}`, { headers, cache: 'no-store', signal: AbortSignal.timeout(6000) }),
-      fetch(`${supaUrl}/rest/v1/events?select=id,event_type,product_id,product_title,visitor_id,created_at,data&event_type=neq.product_view&order=created_at.desc&limit=${eventsLimit}`, { headers: countHdrs, cache: 'no-store', signal: AbortSignal.timeout(6000) }),
-      fetch(`${supaUrl}/rest/v1/events?select=id,event_type,product_id,product_title,visitor_id,created_at,data&event_type=eq.product_view&order=created_at.desc&limit=${Math.min(eventsLimit, 500)}`, { headers, cache: 'no-store', signal: AbortSignal.timeout(6000) }),
-      fetch(`${supaUrl}/rest/v1/visitors?select=id,visitor_id,page,referrer,created_at,data&order=created_at.desc&limit=${visitorsLimit}`, { headers: countHdrs, cache: 'no-store', signal: AbortSignal.timeout(6000) })
+      adminD1RestFetch(`/rest/v1/orders?select=id,order_id,customer_name,customer_email,customer_phone,product_id,product_title,amount,currency,payment_method,payment_proof,utr,status,created_at,updated_at,data&order=created_at.desc&limit=${ordersLimit}`),
+      adminD1RestFetch(`/rest/v1/events?select=id,event_type,product_id,product_title,visitor_id,created_at,data&event_type=neq.product_view&order=created_at.desc&limit=${eventsLimit}`, { headers: { Prefer: 'count=exact' } }),
+      adminD1RestFetch(`/rest/v1/events?select=id,event_type,product_id,product_title,visitor_id,created_at,data&event_type=eq.product_view&order=created_at.desc&limit=${Math.min(eventsLimit, 500)}`),
+      adminD1RestFetch(`/rest/v1/visitors?select=id,visitor_id,page,referrer,created_at,data&order=created_at.desc&limit=${visitorsLimit}`, { headers: { Prefer: 'count=exact' } })
     ]);
 
     let hasStateChange = false;

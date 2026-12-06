@@ -65,20 +65,10 @@ function getEnvConfig() {
     return { type: 's3', endpoint, bucket, region, accessKeyId, secretAccessKey, publicUrl: '' };
   }
 
-  const ACTIVE_SUPABASE_URL = 'https://xazhsjotzoentrkminol.supabase.co';
-  let supabaseUrl = (process.env.SUPABASE_URL || '').replace(/\/+$/, '');
-  if (!supabaseUrl || !supabaseUrl.includes('xazhsjotzoentrkminol')) {
-    supabaseUrl = ACTIVE_SUPABASE_URL;
-  }
-  return {
-    type: 'supabase',
-    url: supabaseUrl,
-    bucket: process.env.SUPABASE_BUCKET || 'linkadda-media',
-  };
+  throw new Error('Cloudflare R2 storage credentials are missing in environment configuration.');
 }
 
 async function uploadToStorageBackend(key, buffer, contentType, s3Client, config) {
-  // 1. Primary: Cloudflare R2 / S3
   if (config.type === 's3' && s3Client) {
     await s3Client.send(new PutObjectCommand({
       Bucket: config.bucket,
@@ -93,42 +83,7 @@ async function uploadToStorageBackend(key, buffer, contentType, s3Client, config
       publicUrl: getPublicUrl(config, key),
     };
   }
-
-  // 2. Fallback: Supabase Storage
-  const ACTIVE_SERVICE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inhhemhzam90em9lbnRya21pbm9sIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc5NDU2MTM2NCwiZXhwIjoyMTEwMTM3MzY0fQ.sO_ZTRbmS7XInvK8YE6XEGz37URqzVmxxtsRABCGfHw';
-  let supabaseUrl = (process.env.SUPABASE_URL || '').replace(/\/+$/, '');
-  let serviceKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
-
-  if (!supabaseUrl || !supabaseUrl.includes('xazhsjotzoentrkminol')) supabaseUrl = ACTIVE_SUPABASE_URL;
-  if (!serviceKey || !serviceKey.includes('xazhsjotzoentrkminol')) serviceKey = ACTIVE_SERVICE_KEY;
-  const supabaseBucket = process.env.SUPABASE_BUCKET || 'linkadda-media';
-
-  if (supabaseUrl && serviceKey) {
-    const cleanKey = String(key || '').replace(/^\/+/, '');
-    const endpoint = `${supabaseUrl}/storage/v1/object/${encodeURIComponent(supabaseBucket)}/${encodeURI(cleanKey)}`;
-    const res = await fetch(endpoint, {
-      method: 'POST',
-      headers: {
-        'apikey': serviceKey,
-        'Authorization': `Bearer ${serviceKey}`,
-        'x-upsert': 'true',
-        'Content-Type': contentType || 'application/octet-stream',
-      },
-      body: buffer,
-    });
-    if (!res.ok) {
-      const errText = await res.text();
-      throw new Error(`Supabase upload failed (${res.status}): ${errText}`);
-    }
-    const publicUrl = `${supabaseUrl}/storage/v1/object/public/${encodeURIComponent(supabaseBucket)}/${encodeURI(cleanKey)}`;
-    return {
-      key: cleanKey,
-      bucket: supabaseBucket,
-      publicUrl,
-    };
-  }
-
-  throw new Error('No storage backend configured.');
+  throw new Error('No R2 storage client initialized.');
 }
 
 function getPublicUrl(config, key) {
@@ -309,28 +264,10 @@ export default async function handler(req, res) {
       }
 
       const partBuffers = [];
-      let supabaseUrl = (process.env.SUPABASE_URL || '').replace(/\/+$/, '');
-      let serviceKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
-      if (!supabaseUrl || !supabaseUrl.includes('xazhsjotzoentrkminol')) supabaseUrl = ACTIVE_SUPABASE_URL;
-      if (!serviceKey || !serviceKey.includes('xazhsjotzoentrkminol')) serviceKey = ACTIVE_SERVICE_KEY;
-      const supabaseBucket = process.env.SUPABASE_BUCKET || 'linkadda-media';
 
       for (let i = 0; i < totalParts; i++) {
         const chunkKey = `_chunks/${uploadId}/${i}`;
-        if (config.type === 'supabase') {
-          const chunkEndpoint = `${supabaseUrl.replace(/\/+$/, '')}/storage/v1/object/${encodeURIComponent(supabaseBucket)}/${encodeURI(chunkKey)}`;
-          const chunkRes = await fetch(chunkEndpoint, {
-            headers: {
-              'apikey': serviceKey,
-              'Authorization': `Bearer ${serviceKey}`,
-            },
-          });
-          if (!chunkRes.ok) {
-            throw new Error(`Failed to read chunk ${i} from storage: ${chunkRes.statusText}`);
-          }
-          const arrayBuffer = await chunkRes.arrayBuffer();
-          partBuffers.push(Buffer.from(arrayBuffer));
-        } else if (s3) {
+        if (s3) {
           const chunkRes = await s3.send(new GetObjectCommand({
             Bucket: config.bucket,
             Key: chunkKey,

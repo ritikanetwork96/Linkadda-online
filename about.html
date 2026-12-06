@@ -1468,11 +1468,10 @@
     })();
   </script>
 
-  <!-- Dynamic FAQ sync with Admin Panel & Supabase -->
+  <!-- Dynamic FAQ & Support Telegram sync via Cloudflare R2 CDN (Zero Egress) -->
   <script>
   (function() {
-    const supaUrl = 'https://xazhsjotzoentrkminol.supabase.co';
-    const supaKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inhhemhzam90em9lbnRya21pbm9sIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQ1NjEzNjQsImV4cCI6MjExMDEzNzM2NH0.fcPhOQl-nLM5sLxl-elVgzEYmYG_C5-OkIy-rD_vn-0';
+    const R2_SETTINGS_URL = 'https://pub-81f10c1135f54a719e5d96e8d7896960.r2.dev/cache/settings.json';
     const faqContainer = document.getElementById('faqList') || document.querySelector('.ab-faq-list');
 
     function esc(str) {
@@ -1493,16 +1492,12 @@
     }
 
     function renderDynamicFaqs(data) {
-      if (!faqContainer) return;
-      if (!data || typeof data !== 'object') return;
-
+      if (!faqContainer || !data || typeof data !== 'object') return;
       const items = Object.entries(data)
         .map(([id, item]) => ({ id, ...item }))
         .filter(item => item && (item.status === undefined || item.status === 'active') && item.question)
         .sort((a, b) => (Number(a.displayOrder) || 0) - (Number(b.displayOrder) || 0));
-
       if (!items.length) return;
-
       faqContainer.innerHTML = '';
       items.forEach((item, index) => {
         const itemEl = document.createElement('div');
@@ -1520,34 +1515,7 @@
       });
     }
 
-    // 1. Instant 0ms render from local cache
-    try {
-      const cached = localStorage.getItem('linkadda_cached_faq');
-      if (cached) {
-        const parsed = JSON.parse(cached);
-        if (parsed && Object.keys(parsed).length > 0) {
-          renderDynamicFaqs(parsed);
-        }
-      }
-    } catch (_) {}
-
-    // 2. Fast background revalidation
-    fetch(`${supaUrl}/rest/v1/site_settings?key=eq.faq&select=*`, {
-      headers: { 'apikey': supaKey, 'Authorization': `Bearer ${supaKey}` },
-      cache: 'default'
-    })
-    .then(r => r.json())
-    .then(rows => {
-      if (rows && rows.length && rows[0].value) {
-        try { localStorage.setItem('linkadda_cached_faq', JSON.stringify(rows[0].value)); } catch (_) {}
-        renderDynamicFaqs(rows[0].value);
-      }
-    }).catch(() => {});
-  })();
-
-  // Dynamic Live Support Telegram Sync
-  (function syncSupportTg() {
-    function apply(tg) {
+    function applySupportTg(tg) {
       if (!tg) return;
       var u = String(tg).trim().replace(/^https?:\/\/t\.me\//i, '').replace(/^@/, '').replace(/\/+$/, '');
       if (!u) return;
@@ -1561,30 +1529,31 @@
         }
       });
     }
+
     try {
+      const cachedFaq = localStorage.getItem('linkadda_cached_faq');
+      if (cachedFaq) renderDynamicFaqs(JSON.parse(cachedFaq));
       var c = localStorage.getItem('linkadda_cached_settings');
       if (c) {
         var s = JSON.parse(c);
-        if (s && s.settings && s.settings.telegram) apply(s.settings.telegram);
+        if (s && s.settings && s.settings.telegram) applySupportTg(s.settings.telegram);
       }
     } catch (_) {}
-    fetch('https://xazhsjotzoentrkminol.supabase.co/rest/v1/site_settings?key=in.(settings,tg_support_contact)&select=key,value', {
-      headers: {
-        'apikey': 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inhhemhzam90em9lbnRya21pbm9sIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQ1NjEzNjQsImV4cCI6MjExMDEzNzM2NH0.fcPhOQl-nLM5sLxl-elVgzEYmYG_C5-OkIy-rD_vn-0',
-        'Authorization': 'Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inhhemhzam90em9lbnRya21pbm9sIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQ1NjEzNjQsImV4cCI6MjExMDEzNzM2NH0.fcPhOQl-nLM5sLxl-elVgzEYmYG_C5-OkIy-rD_vn-0'
-      },
-      cache: 'no-store'
-    }).then(function(r) { return r.json(); }).then(function(rows) {
-      if (Array.isArray(rows)) {
-        var sup = rows.find(function(r) { return r.key === 'tg_support_contact'; });
-        if (sup && sup.value && (sup.value.url || sup.value.username)) {
-          apply(sup.value.url || sup.value.username);
-        } else {
-          var set = rows.find(function(r) { return r.key === 'settings'; });
-          if (set && set.value && set.value.telegram) apply(set.value.telegram);
+
+    fetch(R2_SETTINGS_URL)
+      .then(r => r.json())
+      .then(json => {
+        const cfg = json && json.settings ? json.settings : {};
+        if (cfg.faq) {
+          try { localStorage.setItem('linkadda_cached_faq', JSON.stringify(cfg.faq)); } catch (_) {}
+          renderDynamicFaqs(cfg.faq);
         }
-      }
-    }).catch(function() {});
+        if (cfg.tg_support_contact && (cfg.tg_support_contact.url || cfg.tg_support_contact.username)) {
+          applySupportTg(cfg.tg_support_contact.url || cfg.tg_support_contact.username);
+        } else if (cfg.settings && cfg.settings.telegram) {
+          applySupportTg(cfg.settings.telegram);
+        }
+      }).catch(() => {});
   })();
   </script>
 

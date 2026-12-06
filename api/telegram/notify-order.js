@@ -1,31 +1,12 @@
 import { handleCors } from '../_utils.js';
 import { notifyAdminsNewOrder } from './bot.js';
 import { uploadBase64ToR2 } from '../_r2.js';
-import fs from 'fs';
-import path from 'path';
-import { fileURLToPath } from 'url';
+import { d1RestFetch } from '../_d1.js';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-
-const ACTIVE_SUPABASE_URL = 'https://xazhsjotzoentrkminol.supabase.co';
-const ACTIVE_SUPABASE_SERVICE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inhhemhzam90em9lbnRya21pbm9sIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc5NDU2MTM2NCwiZXhwIjoyMTEwMTM3MzY0fQ.sO_ZTRbmS7XInvK8YE6XEGz37URqzVmxxtsRABCGfHw';
+const fetch = (input, init) => (typeof input === 'string' && input.includes('/rest/v1/')) ? d1RestFetch(input, init) : globalThis.fetch(input, init);
 
 function getSupabaseConfig() {
-  let url = (process.env.SUPABASE_URL || '').replace(/\/+$/, '');
-  let key = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
-
-  // Guard: If env is missing or points to old/dead project, force active Supabase project
-  if (!url || !url.includes('xazhsjotzoentrkminol')) {
-    url = ACTIVE_SUPABASE_URL;
-  }
-
-  // Guard: If service key is missing or from old project, force active service key
-  if (!key || !key.includes('xazhsjotzoentrkminol')) {
-    key = ACTIVE_SUPABASE_SERVICE_KEY;
-  }
-
-  return { url, key };
+  return { url: 'https://d1.internal', key: 'd1' };
 }
 
 export default async function handler(req, res) {

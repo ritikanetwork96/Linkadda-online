@@ -1,4 +1,89 @@
 import { handleCors, verifyAdminRequest, getClientIp } from '../_utils.js';
+import { d1All, d1First, d1Run, d1GetSetting, d1SetSetting, PUBLIC_SETTING_KEYS, syncStoreCacheToR2, d1RestFetch } from '../_d1.js';
+
+function parseMoney(val) {
+  if (typeof val === 'number') return Number.isFinite(val) ? val : 0;
+  const cleaned = String(val || '').replace(/[^\d.]/g, '');
+  const num = parseFloat(cleaned);
+  return Number.isFinite(num) ? num : 0;
+}
+
+async function upsertProductD1(merged, itemId) {
+  const nowIso = new Date().toISOString();
+  const cleanData = { ...(merged || {}) };
+  delete cleanData.data;
+
+  let mainImage = cleanData.image || '';
+  if (!mainImage && Array.isArray(cleanData.images) && cleanData.images.length > 0) mainImage = cleanData.images[0];
+  if (!mainImage && Array.isArray(cleanData.galleryImages) && cleanData.galleryImages.length > 0) mainImage = cleanData.galleryImages[0];
+  let allImages = Array.isArray(cleanData.images) ? [...cleanData.images] : [];
+  if (mainImage && !allImages.includes(mainImage)) allImages.unshift(mainImage);
+  let galleryImages = Array.isArray(cleanData.galleryImages) ? [...cleanData.galleryImages] : [];
+  let mainVideo = cleanData.video || '';
+  let allVideos = Array.isArray(cleanData.videos) ? [...cleanData.videos] : [];
+  if (mainVideo && !allVideos.includes(mainVideo)) allVideos.unshift(mainVideo);
+  const tiers = Array.isArray(cleanData.tiers) ? cleanData.tiers : [];
+
+  cleanData.image = mainImage;
+  cleanData.images = allImages;
+  cleanData.galleryImages = galleryImages;
+  cleanData.video = mainVideo;
+  cleanData.videos = allVideos;
+  cleanData.tiers = tiers;
+
+  await d1Run(
+    `INSERT INTO products (
+      id, slug, title, category, price_inr, price_usd, original_price_inr, original_price_usd,
+      rating, reviews_count, badge, image, images, gallery_images, video, videos, tiers,
+      status, display_order, data, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(id) DO UPDATE SET
+      slug = excluded.slug,
+      title = excluded.title,
+      category = excluded.category,
+      price_inr = excluded.price_inr,
+      price_usd = excluded.price_usd,
+      original_price_inr = excluded.original_price_inr,
+      original_price_usd = excluded.original_price_usd,
+      rating = excluded.rating,
+      reviews_count = excluded.reviews_count,
+      badge = excluded.badge,
+      image = excluded.image,
+      images = excluded.images,
+      gallery_images = excluded.gallery_images,
+      video = excluded.video,
+      videos = excluded.videos,
+      tiers = excluded.tiers,
+      status = excluded.status,
+      display_order = excluded.display_order,
+      data = excluded.data,
+      updated_at = excluded.updated_at`,
+    [
+      String(itemId),
+      cleanData.slug || String(itemId),
+      cleanData.title || cleanData.name || 'Product',
+      cleanData.category || '',
+      parseMoney(cleanData.priceINR ?? cleanData.price_inr ?? cleanData.inr),
+      parseMoney(cleanData.priceUSD ?? cleanData.price_usd ?? cleanData.usd),
+      parseMoney(cleanData.originalPriceINR ?? cleanData.original_price_inr),
+      parseMoney(cleanData.originalPriceUSD ?? cleanData.original_price_usd),
+      parseFloat(cleanData.rating) || 4.9,
+      parseInt(cleanData.reviewsCount ?? cleanData.reviews_count, 10) || 100,
+      cleanData.badge !== undefined ? String(cleanData.badge) : '',
+      mainImage,
+      JSON.stringify(allImages),
+      JSON.stringify(galleryImages),
+      mainVideo,
+      JSON.stringify(allVideos),
+      JSON.stringify(tiers),
+      cleanData.status || 'active',
+      Number(cleanData.displayOrder ?? cleanData.display_order) || 0,
+      JSON.stringify(cleanData),
+      cleanData.createdAt ? new Date(cleanData.createdAt).toISOString() : nowIso,
+      nowIso,
+    ]
+  );
+}
 
 export default async function handler(req, res) {
   if (handleCors(req, res, 'POST, OPTIONS')) return;
@@ -7,154 +92,149 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: 'Method Not Allowed' });
   }
 
-  // 1. Enforce strict Admin Authorization
   const isAuthorized = await verifyAdminRequest(req);
   if (!isAuthorized) {
     console.warn(`[SECURITY ALERT] Unauthorized admin DB write attempt from IP ${getClientIp(req)}`);
     return res.status(403).json({ error: 'Forbidden. Valid Admin session required to perform database writes.' });
   }
 
-  // 2. Load private Service Role credentials on the server
-  const ACTIVE_SUPABASE_URL = 'https://xazhsjotzoentrkminol.supabase.co';
-  const ACTIVE_SERVICE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inhhemhzam90em9lbnRya21pbm9sIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc5NDU2MTM2NCwiZXhwIjoyMTEwMTM3MzY0fQ.sO_ZTRbmS7XInvK8YE6XEGz37URqzVmxxtsRABCGfHw';
-
-  let supaUrl = (process.env.SUPABASE_URL || '').replace(/\/+$/, '');
-  let serviceKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
-
-  if (!supaUrl || !supaUrl.includes('xazhsjotzoentrkminol')) {
-    supaUrl = ACTIVE_SUPABASE_URL;
-  }
-  if (!serviceKey || !serviceKey.includes('xazhsjotzoentrkminol')) {
-    serviceKey = ACTIVE_SERVICE_KEY;
-  }
-
-  if (!serviceKey) {
-    return res.status(500).json({ error: 'Server configuration error: Service role key missing.' });
-  }
-
-  const headers = {
-    'apikey': serviceKey,
-    'Authorization': `Bearer ${serviceKey}`,
-    'Content-Type': 'application/json',
-  };
-
   try {
     let body = req.body;
-    if (!body && typeof req.on === 'function') {
-      body = await new Promise((resolve) => {
-        let raw = '';
-        req.on('data', chunk => { raw += chunk; });
-        req.on('end', () => {
-          try { resolve(JSON.parse(raw)); } catch (_) { resolve({}); }
-        });
-        req.on('error', () => resolve({}));
-      });
-    } else if (typeof body === 'string') {
+    if (typeof body === 'string') {
       try { body = JSON.parse(body); } catch (_) { body = {}; }
     }
     body = body || {};
 
     const { action, table, id, data, isSingleton } = body;
 
-    // Validate table name to prevent SQL injection or table spoofing
+    if (action === 'sync-r2-cache') {
+      const syncResult = await syncStoreCacheToR2();
+      return res.status(200).json({ success: syncResult.success, ...syncResult });
+    }
+
+    if (action === 'rest') {
+      const proxyRes = await d1RestFetch(body.url || '', {
+        method: body.method || 'GET',
+        headers: body.headers || {},
+        body: body.body,
+      });
+      const jsonData = await proxyRes.json().catch(() => null);
+      return res.status(200).json({
+        ok: proxyRes.ok,
+        status: proxyRes.status,
+        contentRange: proxyRes.headers.get('content-range') || '',
+        data: jsonData,
+      });
+    }
+
     const ALLOWED_TABLES = ['products', 'categories', 'orders', 'visitors', 'events', 'site_settings'];
     if (!isSingleton && !ALLOWED_TABLES.includes(table)) {
       return res.status(400).json({ error: `Invalid table: ${table}` });
     }
 
-    function parseMoney(val) {
-      if (typeof val === 'number') return Number.isFinite(val) ? val : 0;
-      const cleaned = String(val || '').replace(/[^\d.]/g, '');
-      const num = parseFloat(cleaned);
-      return Number.isFinite(num) ? num : 0;
-    }
-
     if (action === 'get' || action === 'list') {
       if (isSingleton) {
-        const getRes = await fetch(`${supaUrl}/rest/v1/site_settings?key=eq.${encodeURIComponent(id || '')}&select=*`, { headers, cache: 'no-store' });
-        const rows = getRes.ok ? await getRes.json() : [];
-        const val = rows && rows.length ? rows[0].value : null;
+        const val = await d1GetSetting(id || '');
         return res.status(200).json({ success: true, data: val });
       }
-
-      const orderParam = table === 'products' ? '&order=display_order.asc' : '&order=created_at.desc';
-      const endpoint = id
-        ? `${supaUrl}/rest/v1/${table}?id=eq.${encodeURIComponent(id)}&select=*`
-        : `${supaUrl}/rest/v1/${table}?select=*${orderParam}`;
-      const getRes = await fetch(endpoint, { headers, cache: 'no-store' });
-      const rows = getRes.ok ? await getRes.json() : [];
+      const orderSql = table === 'products'
+        ? 'ORDER BY display_order ASC, created_at ASC'
+        : (table === 'categories' ? 'ORDER BY display_order ASC, created_at ASC' : 'ORDER BY created_at DESC');
+      if (id) {
+        const row = await d1First(`SELECT * FROM ${table} WHERE id = ? OR slug = ? LIMIT 1`, [String(id), String(id)], table);
+        return res.status(200).json({ success: true, rows: row ? [row] : [] });
+      }
+      const limitSql = (table === 'events' || table === 'visitors') ? 'LIMIT 5000' : '';
+      const rows = await d1All(`SELECT * FROM ${table} ${orderSql} ${limitSql}`, [], table);
       return res.status(200).json({ success: true, rows });
     }
 
+    const shouldRefreshR2 = () => {
+      if (isSingleton) return PUBLIC_SETTING_KEYS.includes(String(id || ''));
+      return table === 'products' || table === 'categories' || table === 'orders';
+    };
+
     if (action === 'set') {
       if (isSingleton) {
-        const setRes = await fetch(`${supaUrl}/rest/v1/site_settings`, {
-          method: 'POST',
-          headers: { ...headers, 'Prefer': 'resolution=merge-duplicates' },
-          body: JSON.stringify([{ key: id, value: data, updated_at: new Date().toISOString() }])
-        });
-        if (!setRes.ok) {
-          const errText = await setRes.text();
-          return res.status(setRes.status).json({ error: errText });
-        }
+        await d1SetSetting(id, data);
+        if (shouldRefreshR2()) syncStoreCacheToR2().catch(() => {});
         return res.status(200).json({ success: true });
       }
 
       const itemId = String(id || data?.id || `item_${Date.now()}`);
-      const row = {
-        id: itemId,
-        slug: data?.slug || itemId,
-        title: data?.title || data?.name || '',
-        data: data
-      };
-      if (table === 'products') {
-        row.category = data?.category || '';
-        row.price_inr = parseMoney(data?.priceINR || data?.price_inr || data?.inr);
-        row.price_usd = parseMoney(data?.priceUSD || data?.price_usd || data?.usd);
-        row.status = data?.status || 'active';
-        row.image = data?.image || '';
-        row.display_order = Number(data?.displayOrder || data?.display_order) || 0;
-        if (data?.badge !== undefined) row.badge = data.badge;
-      } else if (table === 'categories') {
-        row.name = data?.name || data?.title || '';
-        row.image = data?.image || '';
-        row.display_order = Number(data?.displayOrder || data?.display_order) || 0;
-      } else if (table === 'orders') {
-        row.order_id = String(data?.orderId || itemId);
-        row.customer_name = data?.customerName || data?.name || '';
-        row.customer_email = data?.customerEmail || data?.email || '';
-        row.amount = parseMoney(data?.amount || data?.totalAmount || 0);
-        row.status = data?.status || data?.orderStatus || 'pending';
-        row.payment_method = data?.paymentMethod || '';
-        row.utr = data?.utr || '';
-        row.payment_proof = data?.paymentProof || '';
-      }
+      const nowIso = new Date().toISOString();
 
-      const setRes = await fetch(`${supaUrl}/rest/v1/${table}`, {
-        method: 'POST',
-        headers: { ...headers, 'Prefer': 'resolution=merge-duplicates' },
-        body: JSON.stringify([row])
-      });
-      if (!setRes.ok) {
-        const errText = await setRes.text();
-        return res.status(setRes.status).json({ error: errText });
+      if (table === 'products') {
+        await upsertProductD1(data, itemId);
+      } else if (table === 'categories') {
+        await d1Run(
+          `INSERT INTO categories (id, name, slug, image, badge, display_order, data, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(id) DO UPDATE SET
+             name = excluded.name, slug = excluded.slug, image = excluded.image, badge = excluded.badge,
+             display_order = excluded.display_order, data = excluded.data, updated_at = excluded.updated_at`,
+          [
+            itemId,
+            data?.name || data?.title || '',
+            data?.slug || itemId,
+            data?.image || '',
+            data?.badge || '',
+            Number(data?.displayOrder ?? data?.display_order) || 0,
+            JSON.stringify(data || {}),
+            nowIso,
+            nowIso,
+          ]
+        );
+      } else if (table === 'orders') {
+        await d1Run(
+          `INSERT INTO orders (
+            id, order_id, customer_name, customer_email, customer_phone, product_id, product_title,
+            amount, currency, payment_method, payment_proof, utr, status, rejection_reason, channel_link,
+            data, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          ON CONFLICT(id) DO UPDATE SET
+            order_id = excluded.order_id, customer_name = excluded.customer_name, customer_email = excluded.customer_email,
+            customer_phone = excluded.customer_phone, product_id = excluded.product_id, product_title = excluded.product_title,
+            amount = excluded.amount, currency = excluded.currency, payment_method = excluded.payment_method,
+            payment_proof = excluded.payment_proof, utr = excluded.utr, status = excluded.status,
+            rejection_reason = excluded.rejection_reason, channel_link = excluded.channel_link,
+            data = excluded.data, updated_at = excluded.updated_at`,
+          [
+            itemId,
+            String(data?.orderId || data?.order_id || itemId),
+            data?.customerName || data?.name || '',
+            data?.customerEmail || data?.email || '',
+            data?.customerPhone || data?.phone || '',
+            data?.productId || '',
+            data?.productTitle || data?.productName || data?.title || '',
+            parseMoney(data?.amount || data?.totalAmount || 0),
+            data?.currency || 'INR',
+            data?.paymentMethod || '',
+            data?.paymentProof || '',
+            data?.utr || '',
+            data?.status || data?.orderStatus || 'pending',
+            data?.rejectionReason || data?.rejection_reason || '',
+            data?.channelLink || data?.downloadLink || '',
+            JSON.stringify(data || {}),
+            nowIso,
+            nowIso,
+          ]
+        );
       }
+      if (shouldRefreshR2()) syncStoreCacheToR2().catch(() => {});
       return res.status(200).json({ success: true });
     }
 
     if (action === 'update') {
       if (isSingleton) {
-        const setRes = await fetch(`${supaUrl}/rest/v1/site_settings`, {
-          method: 'POST',
-          headers: { ...headers, 'Prefer': 'resolution=merge-duplicates' },
-          body: JSON.stringify([{ key: id, value: data, updated_at: new Date().toISOString() }])
-        });
-        return res.status(200).json({ success: setRes.ok });
+        await d1SetSetting(id, data);
+        if (shouldRefreshR2()) syncStoreCacheToR2().catch(() => {});
+        return res.status(200).json({ success: true });
       }
 
-      // Handle batch updates (e.g. reordering displayOrder across multiple items)
       if (!id) {
         const entries = Object.entries(data || {});
+        const nowIso = new Date().toISOString();
         for (const [key, val] of entries) {
           let rowId = key;
           let patchObj = val;
@@ -164,71 +244,79 @@ export default async function handler(req, res) {
             patchObj = { [field]: val };
           }
           if (rowId) {
-            const dbPatch = { updated_at: new Date().toISOString() };
-            if (patchObj.displayOrder !== undefined) dbPatch.display_order = Number(patchObj.displayOrder) || 0;
-            if (patchObj.status !== undefined) dbPatch.status = patchObj.status;
-            await fetch(`${supaUrl}/rest/v1/${table}?id=eq.${encodeURIComponent(rowId)}`, {
-              method: 'PATCH',
-              headers,
-              body: JSON.stringify(dbPatch)
-            });
+            const existingRow = await d1First(`SELECT * FROM ${table} WHERE id = ? LIMIT 1`, [String(rowId)], table);
+            if (existingRow) {
+              const merged = { ...(existingRow.data || {}), ...(patchObj || {}) };
+              if (table === 'products') {
+                await upsertProductD1(merged, rowId);
+              } else {
+                const sets = ['data = ?', 'updated_at = ?'];
+                const vals = [JSON.stringify(merged), nowIso];
+                if (patchObj.displayOrder !== undefined) { sets.push('display_order = ?'); vals.push(Number(patchObj.displayOrder) || 0); }
+                if (patchObj.status !== undefined) { sets.push('status = ?'); vals.push(String(patchObj.status)); }
+                vals.push(String(rowId));
+                await d1Run(`UPDATE ${table} SET ${sets.join(', ')} WHERE id = ?`, vals);
+              }
+            }
           }
         }
+        if (shouldRefreshR2()) syncStoreCacheToR2().catch(() => {});
         return res.status(200).json({ success: true });
       }
 
-      // Fetch existing row to merge data safely
-      const getRes = await fetch(`${supaUrl}/rest/v1/${table}?id=eq.${encodeURIComponent(id)}&select=*`, { headers });
-      const rows = getRes.ok ? await getRes.json() : [];
-      const existing = rows?.[0]?.data || rows?.[0] || {};
-      const merged = { ...existing, ...data };
+      const existingRow = await d1First(`SELECT * FROM ${table} WHERE id = ? OR slug = ? LIMIT 1`, [String(id), String(id)], table);
+      const targetDbId = existingRow?.id || String(id);
+      const cleanExisting = { ...(existingRow?.data || existingRow || {}) };
+      delete cleanExisting.data;
+      const cleanData = { ...(data || {}) };
+      delete cleanData.data;
+      const merged = { ...cleanExisting, ...cleanData };
+      const nowIso = new Date().toISOString();
 
-      const patchBody = {
-        data: merged,
-        updated_at: new Date().toISOString()
-      };
       if (table === 'products') {
-        if (merged.title || merged.name) patchBody.title = merged.title || merged.name;
-        if (merged.slug) patchBody.slug = merged.slug;
-        if (merged.category !== undefined) patchBody.category = merged.category;
-        const inrNum = parseMoney(merged.priceINR ?? merged.price_inr ?? merged.inr);
-        if (inrNum > 0 || merged.priceINR !== undefined) patchBody.price_inr = inrNum;
-        const usdNum = parseMoney(merged.priceUSD ?? merged.price_usd ?? merged.usd);
-        if (usdNum > 0 || merged.priceUSD !== undefined) patchBody.price_usd = usdNum;
-        if (merged.status) patchBody.status = merged.status;
-        if (merged.image) patchBody.image = merged.image;
-        if (merged.displayOrder !== undefined) patchBody.display_order = Number(merged.displayOrder) || 0;
-        if (merged.badge !== undefined) patchBody.badge = merged.badge;
+        await upsertProductD1(merged, targetDbId);
       } else if (table === 'categories') {
-        if (merged.name || merged.title) patchBody.name = merged.name || merged.title;
-        if (merged.slug) patchBody.slug = merged.slug;
-        if (merged.image) patchBody.image = merged.image;
-        if (merged.displayOrder !== undefined) patchBody.display_order = Number(merged.displayOrder) || 0;
+        await d1Run(
+          `UPDATE categories SET name = ?, slug = ?, image = ?, badge = ?, display_order = ?, data = ?, updated_at = ? WHERE id = ?`,
+          [
+            merged.name || merged.title || '',
+            merged.slug || targetDbId,
+            merged.image ?? existingRow?.image ?? '',
+            merged.badge ?? existingRow?.badge ?? '',
+            merged.displayOrder !== undefined ? (Number(merged.displayOrder) || 0) : (Number(existingRow?.display_order) || 0),
+            JSON.stringify(merged),
+            nowIso,
+            targetDbId,
+          ]
+        );
       } else if (table === 'orders') {
-        if (merged.status) patchBody.status = merged.status;
+        await d1Run(
+          `UPDATE orders SET status = ?, rejection_reason = ?, channel_link = ?, utr = ?, data = ?, updated_at = ? WHERE id = ?`,
+          [
+            merged.status || existingRow?.status || 'pending',
+            merged.rejectionReason || merged.rejection_reason || existingRow?.rejection_reason || '',
+            merged.channelLink || merged.downloadLink || existingRow?.channel_link || '',
+            merged.utr || existingRow?.utr || '',
+            JSON.stringify(merged),
+            nowIso,
+            targetDbId,
+          ]
+        );
       }
 
-      const patchRes = await fetch(`${supaUrl}/rest/v1/${table}?id=eq.${encodeURIComponent(id)}`, {
-        method: 'PATCH',
-        headers,
-        body: JSON.stringify(patchBody)
-      });
-      return res.status(200).json({ success: patchRes.ok });
+      if (shouldRefreshR2()) syncStoreCacheToR2().catch(() => {});
+      return res.status(200).json({ success: true });
     }
 
     if (action === 'remove') {
       if (isSingleton) {
-        await fetch(`${supaUrl}/rest/v1/site_settings?key=eq.${encodeURIComponent(id)}`, {
-          method: 'DELETE',
-          headers
-        });
+        await d1Run('DELETE FROM site_settings WHERE key = ?', [String(id || '')]);
+        if (shouldRefreshR2()) syncStoreCacheToR2().catch(() => {});
         return res.status(200).json({ success: true });
       }
       if (id) {
-        await fetch(`${supaUrl}/rest/v1/${table}?id=eq.${encodeURIComponent(id)}`, {
-          method: 'DELETE',
-          headers
-        });
+        await d1Run(`DELETE FROM ${table} WHERE id = ?`, [String(id)]);
+        if (shouldRefreshR2()) syncStoreCacheToR2().catch(() => {});
       }
       return res.status(200).json({ success: true });
     }
@@ -236,6 +324,6 @@ export default async function handler(req, res) {
     return res.status(400).json({ error: `Unknown action: ${action}` });
   } catch (err) {
     console.error('Admin DB handler error:', err);
-    return res.status(500).json({ error: err.message || 'Internal server error in DB proxy.' });
+    return res.status(500).json({ error: err.message || 'Internal server error in D1 DB proxy.' });
   }
 }

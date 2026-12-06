@@ -2762,11 +2762,17 @@ try {
   }
 } catch (_) {}
 
-const SUPABASE_CONFIG = {
-  url: 'https://xazhsjotzoentrkminol.supabase.co',
-  anonKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inhhemhzam90em9lbnRya21pbm9sIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQ1NjEzNjQsImV4cCI6MjExMDEzNzM2NH0.fcPhOQl-nLM5sLxl-elVgzEYmYG_C5-OkIy-rD_vn-0',
-  bucket: 'linkadda-shop',
-};
+const R2_CACHE_BASE = 'https://pub-81f10c1135f54a719e5d96e8d7896960.r2.dev/cache';
+function getCheckoutApiBase() {
+  if (typeof window !== 'undefined') {
+    if (window.location.port === '5500' || window.location.port === '5501' || window.location.port === '5502' || window.location.protocol === 'file:') {
+      return 'https://linkadda-online.onrender.com';
+    }
+    return '';
+  }
+  return 'https://linkadda-online.onrender.com';
+}
+const SUPABASE_CONFIG = { url: '', anonKey: '', bucket: 'linkadda-shop' };
 
 let paymentConfigPromise = null;
 let paymentConfigSubscribed = false;
@@ -2879,48 +2885,39 @@ async function loadPaymentConfigFromFirebase() {
   // 1. Instant 0ms render from cached local configuration
   applyConfig();
 
-  // 2. Fast background revalidation via Supabase REST (no-store ensures fresh admin uploads) - strictly public keys
+  // 2. Fast background revalidation via Cloudflare R2 JSON Cache (Zero Egress)
   try {
-    const supaResp = await fetch(`${SUPABASE_CONFIG.url}/rest/v1/site_settings?key=in.(settings,payment,banner)&select=key,value`, {
-      headers: {
-        'apikey': SUPABASE_CONFIG.anonKey,
-        'Authorization': `Bearer ${SUPABASE_CONFIG.anonKey}`,
-        'Cache-Control': 'no-cache, no-store, must-revalidate',
-        'Pragma': 'no-cache'
-      },
-      cache: 'no-store'
-    });
-    if (supaResp.ok) {
-      const rows = await supaResp.json();
-      if (Array.isArray(rows) && rows.length) {
-        rows.forEach(r => {
-          if (r.key === 'settings' && r.value) window.__paymentSettings = r.value;
-          if (r.key === 'payment' && r.value) window.__paymentPayment = r.value;
-          if (r.key === 'banner' && r.value) {
-            window.__paymentBanner = r.value;
-            const bVal = r.value;
-            const bInr = bVal.priceOfferINR || bVal.inr;
-            const bUsd = bVal.priceOfferUSD || bVal.usd;
-            const bInrVal = extractMoneyNumber(bInr);
-            const bUsdVal = extractMoneyNumber(bUsd);
-            const currId = normalizeLookupValue(orderData.id || requestedCheckout.productId);
-            const currName = normalizeLookupValue(orderData.name);
-            const isDeal = currId === 'pinned-deal' || currId === 'all-collection-pack' || currName.includes('all-collection');
-            if (isDeal && Number.isFinite(bInrVal) && bInrVal > 0) {
-              orderData.inr = formatCurrencyValue(bInrVal, 'INR');
-              orderData.rawINR = bInrVal;
-              orderData.amountINRValue = bInrVal;
-            }
-            if (isDeal && Number.isFinite(bUsdVal) && bUsdVal > 0) {
-              orderData.usd = formatCurrencyValue(bUsdVal, 'USD');
-              orderData.rawUSD = bUsdVal;
-              orderData.amountUSDValue = bUsdVal;
-            }
-            if (isDeal && bVal.title) {
-              orderData.name = bVal.title;
-            }
+    const r2Resp = await fetch(`${R2_CACHE_BASE}/settings.json`);
+    if (r2Resp.ok) {
+      const r2Json = await r2Resp.json().catch(() => null);
+      const sObj = r2Json && r2Json.settings ? r2Json.settings : null;
+      if (sObj) {
+        if (sObj.settings) window.__paymentSettings = sObj.settings;
+        if (sObj.payment) window.__paymentPayment = sObj.payment;
+        if (sObj.banner) {
+          window.__paymentBanner = sObj.banner;
+          const bVal = sObj.banner;
+          const bInr = bVal.priceOfferINR || bVal.inr;
+          const bUsd = bVal.priceOfferUSD || bVal.usd;
+          const bInrVal = extractMoneyNumber(bInr);
+          const bUsdVal = extractMoneyNumber(bUsd);
+          const currId = normalizeLookupValue(orderData.id || requestedCheckout.productId);
+          const currName = normalizeLookupValue(orderData.name);
+          const isDeal = currId === 'pinned-deal' || currId === 'all-collection-pack' || currName.includes('all-collection');
+          if (isDeal && Number.isFinite(bInrVal) && bInrVal > 0) {
+            orderData.inr = formatCurrencyValue(bInrVal, 'INR');
+            orderData.rawINR = bInrVal;
+            orderData.amountINRValue = bInrVal;
           }
-        });
+          if (isDeal && Number.isFinite(bUsdVal) && bUsdVal > 0) {
+            orderData.usd = formatCurrencyValue(bUsdVal, 'USD');
+            orderData.rawUSD = bUsdVal;
+            orderData.amountUSDValue = bUsdVal;
+          }
+          if (isDeal && bVal.title) {
+            orderData.name = bVal.title;
+          }
+        }
         applyConfig();
       }
     }
@@ -4556,26 +4553,17 @@ async function loadProductsCatalog() {
         }
       } catch (_) {}
 
-      // Step B: Only fetch from Supabase if cache was missing, and fetch ONLY lean fields (~300B - 15KB instead of 279 KB!)
+      // Step B: Only fetch from R2 Cache if local cache was missing (Zero Egress)
       if (!loadedFromCache || Object.keys(productCatalog || {}).length === 0) {
-        const supaHeaders = {
-          'apikey': SUPABASE_CONFIG.anonKey,
-          'Authorization': `Bearer ${SUPABASE_CONFIG.anonKey}`
-        };
-
-        const targetUrlParam = (new URLSearchParams(window.location.search).get('productId') || new URLSearchParams(window.location.search).get('id') || '').trim();
-        const prodQuery = targetUrlParam
-          ? `${SUPABASE_CONFIG.url}/rest/v1/products?or=(id.eq.${encodeURIComponent(targetUrlParam)},slug.eq.${encodeURIComponent(targetUrlParam)})&select=id,slug,title,price_inr,price_usd,image,status`
-          : `${SUPABASE_CONFIG.url}/rest/v1/products?select=id,slug,title,price_inr,price_usd,image,status&limit=50`;
-
-        const [supaResp, bannerResp] = await Promise.allSettled([
-          fetch(prodQuery, { headers: supaHeaders }),
-          fetch(`${SUPABASE_CONFIG.url}/rest/v1/site_settings?key=eq.banner&select=key,value`, { headers: supaHeaders }),
+        const [r2CatResp, r2SetResp] = await Promise.allSettled([
+          fetch(`${R2_CACHE_BASE}/catalog.json`),
+          fetch(`${R2_CACHE_BASE}/settings.json`),
         ]);
 
-        if (supaResp.status === 'fulfilled' && supaResp.value.ok) {
-          const rows = await supaResp.value.json();
-          if (Array.isArray(rows) && rows.length > 0) {
+        if (r2CatResp.status === 'fulfilled' && r2CatResp.value.ok) {
+          const catJson = await r2CatResp.value.json().catch(() => null);
+          const rows = Array.isArray(catJson?.products) ? catJson.products : [];
+          if (rows.length > 0) {
             const records = {};
             rows.forEach(r => {
               const p = (r.data && typeof r.data === 'object') ? r.data : {};
@@ -4593,10 +4581,10 @@ async function loadProductsCatalog() {
           }
         }
 
-        if (bannerResp.status === 'fulfilled' && bannerResp.value.ok) {
-          const bannerRows = await bannerResp.value.json();
-          if (Array.isArray(bannerRows) && bannerRows.length > 0 && bannerRows[0]?.value) {
-            const bVal = bannerRows[0].value;
+        if (r2SetResp.status === 'fulfilled' && r2SetResp.value.ok) {
+          const setJson = await r2SetResp.value.json().catch(() => null);
+          if (setJson?.settings?.banner) {
+            const bVal = setJson.settings.banner;
             const bTitle = bVal.title || 'All Collection Pack';
             const bInr = bVal.priceOfferINR || bVal.priceINR || bVal.inr || bVal.price || '';
             const bUsd = bVal.priceOfferUSD || bVal.priceUSD || bVal.usd || '';
@@ -5581,34 +5569,21 @@ let orderSubmissionInProgress = false;
 
 async function checkDuplicateUtrRemote(cleanUtr, currentOrderId) {
   if (!cleanUtr) return false;
-  try {
-    const controller = new AbortController();
-    const tid = setTimeout(() => controller.abort(), 3500);
-    const res = await fetch(`/api/orders?checkUtr=${encodeURIComponent(cleanUtr)}&orderId=${encodeURIComponent(currentOrderId || '')}`, {
-      signal: controller.signal
-    });
-    clearTimeout(tid);
-    if (res && res.ok) {
-      const json = await res.json();
-      if (json && typeof json.duplicate === 'boolean') return json.duplicate;
-    }
-  } catch (_) {}
-  try {
-    const supaUrl = 'https://xazhsjotzoentrkminol.supabase.co';
-    const supaServiceKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inhhemhzam90em9lbnRya21pbm9sIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc5NDU2MTM2NCwiZXhwIjoyMTEwMTM3MzY0fQ.sO_ZTRbmS7XInvK8YE6XEGz37URqzVmxxtsRABCGfHw';
-    const r = await fetch(`${supaUrl}/rest/v1/orders?utr=ilike.${encodeURIComponent(cleanUtr)}&select=id,order_id,status&limit=5`, {
-      headers: { 'apikey': supaServiceKey, 'Authorization': `Bearer ${supaServiceKey}` }
-    });
-    if (r && r.ok) {
-      const rows = await r.json();
-      return Boolean((rows || []).find(row => {
-        const rId = String(row.order_id || row.id || '').trim();
-        if (currentOrderId && rId === String(currentOrderId).trim()) return false;
-        const st = String(row.status || 'pending').toLowerCase();
-        return !['rejected', 'failed', 'cancelled', 'trash', 'deleted'].includes(st);
-      }));
-    }
-  } catch (_) {}
+  const bases = [getCheckoutApiBase(), 'https://linkadda-online.onrender.com'].filter((v, i, a) => a.indexOf(v) === i);
+  for (const base of bases) {
+    try {
+      const controller = new AbortController();
+      const tid = setTimeout(() => controller.abort(), 3500);
+      const res = await fetch(`${base}/api/orders?checkUtr=${encodeURIComponent(cleanUtr)}&orderId=${encodeURIComponent(currentOrderId || '')}`, {
+        signal: controller.signal
+      });
+      clearTimeout(tid);
+      if (res && res.ok) {
+        const json = await res.json();
+        if (json && typeof json.duplicate === 'boolean') return json.duplicate;
+      }
+    } catch (_) {}
+  }
   return false;
 }
 
@@ -6396,19 +6371,12 @@ async function saveOrderToFirebase(amountText, methodName) {
           if (apiRes.ok) apiOk = true;
         } catch (_) {}
 
-        // 2. Direct Supabase Service Key REST Fallback (bypasses RLS)
+        // 2. Render API fallback (D1 persistence)
         if (!apiOk) {
-          const supaUrl = 'https://xazhsjotzoentrkminol.supabase.co';
-          const supaServiceKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inhhemhzam90em9lbnRya21pbm9sIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc5NDU2MTM2NCwiZXhwIjoyMTEwMTM3MzY0fQ.sO_ZTRbmS7XInvK8YE6XEGz37URqzVmxxtsRABCGfHw';
-          await fetch(`${supaUrl}/rest/v1/orders`, {
+          await fetch('https://linkadda-online.onrender.com/api/orders', {
             method: 'POST',
-            headers: {
-              'apikey': supaServiceKey,
-              'Authorization': `Bearer ${supaServiceKey}`,
-              'Content-Type': 'application/json',
-              'Prefer': 'resolution=merge-duplicates,return=minimal'
-            },
-            body: JSON.stringify([orderRow])
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(orderRow)
           }).catch(() => {});
         }
       } catch (_) {}
@@ -6418,24 +6386,17 @@ async function saveOrderToFirebase(amountText, methodName) {
     await Promise.allSettled([tgNotifyPromise, storageAndDbPromise]);
 
 
-    // Ensure visitor count is recorded in Supabase
+    // Ensure checkout visitor event is recorded in D1
     try {
       const todayDateStr = new Date().toISOString().slice(0, 10);
-      const supaUrl = 'https://xazhsjotzoentrkminol.supabase.co';
-      const supaServiceKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inhhemhzam90em9lbnRya21pbm9sIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc5NDU2MTM2NCwiZXhwIjoyMTEwMTM3MzY0fQ.sO_ZTRbmS7XInvK8YE6XEGz37URqzVmxxtsRABCGfHw';
-      fetch(`${supaUrl}/rest/v1/visitors`, {
+      fetch(`${getCheckoutApiBase()}/api/track/visitor`, {
         method: 'POST',
-        headers: {
-          'apikey': supaServiceKey,
-          'Authorization': `Bearer ${supaServiceKey}`,
-          'Content-Type': 'application/json',
-          'Prefer': 'return=minimal'
-        },
-        body: JSON.stringify([{
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
           page: 'payment_checkout',
           referrer: document.referrer ? (function() { try { return new URL(document.referrer, window.location.origin).hostname; } catch(_) { return 'direct'; } })() : 'direct',
           data: { date: todayDateStr, timestamp: Date.now() }
-        }])
+        })
       }).catch(() => {});
     } catch (_) {}
 
@@ -6559,34 +6520,22 @@ function startLiveOrderStatusWatcher(orderId) {
     orderStatusWatcherTimer = null;
   }
 
-  const supaUrl = 'https://xazhsjotzoentrkminol.supabase.co';
-  const supaServiceKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inhhemhzam90em9lbnRya21pbm9sIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc5NDU2MTM2NCwiZXhwIjoyMTEwMTM3MzY0fQ.sO_ZTRbmS7XInvK8YE6XEGz37URqzVmxxtsRABCGfHw';
-  const headers = { 'apikey': supaServiceKey, 'Authorization': `Bearer ${supaServiceKey}` };
-
   async function checkStatus() {
     try {
-      // 1. Try server endpoint first
+      // Check server D1 /api/orders endpoint (local or Render fallback)
       let order = null;
-      try {
-        const apiRes = await fetch(`/api/orders?orderId=${encodeURIComponent(orderId)}`);
-        if (apiRes.ok) {
-          const apiJson = await apiRes.json();
-          if (apiJson && apiJson.success && apiJson.order) {
-            order = apiJson.order;
+      const bases = [getCheckoutApiBase(), 'https://linkadda-online.onrender.com'].filter((v, i, a) => a.indexOf(v) === i);
+      for (const base of bases) {
+        try {
+          const apiRes = await fetch(`${base}/api/orders?orderId=${encodeURIComponent(orderId)}`, { cache: 'no-store' });
+          if (apiRes.ok) {
+            const apiJson = await apiRes.json();
+            if (apiJson && apiJson.success && apiJson.order) {
+              order = apiJson.order;
+              break;
+            }
           }
-        }
-      } catch (_) {}
-
-      // 2. Direct Supabase fallback
-      if (!order) {
-        const res = await fetch(`${supaUrl}/rest/v1/orders?or=(id.eq.${encodeURIComponent(orderId)},order_id.eq.${encodeURIComponent(orderId)})&select=id,status,product_id,data`, {
-          headers,
-          cache: 'no-store'
-        });
-        if (res.ok) {
-          const rows = await res.json();
-          if (rows && rows.length) order = rows[0];
-        }
+        } catch (_) {}
       }
 
       if (!order) return;
@@ -6602,17 +6551,8 @@ function startLiveOrderStatusWatcher(orderId) {
           orderStatusWatcherTimer = null;
         }
 
-        let link = order.channel_link || data.channel_link || data.channelLink || data.downloadLink || data.fileUrl || data.orderLink || '';
+        let link = order.channelLink || order.downloadLink || order.channel_link || data.channel_link || data.channelLink || data.downloadLink || data.fileUrl || data.orderLink || '';
         if (link && (link.includes('VIP_KINK') || link.includes('TRUSTED_BROTHER1234'))) link = '';
-        if (!link && order.product_id) {
-          try {
-            const pRes = await fetch(`${supaUrl}/rest/v1/products?id=eq.${encodeURIComponent(order.product_id)}&select=id,data`, { headers });
-            if (pRes.ok) {
-              const pRows = await pRes.json();
-              if (pRows?.[0]) link = pRows[0].data?.channel_link || pRows[0].data?.channelLink || pRows[0].data?.link || '';
-            }
-          } catch (_) {}
-        }
         const liveSupportUrl = (CONFIG.telegramUrl && !CONFIG.telegramUrl.includes('VIP_KINK')) ? CONFIG.telegramUrl : 'https://t.me/TRUSTED_BROTHER1234';
         const liveSupportUsername = liveSupportUrl.replace(/^https?:\/\/t\.me\//i, '').replace(/^@/, '').replace(/\/+$/, '') || 'TRUSTED_BROTHER1234';
         if (!link) {
