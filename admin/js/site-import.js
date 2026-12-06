@@ -1,4 +1,4 @@
-import { slugify } from './utils.js';
+import { slugify } from './utils.js?v=20261206_d1v2';
 
 function firstText(node, selector) {
   return node.querySelector(selector)?.textContent?.trim() || '';

@@ -1,5 +1,5 @@
-import { APP_CONFIG, NAV_ITEMS } from './config.js';
-import { auth, db, ref, get, set, update, remove, adminD1RestFetch } from './firebase.js';
+import { APP_CONFIG, NAV_ITEMS } from './config.js?v=20261206_d1v2';
+import { auth, db, ref, get, set, update, remove, adminD1RestFetch } from './firebase.js?v=20261206_d1v2';
 import {
   protectRoute,
   logout,
@@ -9,7 +9,7 @@ import {
   terminateAllOtherAdminSessions,
   getCurrentSessionId,
   getDeviceDetails,
-} from './auth.js';
+} from './auth.js?v=20261206_d1v2';
 
 // ⚡ Auto-route local Live Server requests (any port on localhost/127.0.0.1 EXCEPT dev-server port 3000, file: protocol) to live Render backend
 if (typeof window !== 'undefined') {
@@ -76,9 +76,9 @@ import {
   duplicateRecord,
   getSnapshot,
   syncAllFromFirebase,
-} from './state.js';
-import { uploadAsset, deletePublicAsset } from './storage.js';
-import { fetchCurrentSiteCatalog, normalizeCatalogRecords } from './site-import.js';
+} from './state.js?v=20261206_d1v2';
+import { uploadAsset, deletePublicAsset } from './storage.js?v=20261206_d1v2';
+import { fetchCurrentSiteCatalog, normalizeCatalogRecords } from './site-import.js?v=20261206_d1v2';
 import {
   escapeHtml,
   slugify,
@@ -89,7 +89,7 @@ import {
   safeJson,
   uid,
   copyText,
-} from './utils.js';
+} from './utils.js?v=20261206_d1v2';
 
 if (typeof window !== 'undefined' && window.location.pathname.endsWith('.js')) {
   window.location.replace('/admin');
@@ -8862,7 +8862,7 @@ async function loadTelegramBotAdminFullData(force = false) {
     _tgBotData.lastLoadedAt = Date.now();
     updateTelegramBotLiveUI();
 
-    // ⚡ STEP 2: Background check to server bot config (non-blocking)
+    // ⚡ STEP 2: Background verification & fallback sync from server bot config
     const authHeaders = getAdminAuthHeaders();
     telegramApiFetch('/api/telegram/bot?action=get-bot-config', { headers: authHeaders })
       .then(r => r.json())
@@ -8870,6 +8870,19 @@ async function loadTelegramBotAdminFullData(force = false) {
         if (cfgRes && cfgRes.ok) {
           if (cfgRes.webhook) _tgBotData.webhook = cfgRes.webhook;
           if (cfgRes.appUrl) _tgBotData.appUrl = cfgRes.appUrl;
+          if (Array.isArray(cfgRes.bots) && cfgRes.bots.length > (_tgBotData.bots || []).length) {
+            _tgBotData.bots = cfgRes.bots;
+            _tgBotData.bot = cfgRes.bots.find(b => b.isPrimary) || cfgRes.bots[0] || _tgBotData.bot;
+          }
+          if (Array.isArray(cfgRes.users) && cfgRes.users.length > (_tgBotData.users || []).length) {
+            _tgBotData.users = cfgRes.users;
+            _tgBotData.usersCount = cfgRes.users.length;
+            _tgCachedUsers = cfgRes.users;
+            (_tgBotData.bots || []).forEach(b => {
+              b.subscribersCount = cfgRes.users.filter(u => userBelongsToBot(u, b)).length;
+            });
+            try { localStorage.setItem('tg_cached_bot_users', JSON.stringify(cfgRes.users)); } catch (_) {}
+          }
           updateTelegramBotLiveUI();
         }
       }).catch(() => {});

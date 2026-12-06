@@ -229,7 +229,7 @@ const server = http.createServer(async (req, res) => {
     const ext = path.extname(filePath).toLowerCase();
     const contentType = MIME_TYPES[ext] || 'application/octet-stream';
     res.setHeader('Content-Type', contentType);
-    if (ext === '.html' || pathname === '/') {
+    if (ext === '.html' || pathname === '/' || pathname.startsWith('/admin/')) {
       res.setHeader('Cache-Control', 'no-cache, must-revalidate');
     } else if (['.jpg', '.jpeg', '.png', '.webp', '.svg', '.ico'].includes(ext)) {
       res.setHeader('Cache-Control', 'public, max-age=86400, stale-while-revalidate=604800');

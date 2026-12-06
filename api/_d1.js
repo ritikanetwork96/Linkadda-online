@@ -48,38 +48,72 @@ export function safeJsonParse(val, fallback) {
   }
 }
 
+/**
+ * Unwraps legacy recursive `{ data: { data: { ... } } }` nesting into one flat metadata object.
+ */
+function unwrapNestedData(val) {
+  let cur = typeof val === 'string' ? safeJsonParse(val, {}) : val;
+  if (!cur || typeof cur !== 'object' || Array.isArray(cur)) return {};
+  let depth = 0;
+  let merged = { ...cur };
+  while (merged.data && typeof merged.data === 'object' && !Array.isArray(merged.data) && depth < 10) {
+    const inner = merged.data;
+    delete merged.data;
+    merged = { ...inner, ...merged };
+    depth++;
+  }
+  if ('data' in merged && (!merged.data || typeof merged.data === 'object')) {
+    delete merged.data;
+  }
+  return merged;
+}
+
+/**
+ * Removes redundant base64 payment screenshots from orders.data when an HTTP/R2 URL exists.
+ */
+function sanitizeOrderData(dataObj, paymentProofUrl) {
+  const clean = unwrapNestedData(dataObj);
+  const url = String(paymentProofUrl || clean.paymentProof || clean.screenshotUrl || clean.screenshot || '').trim();
+  const hasHttpUrl = url.startsWith('http://') || url.startsWith('https://');
+  if (hasHttpUrl) {
+    for (const k of ['screenshotRaw', 'paymentProof', 'payment_proof', 'screenshotUrl', 'screenshot_url', 'screenshot', 'proof', 'proofUrl', 'proof_url']) {
+      if (typeof clean[k] === 'string' && clean[k].startsWith('data:')) {
+        clean[k] = url;
+      }
+    }
+  }
+  return clean;
+}
+
 export function hydrateProductRow(row) {
   if (!row) return row;
-  return {
-    ...row,
-    images: safeJsonParse(row.images, []),
-    gallery_images: safeJsonParse(row.gallery_images, []),
-    videos: safeJsonParse(row.videos, []),
-    tiers: safeJsonParse(row.tiers, []),
-    data: safeJsonParse(row.data, {}),
-  };
+  const out = { ...row };
+  if ('images' in out) out.images = safeJsonParse(out.images, []);
+  if ('gallery_images' in out) out.gallery_images = safeJsonParse(out.gallery_images, []);
+  if ('videos' in out) out.videos = safeJsonParse(out.videos, []);
+  if ('tiers' in out) out.tiers = safeJsonParse(out.tiers, []);
+  if ('data' in out) out.data = unwrapNestedData(out.data);
+  return out;
 }
 
 export function hydrateCategoryRow(row) {
   if (!row) return row;
-  return {
-    ...row,
-    data: safeJsonParse(row.data, {}),
-  };
+  const out = { ...row };
+  if ('data' in out) out.data = unwrapNestedData(out.data);
+  return out;
 }
 
 export function hydrateOrderRow(row) {
   if (!row) return row;
-  return {
-    ...row,
-    data: safeJsonParse(row.data, {}),
-  };
+  const out = { ...row };
+  if ('data' in out) out.data = sanitizeOrderData(out.data, out.payment_proof);
+  return out;
 }
 
 export function hydrateGenericDataRow(row) {
   if (!row) return row;
   const out = { ...row };
-  if ('data' in out) out.data = safeJsonParse(out.data, {});
+  if ('data' in out) out.data = unwrapNestedData(out.data);
   if ('value' in out) out.value = safeJsonParse(out.value, {});
   return out;
 }
@@ -304,7 +338,7 @@ function normalizeRowForD1Insert(table, raw) {
     };
   }
   if (table === 'products') {
-    const d = (obj.data && typeof obj.data === 'object') ? obj.data : {};
+    const d = unwrapNestedData(obj.data);
     return {
       id: String(obj.id || d.id || `prod_${Date.now()}`),
       slug: obj.slug || d.slug || String(obj.id || ''),
@@ -325,13 +359,14 @@ function normalizeRowForD1Insert(table, raw) {
       tiers: typeof obj.tiers === 'string' ? obj.tiers : JSON.stringify(obj.tiers || d.tiers || []),
       status: obj.status || d.status || 'active',
       display_order: Number(obj.display_order ?? d.displayOrder ?? 0) || 0,
-      data: typeof obj.data === 'string' ? obj.data : JSON.stringify(d),
+      data: JSON.stringify(d),
       created_at: obj.created_at || nowIso,
       updated_at: obj.updated_at || nowIso,
     };
   }
   if (table === 'orders') {
-    const d = (obj.data && typeof obj.data === 'object') ? obj.data : {};
+    const pp = obj.payment_proof ?? (obj.data && typeof obj.data === 'object' ? obj.data.paymentProof : '') ?? '';
+    const d = sanitizeOrderData(obj.data, pp);
     return {
       id: String(obj.id || obj.order_id || d.orderId || `ord_${Date.now()}`),
       order_id: String(obj.order_id || obj.id || d.orderId || ''),
@@ -343,12 +378,12 @@ function normalizeRowForD1Insert(table, raw) {
       amount: Number(obj.amount ?? 0) || 0,
       currency: obj.currency || 'INR',
       payment_method: obj.payment_method ?? d.paymentMethod ?? '',
-      payment_proof: obj.payment_proof ?? d.paymentProof ?? '',
+      payment_proof: pp,
       utr: obj.utr ?? d.utr ?? '',
       status: obj.status || d.status || 'pending',
       rejection_reason: obj.rejection_reason ?? d.rejectionReason ?? '',
       channel_link: obj.channel_link ?? d.channelLink ?? '',
-      data: typeof obj.data === 'string' ? obj.data : JSON.stringify(d),
+      data: JSON.stringify(d),
       created_at: obj.created_at || nowIso,
       updated_at: obj.updated_at || nowIso,
     };
@@ -376,6 +411,15 @@ function normalizeRowForD1Insert(table, raw) {
   }
   return obj;
 }
+
+const TABLE_COLUMNS = {
+  products: new Set(['id', 'slug', 'title', 'category', 'price_inr', 'price_usd', 'original_price_inr', 'original_price_usd', 'rating', 'reviews_count', 'badge', 'image', 'images', 'gallery_images', 'video', 'videos', 'tiers', 'status', 'display_order', 'data', 'created_at', 'updated_at']),
+  categories: new Set(['id', 'name', 'slug', 'image', 'badge', 'display_order', 'data', 'created_at', 'updated_at']),
+  orders: new Set(['id', 'order_id', 'customer_name', 'customer_email', 'customer_phone', 'product_id', 'product_title', 'amount', 'currency', 'payment_method', 'payment_proof', 'utr', 'status', 'rejection_reason', 'channel_link', 'data', 'created_at', 'updated_at']),
+  visitors: new Set(['id', 'visitor_id', 'page', 'referrer', 'user_agent', 'ip', 'data', 'created_at']),
+  events: new Set(['id', 'event_type', 'product_id', 'product_title', 'visitor_id', 'data', 'created_at']),
+  site_settings: new Set(['key', 'value', 'updated_at']),
+};
 
 /**
  * Drop-in PostgREST-compatible wrapper backed by Cloudflare D1 for complex routes like bot.js.
@@ -421,19 +465,37 @@ export async function d1RestFetch(urlOrPath, options = {}) {
     const whereSql = whereClauses.length ? `WHERE ${whereClauses.join(' AND ')}` : '';
 
     if (method === 'GET') {
+      const allowedCols = TABLE_COLUMNS[table] || new Set();
+      const selectRaw = parsed.searchParams.get('select') || '*';
+      let selectSql = '*';
+      if (selectRaw && selectRaw.trim() !== '*') {
+        const picked = selectRaw
+          .split(',')
+          .map((c) => c.trim().split(':')[0].split('(')[0].replace(/[^a-zA-Z0-9_]/g, ''))
+          .filter((c) => c && allowedCols.has(c));
+        if (picked.length > 0) {
+          selectSql = Array.from(new Set(picked)).join(', ');
+        }
+      }
+
       const orderRaw = parsed.searchParams.get('order') || '';
       let orderSql = '';
       if (orderRaw) {
         const parts = orderRaw.split('.').filter(Boolean);
-        const col = parts[0].replace(/[^a-zA-Z0-9_]/g, '');
+        let col = parts[0].replace(/[^a-zA-Z0-9_]/g, '');
+        if (col === 'last_seen_at' && !allowedCols.has(col) && allowedCols.has('created_at')) {
+          col = 'created_at';
+        }
         const dir = String(parts[1] || 'asc').toUpperCase() === 'DESC' ? 'DESC' : 'ASC';
-        if (col) orderSql = `ORDER BY ${col} ${dir}`;
+        if (col && allowedCols.has(col)) {
+          orderSql = `ORDER BY ${col} ${dir}`;
+        }
       }
       const limitVal = parseInt(parsed.searchParams.get('limit') || '', 10);
       const offsetVal = parseInt(parsed.searchParams.get('offset') || '', 10);
       const limitSql = Number.isFinite(limitVal) && limitVal > 0 ? `LIMIT ${Math.min(limitVal, 5000)}` : '';
       const offsetSql = Number.isFinite(offsetVal) && offsetVal > 0 ? `OFFSET ${offsetVal}` : '';
-      const rows = await d1All(`SELECT * FROM ${table} ${whereSql} ${orderSql} ${limitSql} ${offsetSql}`, params, table);
+      const rows = await d1All(`SELECT ${selectSql} FROM ${table} ${whereSql} ${orderSql} ${limitSql} ${offsetSql}`, params, table);
 
       const respHeaders = { 'Content-Type': 'application/json' };
       const preferHdr = String(options.headers?.Prefer || options.headers?.prefer || '').toLowerCase();

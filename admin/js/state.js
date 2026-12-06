@@ -1,12 +1,12 @@
-import { db, ref, onValue, get, set, update, remove, auth, onAuthStateChanged, query, limitToLast, adminD1RestFetch } from './firebase.js';
-import { RTDB_NODES } from './config.js';
-import { safeJson, slugify, uid } from './utils.js';
+import { db, ref, onValue, get, set, update, remove, auth, onAuthStateChanged, query, limitToLast, adminD1RestFetch } from './firebase.js?v=20261206_d1v2';
+import { RTDB_NODES } from './config.js?v=20261206_d1v2';
+import { safeJson, slugify, uid } from './utils.js?v=20261206_d1v2';
 
 if (typeof window !== 'undefined' && window.location.pathname.endsWith('.js')) {
   window.location.replace('/admin');
 }
 
-const CACHE_KEY = 'linkadda_admin_store_cache_v4';
+const CACHE_KEY = 'linkadda_admin_store_cache_v5';
 const DELETED_ORDERS_KEY = 'linkadda_deleted_order_ids_v1';
 
 export function getDeletedOrderIds() {
@@ -428,46 +428,9 @@ export async function syncAllFromFirebase(force = false) {
   lastSyncFirebaseTime = now;
 
   try {
-    const rtdbTargets = ['products', 'categories', 'customers', 'payment', 'settings', 'media', 'hero', 'banner'];
-    const targets = ['orders', 'visitors', 'events', 'products', 'categories', 'customers', 'payment', 'settings', 'media', 'hero', 'banner'];
+    const targets = ['products', 'categories', 'customers', 'payment', 'settings', 'media', 'hero', 'banner'];
 
-    // 1. Try Firebase SDK get() on active connection for RTDB nodes
-    let hasSdkChange = false;
-    const sdkResults = await Promise.allSettled(
-      rtdbTargets.map(async (key) => {
-        const snap = await get(ref(db, key));
-        if (snap.exists() && snap.val()) {
-          return { key, data: snap.val() };
-        }
-        return null;
-      })
-    );
-
-    sdkResults.forEach((outcome) => {
-      if (outcome.status === 'fulfilled' && outcome.value && outcome.value.data) {
-        const { key, data } = outcome.value;
-        if (typeof data === 'object' && Object.keys(data).length > 0) {
-          if (key === 'products' || key === 'categories') {
-            if (!STORE[key] || typeof STORE[key] !== 'object') STORE[key] = {};
-            Object.entries(data).forEach(([itemId, itemData]) => {
-              if (itemData && typeof itemData === 'object') {
-                STORE[key][itemId] = { ...(STORE[key][itemId] || {}), ...itemData, id: itemId };
-              }
-            });
-            hasSdkChange = true;
-          } else {
-            STORE[key] = data;
-            hasSdkChange = true;
-          }
-        }
-      }
-    });
-
-    if (hasSdkChange) {
-      emit();
-    }
-
-    // 2. Direct REST Fallback
+    // Direct D1 REST Hydration (orders, visitors, events are handled exclusively by syncOrdersEventsVisitors)
     let token = null;
     if (auth.currentUser) {
       try {
@@ -1179,9 +1142,9 @@ export async function syncOrdersEventsVisitors(isFull = false) {
   if (isSyncingOrdersStream && !isFull) return;
   isSyncingOrdersStream = true;
   try {
-    const ordersLimit = isFull ? 500 : 100;
-    const eventsLimit = isFull ? 1000 : 250;
-    const visitorsLimit = isFull ? 1000 : 250;
+    const ordersLimit = isFull ? 500 : 30;
+    const eventsLimit = isFull ? 1000 : 120;
+    const visitorsLimit = isFull ? 1000 : 120;
 
     const [ordersRes, intEventsRes, viewEventsRes, visitorsRes] = await Promise.allSettled([
       adminD1RestFetch(`/rest/v1/orders?select=id,order_id,customer_name,customer_email,customer_phone,product_id,product_title,amount,currency,payment_method,payment_proof,utr,status,created_at,updated_at,data&order=created_at.desc&limit=${ordersLimit}`),
@@ -1336,11 +1299,11 @@ if (typeof window !== 'undefined') {
     }
   });
 
-  // Fast background auto-poll (every 6 seconds, paused when tab hidden)
+  // Fast background auto-poll (every 12 seconds, paused when tab hidden)
   setInterval(() => {
     if (typeof document !== 'undefined' && document.hidden) return;
     syncOrdersEventsVisitors(false).catch(() => {});
-  }, 6000);
+  }, 12000);
 
   // 3. Calm 3-minute background sync for full catalog & site settings (paused when tab hidden)
   setInterval(async () => {

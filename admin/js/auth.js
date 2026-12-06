@@ -10,9 +10,9 @@ import {
   signInWithEmailAndPassword,
   sendPasswordResetEmail,
   signOut,
-} from './firebase.js';
-import { APP_CONFIG } from './config.js';
-import { escapeHtml } from './utils.js';
+} from './firebase.js?v=20261206_d1v2';
+import { APP_CONFIG } from './config.js?v=20261206_d1v2';
+import { escapeHtml } from './utils.js?v=20261206_d1v2';
 
 if (typeof window !== 'undefined' && window.location.pathname.endsWith('.js')) {
   window.location.replace('/admin');
