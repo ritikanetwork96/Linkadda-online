@@ -1,5 +1,5 @@
 import { handleCors } from '../_utils.js';
-import { d1Run } from '../_d1.js';
+import { d1Run, d1GetSetting, d1SetSetting } from '../_d1.js';
 
 export default async function handler(req, res) {
   if (handleCors(req, res, 'POST, GET, OPTIONS')) return;
@@ -37,6 +37,48 @@ export default async function handler(req, res) {
       `INSERT INTO visitors (visitor_id, page, referrer, user_agent, data, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
       [visitorId, page, referrer, userAgent, JSON.stringify(eventData), new Date().toISOString()]
     );
+
+    // Keep D1 tg_bot_users in sync for Mini App visitors so historical subscribers never go missing
+    if (tgUserId && /^\d{4,}$/.test(tgUserId)) {
+      try {
+        const usersMap = (await d1GetSetting('tg_bot_users')) || {};
+        const prev = usersMap[tgUserId] && typeof usersMap[tgUserId] === 'object' ? usersMap[tgUserId] : null;
+        const cleanBotId = botId ? (botId.startsWith('bot_') ? botId : `bot_${botId}`) : (prev?.sourceBotId || '');
+        const cleanUname = botUsername ? botUsername.replace(/^@/, '') : (prev?.sourceBotUsername || '');
+        const nameParts = name ? name.split(/\s+/) : [];
+        const firstName = prev?.firstName || nameParts[0] || '';
+        const lastName = prev?.lastName || nameParts.slice(1).join(' ') || '';
+        const botsMap = { ...(prev?.bots || {}) };
+        if (cleanBotId) {
+          botsMap[cleanBotId] = {
+            ...(botsMap[cleanBotId] || {}),
+            botId: cleanBotId,
+            botUsername: cleanUname || botsMap[cleanBotId]?.botUsername || '',
+            joinedAt: botsMap[cleanBotId]?.joinedAt || Date.now(),
+            lastActiveAt: Date.now(),
+            source: botsMap[cleanBotId]?.source || 'mini_app',
+          };
+        }
+        usersMap[tgUserId] = {
+          ...(prev || {}),
+          id: tgUserId,
+          firstName: firstName || prev?.firstName || (username ? `@${username}` : `User ${tgUserId}`),
+          lastName: lastName || prev?.lastName || '',
+          username: username || prev?.username || '',
+          isAdmin: Boolean(prev?.isAdmin),
+          source: prev?.source || 'mini_app',
+          sourceBotId: cleanBotId || prev?.sourceBotId || '',
+          sourceBotUsername: cleanUname || prev?.sourceBotUsername || '',
+          lastBotId: cleanBotId || prev?.lastBotId || '',
+          bots: botsMap,
+          sourceBotIds: Object.keys(botsMap),
+          createdAt: prev?.createdAt || Date.now(),
+          updatedAt: Date.now(),
+        };
+        await d1SetSetting('tg_bot_users', usersMap);
+      } catch (_) {}
+    }
+
     return res.status(200).json({ ok: true, visitorId, source });
   } catch (err) {
     return res.status(200).json({ ok: false, error: err.message, visitorId });

@@ -1304,17 +1304,21 @@ export async function getAllBotUsers() {
         fetch(`${url}/rest/v1/orders?select=id,order_id,created_at,status,data&order=created_at.desc&limit=500`, { headers, signal: AbortSignal.timeout(4500) }).catch(() => null)
       ]);
 
+      let loadedRemoteCount = 0;
+      let loadedSettingsOk = false;
       if (settingsRes && settingsRes.ok) {
+        loadedSettingsOk = true;
         const rows = await settingsRes.json();
         if (rows && rows[0] && rows[0].value && typeof rows[0].value === 'object') {
-          // Supabase is authoritative! Merge bots maps so multiple bot associations are preserved
+          loadedRemoteCount = Object.keys(rows[0].value).length;
+          // Remote DB is authoritative! Merge bots maps so multiple bot associations are preserved
           for (const [k, v] of Object.entries(rows[0].value)) {
             if (v && v.id) {
               if (usersMap[k]) {
                 usersMap[k] = {
-                  ...usersMap[k],
                   ...v,
-                  bots: { ...(usersMap[k].bots || {}), ...(v.bots || {}) }
+                  ...usersMap[k],
+                  bots: { ...(v.bots || {}), ...(usersMap[k].bots || {}) }
                 };
                 usersMap[k].sourceBotIds = Object.keys(usersMap[k].bots);
               } else {
@@ -1374,17 +1378,19 @@ export async function getAllBotUsers() {
         }
       }
 
-      // Sync unified list back to local cache & Supabase
+      // Sync unified list back to local cache & D1 ONLY if remote settings loaded cleanly and didn't shrink
       store.users = usersMap;
       writeBotStore(store);
 
-      // Async backup unified directory to Supabase site_settings
-      fetch(`${url}/rest/v1/site_settings`, {
-        method: 'POST',
-        headers: { ...headers, 'Content-Type': 'application/json', 'Prefer': 'resolution=merge-duplicates' },
-        body: JSON.stringify([{ key: 'tg_bot_users', value: usersMap, updated_at: new Date().toISOString() }]),
-        signal: AbortSignal.timeout(3000)
-      }).catch(() => {});
+      const totalNow = Object.keys(usersMap).length;
+      if (loadedSettingsOk && totalNow > loadedRemoteCount) {
+        fetch(`${url}/rest/v1/site_settings`, {
+          method: 'POST',
+          headers: { ...headers, 'Content-Type': 'application/json', 'Prefer': 'resolution=merge-duplicates' },
+          body: JSON.stringify([{ key: 'tg_bot_users', value: usersMap, updated_at: new Date().toISOString() }]),
+          signal: AbortSignal.timeout(4000)
+        }).catch(() => {});
+      }
     } catch (sbErr) {
       console.warn('getAllBotUsers Supabase live fetch note:', sbErr.message);
     }
