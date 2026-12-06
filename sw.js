@@ -1,19 +1,25 @@
-const IMG_CACHE_NAME = 'linkadda-img-cache-v1';
+const IMG_CACHE_NAME = 'linkadda-img-cache-v2';
+const DATA_CACHE_NAME = 'linkadda-data-cache-v2';
+const VALID_CACHES = new Set([IMG_CACHE_NAME, DATA_CACHE_NAME]);
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
 });
 
 self.addEventListener('activate', (event) => {
-  event.waitUntil(self.clients.claim());
+  event.waitUntil(
+    caches.keys().then((keys) =>
+      Promise.all(keys.filter((k) => !VALID_CACHES.has(k)).map((k) => caches.delete(k)))
+    ).then(() => self.clients.claim())
+  );
 });
 
 self.addEventListener('fetch', (event) => {
   const url = event.request.url || '';
   if (event.request.method !== 'GET') return;
 
-  // Cache-First for R2 product/category images so they never reload on scroll or Mini App reopen
-  if (url.includes('.r2.dev/') && /\.(jpg|jpeg|png|webp|gif)(\?|$)/i.test(url)) {
+  // 1. Cache-First for R2 product/category images so they never reload on scroll or Mini App reopen
+  if (url.includes('.r2.dev/') && /\.(jpg|jpeg|png|webp|gif|svg|avif)(\?|$)/i.test(url)) {
     event.respondWith(
       caches.open(IMG_CACHE_NAME).then((cache) =>
         cache.match(event.request).then((cached) => {
@@ -24,6 +30,28 @@ self.addEventListener('fetch', (event) => {
             }
             return networkRes;
           }).catch(() => cached);
+        })
+      )
+    );
+    return;
+  }
+
+  // 2. Stale-While-Revalidate for R2 catalog/settings/metrics JSON + local static assets (0ms repeat visits)
+  const isR2JsonCache = url.includes('.r2.dev/cache/') && url.endsWith('.json');
+  const isLocalStaticAsset = url.startsWith(self.location.origin) && /\.(css|js|svg|png|jpg|jpeg|webp|woff2?)(\?|$)/i.test(url) && !url.includes('/admin/');
+
+  if (isR2JsonCache || isLocalStaticAsset) {
+    event.respondWith(
+      caches.open(DATA_CACHE_NAME).then((cache) =>
+        cache.match(event.request).then((cached) => {
+          const networkPromise = fetch(event.request).then((networkRes) => {
+            if (networkRes && networkRes.ok) {
+              cache.put(event.request, networkRes.clone());
+            }
+            return networkRes;
+          }).catch(() => cached);
+
+          return cached || networkPromise;
         })
       )
     );

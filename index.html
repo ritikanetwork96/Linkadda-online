@@ -1564,6 +1564,42 @@
     <span class="floating-tg-pulse"></span>
   </a>
 
+  <!-- Sequential Last-3 Viewed Products Reminder Popup (Shows 1 by 1; Close cuts all) -->
+  <div id="rvSeqBackdrop" onclick="window.dismissAllRvPopups && window.dismissAllRvPopups()" style="display:none;position:fixed;inset:0;z-index:99990;background:rgba(5,6,14,0.72);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);align-items:center;justify-content:center;padding:16px;">
+    <div id="rvSeqCard" onclick="event.stopPropagation();" role="dialog" aria-modal="true" aria-labelledby="rvSeqTitle" style="width:100%;max-width:370px;background:linear-gradient(180deg,rgba(24,22,40,0.98) 0%,rgba(13,12,24,0.98) 100%);border:1px solid rgba(255,42,141,0.32);border-radius:20px;box-shadow:0 24px 60px rgba(0,0,0,0.65),0 0 28px rgba(255,42,141,0.16);overflow:hidden;color:#f8fafc;animation:rvPopIn 0.26s cubic-bezier(0.16,1,0.3,1);">
+      <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 14px;border-bottom:1px solid rgba(255,255,255,0.08);background:rgba(255,42,141,0.07);">
+        <span id="rvSeqStepBadge" style="display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:800;letter-spacing:0.6px;text-transform:uppercase;color:#fda4af;background:rgba(255,42,141,0.16);border:1px solid rgba(255,42,141,0.3);padding:4px 10px;border-radius:999px;">
+          <i class="bi bi-clock-history"></i> Recently Viewed · 1 of 3
+        </span>
+        <button type="button" onclick="window.dismissAllRvPopups && window.dismissAllRvPopups()" aria-label="Close all" title="Close all" style="width:30px;height:30px;border-radius:999px;border:1px solid rgba(255,255,255,0.14);background:rgba(255,255,255,0.06);color:#e2e8f0;font-size:16px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;">
+          <i class="bi bi-x-lg" style="font-size:13px;"></i>
+        </button>
+      </div>
+      <div id="rvSeqBody" style="padding:14px;"></div>
+      <div style="padding:0 14px 14px;display:flex;flex-direction:column;gap:8px;">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+          <button type="button" id="rvSeqCartBtn" onclick="window.addCurrentRvSeqToCart && window.addCurrentRvSeqToCart()" style="display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:10px 12px;border-radius:12px;border:1px solid rgba(99,102,241,0.45);background:rgba(99,102,241,0.18);color:#c7d2fe;font-size:13px;font-weight:700;cursor:pointer;transition:transform 0.15s;">
+            <i class="bi bi-cart-plus"></i> <span>Add to Cart</span>
+          </button>
+          <a id="rvSeqBuyBtn" href="#" onclick="window.buyCurrentRvSeq && window.buyCurrentRvSeq(event, this)" style="display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:10px 12px;border-radius:12px;border:none;background:linear-gradient(135deg,#ff2a8d,#7c3aed);color:#ffffff;font-size:13px;font-weight:800;text-decoration:none;cursor:pointer;box-shadow:0 6px 18px rgba(255,42,141,0.3);">
+            <i class="bi bi-lightning-charge-fill"></i> <span>Buy Now</span>
+          </a>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <button type="button" id="rvSeqCloseBtn" onclick="window.dismissAllRvPopups && window.dismissAllRvPopups()" style="flex:1;padding:9px 12px;border-radius:11px;border:1px solid rgba(255,255,255,0.12);background:rgba(255,255,255,0.04);color:#94a3b8;font-size:12.5px;font-weight:700;cursor:pointer;">
+            <i class="bi bi-x-circle" style="margin-right:4px;"></i> Close
+          </button>
+          <button type="button" id="rvSeqNextBtn" onclick="window.nextRvSeqPopup && window.nextRvSeqPopup()" style="flex:1;display:none;align-items:center;justify-content:center;gap:5px;padding:9px 12px;border-radius:11px;border:1px solid rgba(16,185,129,0.35);background:rgba(16,185,129,0.14);color:#6ee7b7;font-size:12.5px;font-weight:700;cursor:pointer;">
+            <span>Next Viewed</span> <i class="bi bi-arrow-right"></i>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <style>
+    @keyframes rvPopIn { from { opacity: 0; transform: translateY(14px) scale(0.96); } to { opacity: 1; transform: translateY(0) scale(1); } }
+  </style>
+
   <!-- Cart Toast Notifications -->
   <div class="cart-toast-container" id="cartToastContainer"></div>
 
@@ -4500,6 +4536,165 @@
   }
   window.clearRecentlyViewed = clearRecentlyViewed;
 
+  // Sequential Last-3 Viewed Products Popup (shows 1 at a time; Close cuts all remaining)
+  let _rvSeqItems = [];
+  let _rvSeqIdx = 0;
+
+  function renderRvSeqStep() {
+    const backdrop = document.getElementById('rvSeqBackdrop');
+    const body = document.getElementById('rvSeqBody');
+    const badge = document.getElementById('rvSeqStepBadge');
+    const nextBtn = document.getElementById('rvSeqNextBtn');
+    const buyBtn = document.getElementById('rvSeqBuyBtn');
+    const cartBtn = document.getElementById('rvSeqCartBtn');
+    if (!backdrop || !body || !_rvSeqItems.length || _rvSeqIdx >= _rvSeqItems.length) {
+      window.dismissAllRvPopups();
+      return;
+    }
+
+    const p = _rvSeqItems[_rvSeqIdx];
+    const total = _rvSeqItems.length;
+    if (badge) {
+      badge.innerHTML = `<i class="bi bi-clock-history"></i> Recently Viewed · ${_rvSeqIdx + 1} of ${total}`;
+    }
+
+    const media = (typeof resolveMediaList === 'function') ? resolveMediaList(p) : { images: [] };
+    const imgUrl = (media && media.images && media.images[0]) || p.image || p.thumbnail || '';
+    const { inr: cleanINR, usd: cleanUSD } = resolveProductPrice(p);
+    const title = p.title || p.name || 'Exclusive Pack';
+    const isUSD = (typeof window.getStoreCurrency === 'function' ? window.getStoreCurrency() : (localStorage.getItem('linkadda_store_currency') || 'INR')) === 'USD';
+    const priceLabel = isUSD ? `$${cleanUSD} USDT` : `₹${cleanINR}`;
+    const orderLink = (typeof normalizeCheckoutUrl === 'function')
+      ? normalizeCheckoutUrl('payment.html', { id: p.id, title, inr: cleanINR, usd: cleanUSD })
+      : `payment.html?productId=${encodeURIComponent(p.id)}&name=${encodeURIComponent(title)}&inr=${cleanINR}&usd=${cleanUSD}`;
+
+    if (buyBtn) buyBtn.href = orderLink;
+
+    const alreadyInCart = (typeof getCart === 'function') && getCart().some(i => String(i.id).toLowerCase() === String(p.id).toLowerCase());
+    if (cartBtn) {
+      cartBtn.innerHTML = alreadyInCart
+        ? '<i class="bi bi-check-circle-fill" style="color:#34d399;"></i> <span>In Cart</span>'
+        : '<i class="bi bi-cart-plus"></i> <span>Add to Cart</span>';
+    }
+
+    body.innerHTML = `
+      <div onclick="window.dismissAllRvPopups(true); window.openFkProductPage && window.openFkProductPage('${esc(p.id)}');" style="display:flex;gap:12px;align-items:center;cursor:pointer;">
+        <div style="width:82px;height:82px;border-radius:14px;overflow:hidden;flex-shrink:0;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1);display:flex;align-items:center;justify-content:center;">
+          ${imgUrl
+            ? `<img src="${esc(imgUrl)}" alt="${esc(title)}" style="width:100%;height:100%;object-fit:cover;" onerror="this.style.display='none';" />`
+            : `<i class="fa-solid fa-gem" style="font-size:24px;color:#ff2a8d;"></i>`}
+        </div>
+        <div style="min-width:0;flex:1;">
+          <div id="rvSeqTitle" style="font-size:14.5px;font-weight:800;color:#ffffff;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;">${esc(title)}</div>
+          <div style="margin-top:6px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span style="font-size:16px;font-weight:900;color:#34d399;">${esc(priceLabel)}</span>
+            ${p.badge ? `<span style="font-size:10px;font-weight:700;padding:2px 7px;border-radius:6px;background:rgba(251,191,36,0.16);color:#fbbf24;border:1px solid rgba(251,191,36,0.3);">${esc(p.badge)}</span>` : ''}
+          </div>
+          <div style="font-size:11px;color:#94a3b8;margin-top:5px;">Tap card to preview full pack details</div>
+        </div>
+      </div>
+    `;
+
+    if (nextBtn) {
+      if (_rvSeqIdx < total - 1) {
+        nextBtn.style.display = 'inline-flex';
+        nextBtn.innerHTML = `<span>Next (${_rvSeqIdx + 2}/${total})</span> <i class="bi bi-arrow-right"></i>`;
+      } else {
+        nextBtn.style.display = 'none';
+      }
+    }
+
+    backdrop.style.display = 'flex';
+  }
+
+  window.dismissAllRvPopups = function(keepSessionAllow = false) {
+    const backdrop = document.getElementById('rvSeqBackdrop');
+    if (backdrop) backdrop.style.display = 'none';
+    _rvSeqItems = [];
+    _rvSeqIdx = 0;
+    if (!keepSessionAllow) {
+      try { sessionStorage.setItem('linkadda_rv_seq_dismissed', '1'); } catch (_) {}
+    }
+  };
+
+  window.nextRvSeqPopup = function() {
+    if (_rvSeqIdx + 1 < _rvSeqItems.length) {
+      _rvSeqIdx += 1;
+      renderRvSeqStep();
+    } else {
+      window.dismissAllRvPopups();
+    }
+  };
+
+  window.addCurrentRvSeqToCart = function() {
+    const p = _rvSeqItems[_rvSeqIdx];
+    if (!p) return;
+    const media = (typeof resolveMediaList === 'function') ? resolveMediaList(p) : { images: [] };
+    const imgUrl = (media && media.images && media.images[0]) || p.image || p.thumbnail || '';
+    const { inr: cleanINR, usd: cleanUSD } = resolveProductPrice(p);
+    if (typeof addToCart === 'function') {
+      addToCart({
+        id: p.id,
+        name: p.title || p.name || 'VIP Pack',
+        tier: '',
+        inr: cleanINR,
+        usd: cleanUSD,
+        img: imgUrl
+      });
+    }
+    const cartBtn = document.getElementById('rvSeqCartBtn');
+    if (cartBtn) {
+      cartBtn.innerHTML = '<i class="bi bi-check-circle-fill" style="color:#34d399;"></i> <span>Added!</span>';
+    }
+    if (_rvSeqIdx + 1 < _rvSeqItems.length) {
+      setTimeout(() => {
+        if (document.getElementById('rvSeqBackdrop')?.style.display === 'flex') {
+          window.nextRvSeqPopup();
+        }
+      }, 650);
+    } else {
+      setTimeout(() => window.dismissAllRvPopups(), 750);
+    }
+  };
+
+  window.buyCurrentRvSeq = function(e, el) {
+    const p = _rvSeqItems[_rvSeqIdx];
+    const href = el?.getAttribute('href') || '#';
+    window.dismissAllRvPopups();
+    if (typeof window.handleCardBuyNow === 'function' && p) {
+      window.handleCardBuyNow(e, el, href);
+    }
+  };
+
+  window.tryOpenRvSequentialPopup = function() {
+    try {
+      if (sessionStorage.getItem('linkadda_rv_seq_dismissed') === '1') return;
+      if (document.querySelector('.fk-pv-overlay.open, .cart-drawer.open, .orders-drawer.open, #fkAuthOverlay.open, .modal-backdrop.open')) return;
+      const hash = window.location.hash || '';
+      if (hash.includes('product') || hash.includes('cart') || hash.includes('orders')) return;
+
+      const viewedIds = getRecentlyViewed().slice(0, 3);
+      if (!viewedIds.length) return;
+
+      const allRecords = (typeof getLiveRecords === 'function' ? getLiveRecords() : []) || [];
+      const resolved = [];
+      viewedIds.forEach(vid => {
+        const clean = String(vid).trim().toLowerCase();
+        const found = allRecords.find(r => r && (String(r.id).toLowerCase() === clean || String(r.slug || '').toLowerCase() === clean));
+        if (found) resolved.push(found);
+      });
+      if (!resolved.length) return;
+
+      _rvSeqItems = resolved.slice(0, 3);
+      _rvSeqIdx = 0;
+      renderRvSeqStep();
+    } catch (_) {}
+  };
+
+  setTimeout(() => {
+    window.tryOpenRvSequentialPopup();
+  }, 2800);
+
   function scrollRecentlyViewed(direction) {
     const track = document.getElementById('recentlyViewedTrack');
     if (track) {
@@ -5396,7 +5591,7 @@
         <div class="fk-card-slides-track">
           ${images.map((imgUrl, idx) => `
             <div class="fk-card-slide${idx === 0 ? ' is-active' : ''}" data-idx="${idx}">
-              ${makeCardImgHtml(imgUrl, baseTitle, (cardIndex < 8 && idx === 0), idx > 0)}
+              ${makeCardImgHtml(imgUrl, baseTitle, (cardIndex < 24 && idx === 0), idx > 0)}
             </div>
           `).join('')}
         </div>
@@ -5412,7 +5607,7 @@
       </div>
       ` : `
       <div class="fk-card-media" onclick="window.openFkProductPage('${esc(id)}')">
-        ${makeCardImgHtml(firstImg, baseTitle, cardIndex < 8)}
+        ${makeCardImgHtml(firstImg, baseTitle, cardIndex < 24)}
         <div class="fk-card-media-gradient"></div>
         <div class="fk-card-quick-view-overlay"><i class="fa-solid fa-expand"></i> Quick View</div>
       </div>
@@ -6232,7 +6427,7 @@
     });
   }
 
-  const LIVE_GRID_CHUNK_SIZE = 10;
+  const LIVE_GRID_CHUNK_SIZE = 24;
   window._currentLiveRecords = [];
   window._liveGridRenderedCount = 0;
   let liveGridSentinelObserver = null;
@@ -6252,7 +6447,7 @@
         }
       });
     }, {
-      rootMargin: '600px 0px',
+      rootMargin: '1200px 0px',
       threshold: 0.01
     });
 
@@ -6262,13 +6457,13 @@
       window.__liveGridScrollFallbackBound = true;
       window.addEventListener('scroll', () => {
         const s = document.getElementById('liveGridSentinel');
-        if (s && s.getBoundingClientRect().top < window.innerHeight + 600) {
+        if (s && s.getBoundingClientRect().top < window.innerHeight + 1200) {
           loadMoreLiveGridProducts();
         }
       }, { passive: true });
     }
-    if (sentinel.getBoundingClientRect().top < window.innerHeight + 600) {
-      setTimeout(loadMoreLiveGridProducts, 80);
+    if (sentinel.getBoundingClientRect().top < window.innerHeight + 1200) {
+      setTimeout(loadMoreLiveGridProducts, 60);
     }
   }
 
@@ -6489,11 +6684,16 @@
           records = getLiveRecords().filter(item => !hiddenList.includes(String(item.id)));
           if (records.length) {
             const curCode = (typeof window.getStoreCurrency === 'function' ? window.getStoreCurrency() : (localStorage.getItem('linkadda_store_currency') || 'INR'));
-        const gridSig = `${activeCategoryFilter}|${curCode}|${records.length}|${records[0]?.id || ''}|${records[0]?.updated_at || ''}|${hiddenList.length}|${activeCategoryFilter === 'liked' ? getWishlist().join(',') : ''}`;
+        const gridSig = `${activeCategoryFilter}|${curCode}|${records.length}|${hiddenList.length}|${activeCategoryFilter === 'liked' ? getWishlist().join(',') : ''}`;
         if (grid.children.length > 0 && window.__lastLiveGridSig === gridSig) {
           return;
         }
+        // Prevent background syncs from resetting scrolled grids back to chunk 1 when filter/count did not change
+        if (window._liveGridRenderedCount > LIVE_GRID_CHUNK_SIZE && window.__lastLiveGridFilter === `${activeCategoryFilter}|${curCode}` && records.length === (window._currentLiveRecords || []).length) {
+          return;
+        }
         window.__lastLiveGridSig = gridSig;
+        window.__lastLiveGridFilter = `${activeCategoryFilter}|${curCode}`;
 
         window._currentLiveRecords = records;
             window._liveGridRenderedCount = 0;
@@ -6546,11 +6746,16 @@
           `;
         }
         const curCode = (typeof window.getStoreCurrency === 'function' ? window.getStoreCurrency() : (localStorage.getItem('linkadda_store_currency') || 'INR'));
-        const gridSig = `${activeCategoryFilter}|${curCode}|${records.length}|${records[0]?.id || ''}|${records[0]?.updated_at || ''}|${hiddenList.length}|${activeCategoryFilter === 'liked' ? getWishlist().join(',') : ''}`;
+        const gridSig = `${activeCategoryFilter}|${curCode}|${records.length}|${hiddenList.length}|${activeCategoryFilter === 'liked' ? getWishlist().join(',') : ''}`;
         if (grid.children.length > 0 && window.__lastLiveGridSig === gridSig) {
           return;
         }
+        // Prevent background syncs from resetting scrolled grids back to chunk 1 when filter/count did not change
+        if (window._liveGridRenderedCount > LIVE_GRID_CHUNK_SIZE && window.__lastLiveGridFilter === `${activeCategoryFilter}|${curCode}` && records.length === (window._currentLiveRecords || []).length) {
+          return;
+        }
         window.__lastLiveGridSig = gridSig;
+        window.__lastLiveGridFilter = `${activeCategoryFilter}|${curCode}`;
 
         window._currentLiveRecords = records;
         window._liveGridRenderedCount = 0;
@@ -6798,22 +7003,32 @@
     if (window.__restSyncInProgress) return;
     const now = Date.now();
     if (window.__lastRestSyncTime && (now - window.__lastRestSyncTime < 25000)) return;
+
+    // If returning user already has cached products + categories + settings from < 3 mins ago, skip network completely for 0ms instant open
+    const hasWarmProds = liveCollections.products && Object.keys(liveCollections.products).length > 20;
+    const hasWarmCats = liveCollections.categories && Object.keys(liveCollections.categories).length > 5;
+    const lastR2Check = Number(localStorage.getItem('linkadda_r2_last_check_ts') || '0');
+    if (hasWarmProds && hasWarmCats && lastR2Check && (now - lastR2Check < 3 * 60 * 1000)) {
+      return;
+    }
+
     window.__restSyncInProgress = true;
     window.__lastRestSyncTime = now;
 
     try {
       const R2_CACHE_BASE = 'https://pub-81f10c1135f54a719e5d96e8d7896960.r2.dev/cache';
+      try { localStorage.setItem('linkadda_r2_last_check_ts', String(now)); } catch (_) {}
 
       // 1. Sync live products & categories from Cloudflare R2 JSON Cache (₹0 Egress)
       try {
         const catRes = await fetch(`${R2_CACHE_BASE}/catalog.json`);
         const catJson = catRes.ok ? await catRes.json().catch(() => null) : null;
         if (catJson) {
-          const latestTs = String(catJson.generatedAt || '');
-          const cachedProdTs = localStorage.getItem('linkadda_products_last_sync_v4');
+          const latestVer = String(catJson.catalogVersion || catJson.generatedAt || '');
+          const cachedProdVer = localStorage.getItem('linkadda_catalog_ver_v1') || localStorage.getItem('linkadda_products_last_sync_v4');
           const hasExistingProds = liveCollections.products && Object.keys(liveCollections.products).length > 20;
 
-          if ((!hasExistingProds || !latestTs || latestTs !== cachedProdTs) && Array.isArray(catJson.products) && catJson.products.length) {
+          if ((!hasExistingProds || !latestVer || latestVer !== cachedProdVer) && Array.isArray(catJson.products) && catJson.products.length) {
             const data = {};
             catJson.products.forEach(item => {
               const cleanTitle = item.title || item.name || '';
@@ -6849,12 +7064,15 @@
             liveCollections.products = data;
             saveCachedLiveData();
             scheduleRenderLiveStore();
-            if (latestTs) localStorage.setItem('linkadda_products_last_sync_v4', latestTs);
+            if (latestVer) {
+              localStorage.setItem('linkadda_products_last_sync_v4', latestVer);
+              localStorage.setItem('linkadda_catalog_ver_v1', latestVer);
+            }
           }
 
-          const cachedCatTs = localStorage.getItem('linkadda_categories_last_sync');
+          const cachedCatVer = localStorage.getItem('linkadda_categories_last_sync');
           const hasExistingCats = liveCollections.categories && Object.keys(liveCollections.categories).length > 5;
-          if ((!hasExistingCats || !latestTs || latestTs !== cachedCatTs) && Array.isArray(catJson.categories) && catJson.categories.length) {
+          if ((!hasExistingCats || !latestVer || latestVer !== cachedCatVer) && Array.isArray(catJson.categories) && catJson.categories.length) {
             const cData = {};
             catJson.categories.forEach(item => {
               const pData = (item.data && typeof item.data === 'object') ? item.data : {};
@@ -6875,7 +7093,7 @@
             liveCollections.categories = cData;
             saveCachedLiveData();
             scheduleRenderLiveStore();
-            if (latestTs) localStorage.setItem('linkadda_categories_last_sync', latestTs);
+            if (latestVer) localStorage.setItem('linkadda_categories_last_sync', latestVer);
           }
         }
       } catch (err) {

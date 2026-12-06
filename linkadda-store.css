@@ -675,8 +675,7 @@ body.linkadda-store {
     overflow: hidden !important;
     position: relative !important;
     transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.22s ease, border-color 0.22s ease !important;
-    content-visibility: auto !important;
-    contain-intrinsic-size: 0 420px !important;
+    contain: layout style !important;
     transform: translateZ(0) !important;
   }
   .fk-card:active {
@@ -1188,9 +1187,7 @@ body.linkadda-store {
   flex-direction: column;
   transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.25s ease, box-shadow 0.28s ease;
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4);
-  content-visibility: auto;
-  contain-intrinsic-size: 380px;
-  contain: layout paint;
+  contain: layout style;
   transform: translateZ(0);
 }
 
@@ -5687,9 +5684,7 @@ body.linkadda-store,
 
 .fk-card,
 .pcard {
-  content-visibility: auto;
-  contain-intrinsic-size: 0 400px;
-  contain: layout paint;
+  contain: layout style;
   transform: translateZ(0);
 }
 

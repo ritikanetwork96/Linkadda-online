@@ -218,7 +218,14 @@ export async function syncStoreCacheToR2() {
       }
 
       const generatedAt = Date.now();
+      const maxProdUpd = activeProducts.reduce((m, p) => (String(p.updated_at || '') > m ? String(p.updated_at || '') : m), '');
+      const maxCatUpd = categories.reduce((m, c) => (String(c.updated_at || '') > m ? String(c.updated_at || '') : m), '');
+      const catalogVersion = `${activeProducts.length}_${categories.length}_${maxProdUpd}_${maxCatUpd}`;
+      const maxSetUpd = settingRows.reduce((m, s) => (String(s.updated_at || '') > m ? String(s.updated_at || '') : m), '');
+      const settingsVersion = `${settingRows.length}_${maxSetUpd}`;
+
       const catalogPayload = JSON.stringify({
+        catalogVersion,
         generatedAt,
         productsCount: activeProducts.length,
         categoriesCount: categories.length,
@@ -226,6 +233,7 @@ export async function syncStoreCacheToR2() {
         categories,
       });
       const settingsPayload = JSON.stringify({
+        settingsVersion,
         generatedAt,
         settings: settingsObj,
       });
@@ -235,11 +243,11 @@ export async function syncStoreCacheToR2() {
         metricsMap,
       });
 
-      const cacheHeader = 'public, max-age=15, must-revalidate';
+      const jsonCacheHeader = 'public, max-age=120, stale-while-revalidate=600';
       await Promise.all([
-        uploadBufferToR2('cache/catalog.json', Buffer.from(catalogPayload, 'utf8'), 'application/json; charset=utf-8', cacheHeader),
-        uploadBufferToR2('cache/settings.json', Buffer.from(settingsPayload, 'utf8'), 'application/json; charset=utf-8', cacheHeader),
-        uploadBufferToR2('cache/metrics.json', Buffer.from(metricsPayload, 'utf8'), 'application/json; charset=utf-8', cacheHeader),
+        uploadBufferToR2('cache/catalog.json', Buffer.from(catalogPayload, 'utf8'), 'application/json; charset=utf-8', jsonCacheHeader),
+        uploadBufferToR2('cache/settings.json', Buffer.from(settingsPayload, 'utf8'), 'application/json; charset=utf-8', jsonCacheHeader),
+        uploadBufferToR2('cache/metrics.json', Buffer.from(metricsPayload, 'utf8'), 'application/json; charset=utf-8', 'public, max-age=60, stale-while-revalidate=300'),
       ]);
 
       const cfg = getR2Config();
