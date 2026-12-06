@@ -208,12 +208,12 @@ export function startSessionWatch(user, onTerminated) {
   const sessId = getCurrentSessionId();
   const sessionRef = ref(db, `admin_sessions/${sessId}`);
 
-  // Heartbeat every 45 seconds to keep lastActiveAt fresh
+  // Heartbeat every 3 minutes to keep lastActiveAt fresh without excessive DB writes
   const heartbeatTimer = setInterval(() => {
     try {
       update(sessionRef, { lastActiveAt: Date.now() });
     } catch (_) {}
-  }, 45000);
+  }, 180000);
 
   // Listen for remote termination from other devices
   onValue(sessionRef, (snapshot) => {

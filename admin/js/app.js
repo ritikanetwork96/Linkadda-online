@@ -8911,7 +8911,7 @@ function syncTelegramBotRealtimePolling(current) {
         if (isTgActive && document.visibilityState !== 'hidden') {
           loadTelegramBotAdminFullData(false);
         }
-      }, 5000);
+      }, 45000);
     }
   } else {
     if (_tgBotPollInterval) {

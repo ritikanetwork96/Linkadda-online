@@ -1146,11 +1146,12 @@ export async function syncOrdersEventsVisitors(isFull = false) {
     const eventsLimit = isFull ? 1000 : 120;
     const visitorsLimit = isFull ? 1000 : 120;
 
+    const countHeaders = isFull ? { headers: { Prefer: 'count=exact' } } : {};
     const [ordersRes, intEventsRes, viewEventsRes, visitorsRes] = await Promise.allSettled([
       adminD1RestFetch(`/rest/v1/orders?select=id,order_id,customer_name,customer_email,customer_phone,product_id,product_title,amount,currency,payment_method,payment_proof,utr,status,created_at,updated_at,data&order=created_at.desc&limit=${ordersLimit}`),
-      adminD1RestFetch(`/rest/v1/events?select=id,event_type,product_id,product_title,visitor_id,created_at,data&event_type=neq.product_view&order=created_at.desc&limit=${eventsLimit}`, { headers: { Prefer: 'count=exact' } }),
-      adminD1RestFetch(`/rest/v1/events?select=id,event_type,product_id,product_title,visitor_id,created_at,data&event_type=eq.product_view&order=created_at.desc&limit=${Math.min(eventsLimit, 500)}`),
-      adminD1RestFetch(`/rest/v1/visitors?select=id,visitor_id,page,referrer,created_at,data&order=created_at.desc&limit=${visitorsLimit}`, { headers: { Prefer: 'count=exact' } })
+      adminD1RestFetch(`/rest/v1/events?select=id,event_type,product_id,product_title,visitor_id,created_at,data&event_type=neq.product_view&order=created_at.desc&limit=${eventsLimit}`, countHeaders),
+      adminD1RestFetch(`/rest/v1/events?select=id,event_type,product_id,product_title,visitor_id,created_at,data&event_type=eq.product_view&order=created_at.desc&limit=${Math.min(eventsLimit, 300)}`),
+      adminD1RestFetch(`/rest/v1/visitors?select=id,visitor_id,page,referrer,created_at,data&order=created_at.desc&limit=${visitorsLimit}`, countHeaders)
     ]);
 
     let hasStateChange = false;
@@ -1299,11 +1300,11 @@ if (typeof window !== 'undefined') {
     }
   });
 
-  // Fast background auto-poll (every 12 seconds, paused when tab hidden)
+  // Calm background auto-poll (every 45 seconds, paused when tab hidden)
   setInterval(() => {
     if (typeof document !== 'undefined' && document.hidden) return;
     syncOrdersEventsVisitors(false).catch(() => {});
-  }, 12000);
+  }, 45000);
 
   // 3. Calm 3-minute background sync for full catalog & site settings (paused when tab hidden)
   setInterval(async () => {

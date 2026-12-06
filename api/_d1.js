@@ -129,12 +129,12 @@ export function hydrateRow(table, row) {
 
 const SNAPSHOT_R2_KEY = '_internal/d1_snapshot.enc';
 const TABLE_CACHE_TTL_MS = {
-  products: 90000,
-  categories: 90000,
-  site_settings: 30000,
-  orders: 20000,
-  visitors: 45000,
-  events: 45000,
+  products: 120000,
+  categories: 120000,
+  site_settings: 45000,
+  orders: 30000,
+  visitors: 60000,
+  events: 60000,
 };
 
 const _readCache = new Map();
@@ -539,7 +539,7 @@ export async function syncStoreCacheToR2() {
   if (_syncInFlight) return _syncInFlight;
   _syncInFlight = (async () => {
     try {
-      const needMetricsRefresh = (Date.now() - _lastMetricsAt) > 300000;
+      const needMetricsRefresh = (Date.now() - _lastMetricsAt) > 600000;
       const [products, categories, settingRows, orderCounts, eventCounts] = await Promise.all([
         d1All('SELECT * FROM products ORDER BY display_order ASC, created_at ASC', [], 'products'),
         d1All('SELECT * FROM categories ORDER BY display_order ASC, created_at ASC', [], 'categories'),

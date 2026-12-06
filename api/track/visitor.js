@@ -38,44 +38,47 @@ export default async function handler(req, res) {
       [visitorId, page, referrer, userAgent, JSON.stringify(eventData), new Date().toISOString()]
     );
 
-    // Keep D1 tg_bot_users in sync for Mini App visitors so historical subscribers never go missing
+    // Keep D1 tg_bot_users in sync for Mini App visitors only when new or stale (>12h) to avoid unnecessary writes
     if (tgUserId && /^\d{4,}$/.test(tgUserId)) {
       try {
         const usersMap = (await d1GetSetting('tg_bot_users')) || {};
         const prev = usersMap[tgUserId] && typeof usersMap[tgUserId] === 'object' ? usersMap[tgUserId] : null;
         const cleanBotId = botId ? (botId.startsWith('bot_') ? botId : `bot_${botId}`) : (prev?.sourceBotId || '');
-        const cleanUname = botUsername ? botUsername.replace(/^@/, '') : (prev?.sourceBotUsername || '');
-        const nameParts = name ? name.split(/\s+/) : [];
-        const firstName = prev?.firstName || nameParts[0] || '';
-        const lastName = prev?.lastName || nameParts.slice(1).join(' ') || '';
-        const botsMap = { ...(prev?.bots || {}) };
-        if (cleanBotId) {
-          botsMap[cleanBotId] = {
-            ...(botsMap[cleanBotId] || {}),
-            botId: cleanBotId,
-            botUsername: cleanUname || botsMap[cleanBotId]?.botUsername || '',
-            joinedAt: botsMap[cleanBotId]?.joinedAt || Date.now(),
-            lastActiveAt: Date.now(),
-            source: botsMap[cleanBotId]?.source || 'mini_app',
+        const isFreshSameBot = prev && (Date.now() - (prev.updatedAt || 0) < 43200000) && (!cleanBotId || prev.bots?.[cleanBotId]);
+        if (!isFreshSameBot) {
+          const cleanUname = botUsername ? botUsername.replace(/^@/, '') : (prev?.sourceBotUsername || '');
+          const nameParts = name ? name.split(/\s+/) : [];
+          const firstName = prev?.firstName || nameParts[0] || '';
+          const lastName = prev?.lastName || nameParts.slice(1).join(' ') || '';
+          const botsMap = { ...(prev?.bots || {}) };
+          if (cleanBotId) {
+            botsMap[cleanBotId] = {
+              ...(botsMap[cleanBotId] || {}),
+              botId: cleanBotId,
+              botUsername: cleanUname || botsMap[cleanBotId]?.botUsername || '',
+              joinedAt: botsMap[cleanBotId]?.joinedAt || Date.now(),
+              lastActiveAt: Date.now(),
+              source: botsMap[cleanBotId]?.source || 'mini_app',
+            };
+          }
+          usersMap[tgUserId] = {
+            ...(prev || {}),
+            id: tgUserId,
+            firstName: firstName || prev?.firstName || (username ? `@${username}` : `User ${tgUserId}`),
+            lastName: lastName || prev?.lastName || '',
+            username: username || prev?.username || '',
+            isAdmin: Boolean(prev?.isAdmin),
+            source: prev?.source || 'mini_app',
+            sourceBotId: cleanBotId || prev?.sourceBotId || '',
+            sourceBotUsername: cleanUname || prev?.sourceBotUsername || '',
+            lastBotId: cleanBotId || prev?.lastBotId || '',
+            bots: botsMap,
+            sourceBotIds: Object.keys(botsMap),
+            createdAt: prev?.createdAt || Date.now(),
+            updatedAt: Date.now(),
           };
+          await d1SetSetting('tg_bot_users', usersMap);
         }
-        usersMap[tgUserId] = {
-          ...(prev || {}),
-          id: tgUserId,
-          firstName: firstName || prev?.firstName || (username ? `@${username}` : `User ${tgUserId}`),
-          lastName: lastName || prev?.lastName || '',
-          username: username || prev?.username || '',
-          isAdmin: Boolean(prev?.isAdmin),
-          source: prev?.source || 'mini_app',
-          sourceBotId: cleanBotId || prev?.sourceBotId || '',
-          sourceBotUsername: cleanUname || prev?.sourceBotUsername || '',
-          lastBotId: cleanBotId || prev?.lastBotId || '',
-          bots: botsMap,
-          sourceBotIds: Object.keys(botsMap),
-          createdAt: prev?.createdAt || Date.now(),
-          updatedAt: Date.now(),
-        };
-        await d1SetSetting('tg_bot_users', usersMap);
       } catch (_) {}
     }
 
