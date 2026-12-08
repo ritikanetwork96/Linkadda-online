@@ -202,7 +202,7 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
   </noscript>
   <link rel="icon" type="image/svg+xml" href="favicon.svg" />
-  <link rel="stylesheet" href="style.css?v=20261209_toast_v1" />
+  <link rel="stylesheet" href="style.css?v=20261209_fly_v2" />
   <link rel="stylesheet" href="linkadda-store.css?v=20261114_shield_v3" />
   <link rel="stylesheet" href="auth-modal.css?v=20261011_v9" />
   <link rel="stylesheet" href="mobile-app.css?v=20261209_cards_v3" />
@@ -4063,6 +4063,13 @@
     window.showStoreToast = showStoreToast;
     window.showToast = showStoreToast;
 
+    if (nowLiked) {
+      const likeSource = window.__lastLikeTapEl || document.querySelector(`.fk-card-wishlist-btn[data-id="${pid}"]`) || pvHeart;
+      if (typeof window.triggerFlyAnimation === 'function') {
+        window.triggerFlyAnimation(likeSource, 'like');
+      }
+    }
+
     showStoreToast(
       nowLiked ? 'Pack saved to Liked collection ❤️' : 'Removed from Liked collection',
       nowLiked ? 'fa-solid fa-heart' : 'fa-regular fa-heart'
@@ -7866,6 +7873,76 @@
     return { id, name: displayName, inr, usd, tier, img };
   }
 
+  // Capture last clicked Add-to-Cart / Like button for smooth Fly-to-Cart / Fly-to-Liked animation
+  document.addEventListener('pointerdown', (e) => {
+    const cartTap = e.target.closest('.fk-card-btn-cart, .fk-btn-cart-action, .btn-card-add-cart, .btn-add-cart, .vid-tier-cart-btn, #rvSeqCartBtn, .flash-deal-card button');
+    if (cartTap) window.__lastCartTapEl = cartTap;
+    const likeTap = e.target.closest('.fk-card-wishlist-btn, #fkPvWishlistBtn, .pcard-wishlist-btn');
+    if (likeTap) window.__lastLikeTapEl = likeTap;
+  }, { passive: true });
+
+  window.triggerFlyAnimation = function(sourceEl, kind = 'cart') {
+    try {
+      const targetIds = kind === 'like'
+        ? ['#fkAppbarWishlistBtn', '#headerWishlistBtn', '#leftFloatingWishlist', '#mobWishlistBtn']
+        : ['#fkAppbarCartBtn', '#headerCartBtn', '#leftFloatingCart', '#mobCartBtn'];
+      let targetEl = null;
+      for (const sel of targetIds) {
+        const el = document.querySelector(sel);
+        if (el) {
+          const r = el.getBoundingClientRect();
+          if (r.width > 0 && r.height > 0) { targetEl = el; break; }
+        }
+      }
+      if (!targetEl) return;
+
+      const sRect = sourceEl && sourceEl.getBoundingClientRect ? sourceEl.getBoundingClientRect() : null;
+      const tRect = targetEl.getBoundingClientRect();
+      const startX = sRect && sRect.width > 0 ? sRect.left + sRect.width / 2 : window.innerWidth / 2;
+      const startY = sRect && sRect.height > 0 ? sRect.top + sRect.height / 2 : window.innerHeight / 2;
+      const endX = tRect.left + tRect.width / 2;
+      const endY = tRect.top + tRect.height / 2;
+
+      const orb = document.createElement('div');
+      orb.className = 'fly-orb';
+      const gradId = `flyGrad_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      orb.innerHTML = kind === 'like'
+        ? `<svg width="22" height="22" viewBox="0 0 24 24" fill="url(#${gradId})"><defs><linearGradient id="${gradId}" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#ff2a8d"/><stop offset="100%" stop-color="#f43f5e"/></linearGradient></defs><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>`
+        : `<svg width="23" height="23" viewBox="0 0 24 24" fill="none"><defs><linearGradient id="${gradId}" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#ff2a8d"/><stop offset="50%" stop-color="#9333ea"/><stop offset="100%" stop-color="#06b6d4"/></linearGradient></defs><path d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-1.5 6h13M9 21a1 1 0 100-2 1 1 0 000 2zm8 0a1 1 0 100-2 1 1 0 000 2z" stroke="url(#${gradId})" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+      document.body.appendChild(orb);
+
+      // Curved quadratic Bezier control point arching slightly upward/sideways
+      const ctrlX = (startX + endX) / 2 + (startX < endX ? -45 : 45);
+      const ctrlY = Math.min(startY, endY) - 85;
+      const duration = 560;
+      const startTime = performance.now();
+
+      function step(now) {
+        const rawT = Math.min(1, (now - startTime) / duration);
+        // Smooth easeInOutCubic
+        const t = rawT < 0.5 ? 4 * rawT * rawT * rawT : 1 - Math.pow(-2 * rawT + 2, 3) / 2;
+        const oneMinusT = 1 - t;
+        const x = oneMinusT * oneMinusT * startX + 2 * oneMinusT * t * ctrlX + t * t * endX;
+        const y = oneMinusT * oneMinusT * startY + 2 * oneMinusT * t * ctrlY + t * t * endY;
+        const scale = 1.12 - 0.78 * t;
+        const opacity = rawT > 0.8 ? Math.max(0.15, (1 - rawT) * 5) : 1;
+        orb.style.transform = `translate3d(${x}px, ${y}px, 0) scale(${scale})`;
+        orb.style.opacity = String(opacity);
+
+        if (rawT < 1) {
+          requestAnimationFrame(step);
+        } else {
+          orb.remove();
+          targetEl.classList.remove('fly-target-bounce');
+          void targetEl.offsetWidth;
+          targetEl.classList.add('fly-target-bounce');
+          setTimeout(() => targetEl.classList.remove('fly-target-bounce'), 500);
+        }
+      }
+      requestAnimationFrame(step);
+    } catch (_) {}
+  };
+
   function addToCart(item) {
     const cart = getCart();
     const itemId = String(item.id) + (item.tier ? `_${String(item.tier).replace(/\s+/g, '')}` : '');
@@ -7890,6 +7967,9 @@
     });
     
     saveCart(cart);
+    if (typeof window.triggerFlyAnimation === 'function') {
+      window.triggerFlyAnimation(window.__lastCartTapEl, 'cart');
+    }
     showCartToast(item.name || 'Product', false);
     animateCartBadges();
     syncCartButtonsUI();

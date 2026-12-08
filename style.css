@@ -4156,6 +4156,37 @@ body {
   color: #0f172a;
 }
 
+/* --- Fly-to-Cart & Fly-to-Liked Bezier Animation --- */
+.fly-orb {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 42px;
+  height: 42px;
+  margin-left: -21px;
+  margin-top: -21px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 999999;
+  background: radial-gradient(circle at 30% 30%, rgba(255, 255, 255, 0.96), rgba(248, 250, 252, 0.92));
+  box-shadow: 0 8px 26px rgba(236, 72, 153, 0.42), 0 0 0 2px rgba(236, 72, 153, 0.25);
+  will-change: transform, opacity;
+}
+
+@keyframes flyTargetBounce {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.32) rotate(-6deg); }
+  70% { transform: scale(0.92) rotate(3deg); }
+  100% { transform: scale(1) rotate(0deg); }
+}
+
+.fly-target-bounce {
+  animation: flyTargetBounce 0.46s cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+
 /* --- Cart Add More Products Button --- */
 .cart-add-more-btn {
   width: 100%;
