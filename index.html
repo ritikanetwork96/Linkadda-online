@@ -205,7 +205,7 @@
   <link rel="stylesheet" href="style.css?v=20261011_v9" />
   <link rel="stylesheet" href="linkadda-store.css?v=20261114_shield_v3" />
   <link rel="stylesheet" href="auth-modal.css?v=20261011_v9" />
-  <link rel="stylesheet" href="mobile-app.css?v=20261125_recently_viewed_v1" />
+  <link rel="stylesheet" href="mobile-app.css?v=20261208_scroll_v2" />
   <script src="preload.js?v=20261115_v9" charset="UTF-8"></script>
   <script src="currency.js?v=20261111_v1" charset="UTF-8"></script>
   <style id="critical-hero-toast-fix">
@@ -6521,7 +6521,7 @@
     });
   }
 
-  const LIVE_GRID_CHUNK_SIZE = 24;
+  const LIVE_GRID_CHUNK_SIZE = 36;
   window._currentLiveRecords = [];
   window._liveGridRenderedCount = 0;
   let liveGridSentinelObserver = null;
@@ -6541,7 +6541,7 @@
         }
       });
     }, {
-      rootMargin: '1200px 0px',
+      rootMargin: '1800px 0px',
       threshold: 0.01
     });
 
@@ -6551,12 +6551,12 @@
       window.__liveGridScrollFallbackBound = true;
       window.addEventListener('scroll', () => {
         const s = document.getElementById('liveGridSentinel');
-        if (s && s.getBoundingClientRect().top < window.innerHeight + 1200) {
+        if (s && s.getBoundingClientRect().top < window.innerHeight + 1800) {
           loadMoreLiveGridProducts();
         }
       }, { passive: true });
     }
-    if (sentinel.getBoundingClientRect().top < window.innerHeight + 1200) {
+    if (sentinel.getBoundingClientRect().top < window.innerHeight + 1800) {
       setTimeout(loadMoreLiveGridProducts, 60);
     }
   }

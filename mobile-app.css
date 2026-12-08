@@ -3595,9 +3595,21 @@ img, video {
   pointer-events: none !important;
 }
 
-/* Avoid heavy layout reflows on images during infinite animations */
+/* Keep images painted stably in viewport and scroll history */
 img {
-  content-visibility: auto;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+@keyframes fkCardReveal {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
 }
 
 /* Smooth GPU rendering for sticky headers & cards */
@@ -5723,10 +5735,8 @@ body.in-search-view #fkMobileAppbar,
     flex-direction: column !important;
     position: relative !important;
     overflow: hidden !important;
-    transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s ease, border-color 0.2s ease !important;
-    content-visibility: auto !important;
-    contain-intrinsic-size: 0 400px !important;
-    contain: layout paint !important;
+    transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease, border-color 0.22s ease !important;
+    animation: fkCardReveal 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
     transform: translateZ(0) !important;
     box-sizing: border-box !important;
   }
@@ -7784,6 +7794,89 @@ footer.footer {
 .is-cart-animating i {
   animation: cartFlyUp 0.32s ease forwards !important;
 }
+
+
+
+
+.fk-cart-btn-wrap:hover i,
+.fk-cart-btn-wrap:hover .bi-cart3 {
+  animation: cartWiggle 0.4s ease;
+}
+
+@keyframes cartWiggle {
+  0%, 100% { transform: rotate(0deg); }
+  25% { transform: rotate(-10deg); }
+  75% { transform: rotate(8deg); }
+}
+
+.fk-card-wishlist-btn,
+#fkPvWishlistBtn {
+  transition: color 0.22s ease, transform 0.22s ease, background-color 0.22s ease !important;
+}
+
+.fk-card-wishlist-btn:hover,
+#fkPvWishlistBtn:hover {
+  color: #ef4444 !important;
+  transform: scale(1.12) !important;
+}
+
+.fk-card-wishlist-btn.active,
+.fk-card-wishlist-btn.active-liked,
+#fkPvWishlistBtn.active-liked {
+  animation: heartPop 0.32s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes heartPop {
+  0% { transform: scale(1); }
+  50% { transform: scale(1.28); }
+  100% { transform: scale(1); }
+}
+
+.fk-card-btn-cart,
+.fk-card-btn-buy,
+.fk-btn-cart-action,
+.fk-btn-buy-action,
+.rv-btn-buy,
+.btn-primary {
+  transition: transform 0.2s ease, box-shadow 0.2s ease, filter 0.2s ease !important;
+}
+
+.fk-card-btn-cart:hover,
+.fk-card-btn-buy:hover,
+.fk-btn-cart-action:hover,
+.fk-btn-buy-action:hover,
+.rv-btn-buy:hover,
+.btn-primary:hover {
+  transform: translateY(-2px) !important;
+  box-shadow: 0 8px 20px rgba(255, 42, 141, 0.3) !important;
+}
+
+.fk-card-btn-cart:active,
+.fk-card-btn-buy:active,
+.fk-btn-cart-action:active,
+.fk-btn-buy-action:active,
+.rv-btn-buy:active,
+.btn-primary:active {
+  transform: scale(0.97) !important;
+}
+
+.fk-card-btn-cart i,
+.fk-card-btn-buy i,
+.fk-btn-cart-action i,
+.fk-btn-buy-action i,
+.rv-btn-buy i {
+  transition: transform 0.2s ease !important;
+}
+
+.fk-card-btn-cart:hover i,
+.fk-card-btn-buy:hover i,
+.fk-btn-cart-action:hover i,
+.fk-btn-buy-action:hover i,
+.rv-btn-buy:hover i {
+  transform: translateX(3px) !important;
+}
+
+
 
 
 

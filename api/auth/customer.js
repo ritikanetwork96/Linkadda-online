@@ -226,10 +226,14 @@ export default async function handler(req, res) {
         try {
           const supaUrl = getSupabaseUrl();
           const headers = getSupabaseHeaders();
-          const bRes = await fetch(`${supaUrl}/rest/v1/site_settings?key=in.(telegram_bots,settings)&select=key,value`, { headers });
+          const bRes = await fetch(`${supaUrl}/rest/v1/site_settings?key=in.(tg_connected_bots,telegram_bots,settings)&select=key,value`, { headers });
           if (bRes.ok) {
             const bRows = await bRes.json();
             bRows.forEach(r => {
+              if (r.key === 'tg_connected_bots' && r.value && typeof r.value === 'object') {
+                const list = Array.isArray(r.value) ? r.value : Object.values(r.value);
+                list.forEach(b => { if (b?.token) tokens.push(String(b.token).trim()); });
+              }
               if (r.key === 'telegram_bots' && Array.isArray(r.value)) {
                 r.value.forEach(b => { if (b?.token) tokens.push(String(b.token).trim()); });
               }
