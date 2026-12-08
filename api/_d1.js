@@ -529,7 +529,7 @@ export async function d1SetSetting(key, value) {
  * Publishes strictly public, non-sensitive store JSON caches to Cloudflare R2
  * (zero database egress on storefront/checkout reads).
  */
-export const PUBLIC_SETTING_KEYS = ['banner', 'hero', 'settings', 'payment', 'faq', 'testimonials', 'tg_support_contact'];
+export const PUBLIC_SETTING_KEYS = ['banner', 'hero', 'settings', 'payment', 'faq', 'testimonials', 'tg_support_contact', 'growth_config'];
 
 let _syncInFlight = null;
 let _lastMetricsAt = 0;

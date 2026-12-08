@@ -13430,6 +13430,301 @@ function renderAnalyticsView(data) {
   `;
 }
 
+function getDefaultGrowthConfig(raw = {}) {
+  return {
+    bundleEnabled: raw.bundleEnabled !== false,
+    bundle2Pct: Number(raw.bundle2Pct ?? 10) || 10,
+    bundle3Pct: Number(raw.bundle3Pct ?? 20) || 20,
+    flashEnabled: Boolean(raw.flashEnabled),
+    flashProductIds: Array.isArray(raw.flashProductIds) ? raw.flashProductIds : [],
+    flashDiscountPct: Number(raw.flashDiscountPct ?? 30) || 30,
+    flashDurationHours: Number(raw.flashDurationHours ?? 24) || 24,
+    flashEndsAt: Number(raw.flashEndsAt || 0),
+    coupons: Array.isArray(raw.coupons) ? raw.coupons : [],
+    upsellEnabled: Boolean(raw.upsellEnabled),
+    upsellProductId: String(raw.upsellProductId || ''),
+    upsellPriceINR: Number(raw.upsellPriceINR ?? 29) || 29,
+    upsellPriceUSD: Number(raw.upsellPriceUSD ?? 1) || 1,
+    upsellTagline: String(raw.upsellTagline || 'Sirf ₹29 extra me yeh bonus pack bhi add karein!'),
+    updatedAt: Number(raw.updatedAt || 0),
+  };
+}
+
+async function persistGrowthConfig(nextCfg, toastMsg = 'Growth settings saved & synced to Store CDN!') {
+  const payload = { ...getDefaultGrowthConfig(nextCfg), updatedAt: Date.now() };
+  const res = await adminD1RestFetch('/rest/v1/site_settings', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates' },
+    body: JSON.stringify([{ key: 'growth_config', value: payload, updated_at: new Date().toISOString() }])
+  });
+  if (!res.ok) throw new Error('Failed to save growth config');
+  if (ui.data) ui.data.growth_config = payload;
+  renderView(ui.data || {});
+  showToast(toastMsg, 'success');
+}
+
+function renderGrowthManagementView(rawGrowth = {}, fullData = {}) {
+  const g = getDefaultGrowthConfig(rawGrowth);
+  const allProds = Object.values(fullData.products || {}).filter(p => p && (!p.status || p.status === 'active'));
+  const prodOpts = allProds.map(p => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.title || p.name || p.id)} (₹${Number(p.priceINR ?? p.price_inr ?? 0)})</option>`).join('');
+  const flashRemaining = g.flashEndsAt > Date.now() ? `${Math.max(1, Math.round((g.flashEndsAt - Date.now()) / 3600000))}h left` : 'Not running';
+
+  return `
+    <div style="display:flex;flex-direction:column;gap:18px;">
+      <section class="panel glass" style="padding:18px;">
+        <div class="panel-head" style="margin-bottom:14px;">
+          <div>
+            <h2 class="section-title" style="display:flex;align-items:center;gap:8px;"><i data-lucide="flame" style="color:#f43f5e;"></i> Growth & Conversion Engine</h2>
+            <p class="section-subtitle">Manage Cart Bundle Discounts, 24h Flash Deals + Bot Broadcast, Coupons, and Checkout Upsell Add-On (syncs instantly to R2 CDN).</p>
+          </div>
+        </div>
+
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px;">
+          <!-- 1. SMART BUNDLE DISCOUNT -->
+          <div class="glass" style="padding:16px;border-radius:14px;border:1px solid rgba(99,102,241,0.28);">
+            <h3 style="margin:0 0 10px;font-size:15px;display:flex;align-items:center;gap:8px;"><i data-lucide="layers" style="color:#818cf8;width:18px;"></i> 1. Smart Combo & Bundle Bar</h3>
+            <label style="display:flex;align-items:center;gap:8px;margin-bottom:12px;font-size:13px;cursor:pointer;">
+              <input type="checkbox" id="grBundleEnabled" ${g.bundleEnabled ? 'checked' : ''} />
+              <span>Enable Cart Progress Bar ("Buy 2 → OFF | Buy 3+ → OFF")</span>
+            </label>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px;">
+              <div>
+                <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">2 Packs Discount (%)</label>
+                <input type="number" id="grBundle2Pct" class="input" min="1" max="80" value="${g.bundle2Pct}" />
+              </div>
+              <div>
+                <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">3+ Packs Discount (%)</label>
+                <input type="number" id="grBundle3Pct" class="input" min="1" max="80" value="${g.bundle3Pct}" />
+              </div>
+            </div>
+            <button type="button" class="btn btn-primary" onclick="window.saveGrowthBundle()"><i data-lucide="save"></i> Save Bundle Rules</button>
+          </div>
+
+          <!-- 4. ONE-CLICK CHECKOUT UPSELL -->
+          <div class="glass" style="padding:16px;border-radius:14px;border:1px solid rgba(16,185,129,0.28);">
+            <h3 style="margin:0 0 10px;font-size:15px;display:flex;align-items:center;gap:8px;"><i data-lucide="sparkles" style="color:#34d399;width:18px;"></i> 2. Checkout 1-Click Upsell Add-On</h3>
+            <label style="display:flex;align-items:center;gap:8px;margin-bottom:10px;font-size:13px;cursor:pointer;">
+              <input type="checkbox" id="grUpsellEnabled" ${g.upsellEnabled ? 'checked' : ''} />
+              <span>Show 1-Click Add-On Checkbox on Payment Screen</span>
+            </label>
+            <div style="margin-bottom:10px;">
+              <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">Upsell Pack</label>
+              <select id="grUpsellProdId" class="input">
+                <option value="">-- Auto Pick Popular Pack --</option>
+                ${allProds.map(p => `<option value="${escapeHtml(p.id)}" ${p.id === g.upsellProductId ? 'selected' : ''}>${escapeHtml(p.title || p.name || p.id)}</option>`).join('')}
+              </select>
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px;">
+              <div>
+                <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">Add-On Price (INR ₹)</label>
+                <input type="number" id="grUpsellINR" class="input" min="1" value="${g.upsellPriceINR}" />
+              </div>
+              <div>
+                <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">Add-On Price (USD $)</label>
+                <input type="number" id="grUpsellUSD" class="input" min="1" step="0.5" value="${g.upsellPriceUSD}" />
+              </div>
+            </div>
+            <div style="margin-bottom:12px;">
+              <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">Checkout Pitch Text</label>
+              <input type="text" id="grUpsellTagline" class="input" value="${escapeHtml(g.upsellTagline)}" />
+            </div>
+            <button type="button" class="btn btn-primary" onclick="window.saveGrowthUpsell()"><i data-lucide="save"></i> Save Upsell Add-On</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. 24-HOUR FLASH DEAL + 1-CLICK TELEGRAM BROADCAST -->
+      <section class="panel glass" style="padding:18px;border:1px solid rgba(251,191,36,0.28);">
+        <div class="panel-head" style="margin-bottom:12px;">
+          <div>
+            <h3 class="section-title" style="display:flex;align-items:center;gap:8px;"><i data-lucide="zap" style="color:#fbbf24;"></i> 3. 24-Hour Flash Deal & 1-Click Bot Broadcast</h3>
+            <p class="section-subtitle">Status: <strong>${g.flashEnabled ? 'ACTIVE (' + flashRemaining + ')' : 'Paused'}</strong> · Shows live countdown strip on Storefront.</p>
+          </div>
+          <button type="button" class="btn btn-primary" style="background:linear-gradient(135deg,#f59e0b,#ef4444);" onclick="window.sendFlashDealBroadcast()"><i data-lucide="send"></i> Notify All Subscribers</button>
+        </div>
+        <label style="display:flex;align-items:center;gap:8px;margin-bottom:12px;font-size:13px;cursor:pointer;">
+          <input type="checkbox" id="grFlashEnabled" ${g.flashEnabled ? 'checked' : ''} />
+          <span>Enable Flash Deal Countdown Strip on Home Page</span>
+        </label>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-bottom:12px;">
+          <div>
+            <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">Flash Pack #1</label>
+            <select id="grFlashP1" class="input"><option value="">-- Select Pack 1 --</option>${allProds.map(p => `<option value="${escapeHtml(p.id)}" ${p.id === g.flashProductIds[0] ? 'selected' : ''}>${escapeHtml(p.title || p.name || p.id)}</option>`).join('')}</select>
+          </div>
+          <div>
+            <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">Flash Pack #2</label>
+            <select id="grFlashP2" class="input"><option value="">-- Select Pack 2 --</option>${allProds.map(p => `<option value="${escapeHtml(p.id)}" ${p.id === g.flashProductIds[1] ? 'selected' : ''}>${escapeHtml(p.title || p.name || p.id)}</option>`).join('')}</select>
+          </div>
+          <div>
+            <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">Flash Pack #3</label>
+            <select id="grFlashP3" class="input"><option value="">-- Select Pack 3 --</option>${allProds.map(p => `<option value="${escapeHtml(p.id)}" ${p.id === g.flashProductIds[2] ? 'selected' : ''}>${escapeHtml(p.title || p.name || p.id)}</option>`).join('')}</select>
+          </div>
+          <div>
+            <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">Flash Discount (%)</label>
+            <input type="number" id="grFlashPct" class="input" min="5" max="90" value="${g.flashDiscountPct}" />
+          </div>
+          <div>
+            <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">Duration (Hours)</label>
+            <input type="number" id="grFlashHours" class="input" min="1" max="168" value="${g.flashDurationHours}" />
+          </div>
+        </div>
+        <button type="button" class="btn btn-primary" onclick="window.saveGrowthFlashDeal()"><i data-lucide="clock"></i> Save & Start Flash Timer</button>
+      </section>
+
+      <!-- 4. PROMO / COUPON CODE MANAGER -->
+      <section class="panel glass" style="padding:18px;border:1px solid rgba(236,72,153,0.28);">
+        <h3 style="margin:0 0 12px;font-size:15px;display:flex;align-items:center;gap:8px;"><i data-lucide="ticket" style="color:#f472b6;"></i> 4. Promo & Coupon Code Engine</h3>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:12px;">
+          <div>
+            <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">Code (e.g. VIP20)</label>
+            <input type="text" id="grCouponCode" class="input" placeholder="VIP20" style="text-transform:uppercase;" />
+          </div>
+          <div>
+            <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">Discount Type</label>
+            <select id="grCouponType" class="input">
+              <option value="percent">Percent (%)</option>
+              <option value="flat">Flat (₹)</option>
+            </select>
+          </div>
+          <div>
+            <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">Value</label>
+            <input type="number" id="grCouponValue" class="input" min="1" value="15" />
+          </div>
+          <div>
+            <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">Min Order (₹)</label>
+            <input type="number" id="grCouponMin" class="input" min="0" value="0" />
+          </div>
+          <div>
+            <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">Expiry (Optional)</label>
+            <input type="date" id="grCouponExp" class="input" />
+          </div>
+        </div>
+        <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
+          <label style="display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer;">
+            <input type="checkbox" id="grCouponWelcome" checked />
+            <span>Auto-share this coupon in Telegram Bot <code>/start</code> welcome message</span>
+          </label>
+          <button type="button" class="btn btn-primary" onclick="window.addGrowthCoupon()"><i data-lucide="plus"></i> Create Coupon</button>
+        </div>
+
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          ${g.coupons.length ? g.coupons.map((c, idx) => `
+            <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;padding:10px 12px;border-radius:10px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);">
+              <div>
+                <strong style="color:#f472b6;font-size:14px;">${escapeHtml(c.code)}</strong>
+                <span style="margin-left:8px;font-size:12px;color:#34d399;font-weight:700;">${c.type === 'flat' ? '₹' + c.value + ' OFF' : c.value + '% OFF'}</span>
+                ${c.minAmount ? `<span style="margin-left:8px;font-size:11px;color:var(--muted);">Min ₹${c.minAmount}</span>` : ''}
+                ${c.expiresAt ? `<span style="margin-left:8px;font-size:11px;color:var(--muted);">Exp: ${escapeHtml(c.expiresAt)}</span>` : ''}
+                ${c.shareInWelcome ? `<span style="margin-left:8px;font-size:10px;padding:2px 6px;border-radius:5px;background:rgba(56,189,248,0.15);color:#38bdf8;">Bot /start</span>` : ''}
+              </div>
+              <div style="display:flex;gap:8px;">
+                <button type="button" class="btn btn-ghost" onclick="window.toggleGrowthCoupon(${idx})">${c.active !== false ? 'Pause' : 'Activate'}</button>
+                <button type="button" class="btn btn-danger" onclick="window.deleteGrowthCoupon(${idx})">Delete</button>
+              </div>
+            </div>
+          `).join('') : '<div style="font-size:13px;color:var(--muted);">No promo coupons created yet. Create one like VIP15 or FIRST20 above!</div>'}
+        </div>
+      </section>
+    </div>
+  `;
+}
+
+window.saveGrowthBundle = async function() {
+  const g = getDefaultGrowthConfig(ui.data?.growth_config || {});
+  g.bundleEnabled = Boolean(document.getElementById('grBundleEnabled')?.checked);
+  g.bundle2Pct = Math.max(1, Math.min(80, Number(document.getElementById('grBundle2Pct')?.value || 10)));
+  g.bundle3Pct = Math.max(1, Math.min(80, Number(document.getElementById('grBundle3Pct')?.value || 20)));
+  await persistGrowthConfig(g, 'Bundle discount rules saved!');
+};
+
+window.saveGrowthUpsell = async function() {
+  const g = getDefaultGrowthConfig(ui.data?.growth_config || {});
+  g.upsellEnabled = Boolean(document.getElementById('grUpsellEnabled')?.checked);
+  g.upsellProductId = String(document.getElementById('grUpsellProdId')?.value || '');
+  g.upsellPriceINR = Math.max(1, Number(document.getElementById('grUpsellINR')?.value || 29));
+  g.upsellPriceUSD = Math.max(0.5, Number(document.getElementById('grUpsellUSD')?.value || 1));
+  g.upsellTagline = String(document.getElementById('grUpsellTagline')?.value || '').trim() || 'Add bonus pack at special price!';
+  await persistGrowthConfig(g, 'Checkout Upsell Add-On saved!');
+};
+
+window.saveGrowthFlashDeal = async function() {
+  const g = getDefaultGrowthConfig(ui.data?.growth_config || {});
+  g.flashEnabled = Boolean(document.getElementById('grFlashEnabled')?.checked);
+  g.flashProductIds = [
+    document.getElementById('grFlashP1')?.value || '',
+    document.getElementById('grFlashP2')?.value || '',
+    document.getElementById('grFlashP3')?.value || '',
+  ].filter(Boolean);
+  g.flashDiscountPct = Math.max(5, Math.min(90, Number(document.getElementById('grFlashPct')?.value || 30)));
+  g.flashDurationHours = Math.max(1, Math.min(168, Number(document.getElementById('grFlashHours')?.value || 24)));
+  g.flashEndsAt = Date.now() + g.flashDurationHours * 3600000;
+  await persistGrowthConfig(g, '24h Flash Deal started & synced!');
+};
+
+window.addGrowthCoupon = async function() {
+  const code = String(document.getElementById('grCouponCode')?.value || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+  if (!code) { showToast('Enter a valid coupon code (e.g. VIP20)', 'error'); return; }
+  const g = getDefaultGrowthConfig(ui.data?.growth_config || {});
+  const nextCoupon = {
+    code,
+    type: document.getElementById('grCouponType')?.value === 'flat' ? 'flat' : 'percent',
+    value: Math.max(1, Number(document.getElementById('grCouponValue')?.value || 15)),
+    minAmount: Math.max(0, Number(document.getElementById('grCouponMin')?.value || 0)),
+    expiresAt: String(document.getElementById('grCouponExp')?.value || '').trim(),
+    shareInWelcome: Boolean(document.getElementById('grCouponWelcome')?.checked),
+    active: true,
+    createdAt: Date.now(),
+  };
+  g.coupons = [nextCoupon, ...g.coupons.filter(c => c.code !== code)];
+  await persistGrowthConfig(g, `Coupon ${code} created!`);
+};
+
+window.toggleGrowthCoupon = async function(idx) {
+  const g = getDefaultGrowthConfig(ui.data?.growth_config || {});
+  if (!g.coupons[idx]) return;
+  g.coupons[idx].active = g.coupons[idx].active === false;
+  await persistGrowthConfig(g, 'Coupon status updated!');
+};
+
+window.deleteGrowthCoupon = async function(idx) {
+  const g = getDefaultGrowthConfig(ui.data?.growth_config || {});
+  g.coupons.splice(idx, 1);
+  await persistGrowthConfig(g, 'Coupon deleted!');
+};
+
+window.sendFlashDealBroadcast = async function() {
+  const g = getDefaultGrowthConfig(ui.data?.growth_config || {});
+  const prods = ui.data?.products || {};
+  const lines = g.flashProductIds.map(id => {
+    const p = prods[id];
+    if (!p) return null;
+    const orig = Number(p.priceINR ?? p.price_inr ?? 0);
+    const disc = Math.max(1, Math.round(orig * (1 - g.flashDiscountPct / 100)));
+    return `🔥 <b>${escapeHtml(p.title || p.name)}</b> — <s>₹${orig}</s> <b>₹${disc}</b> (${g.flashDiscountPct}% OFF)`;
+  }).filter(Boolean);
+  if (!lines.length) {
+    showToast('Select at least 1 Flash Deal pack & save first!', 'error');
+    return;
+  }
+  const msg = `⚡ <b>FLASH DEAL LIVE (${g.flashDurationHours}H ONLY!)</b> ⚡\n\n${lines.join('\n')}\n\n⏳ Offer ends soon — tap Open Store below to grab yours!`;
+  try {
+    const headers = { 'Content-Type': 'application/json', ...(await getAdminAuthHeaders()) };
+    const res = await telegramApiFetch('/api/telegram/bot?action=broadcast-message', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ message: msg, parseMode: 'HTML', targetBotId: 'all' })
+    });
+    const out = await res.json().catch(() => ({}));
+    if (res.ok && out.ok !== false) {
+      showToast('Flash Deal alert broadcast sent to subscribers!', 'success');
+    } else {
+      showToast(out.error || 'Broadcast failed', 'error');
+    }
+  } catch (err) {
+    showToast('Broadcast error: ' + err.message, 'error');
+  }
+};
+
 function renderView(data) {
   try {
     ui.data = data;
@@ -13482,6 +13777,7 @@ function renderView(data) {
       }
       html = renderOrdersManagementView(data.orders || {}, data || {});
     }
+    else if (current === 'growth') html = renderGrowthManagementView(data.growth_config || {}, data || {});
     else if (current === 'telegram') html = renderTelegramBotPageView(data);
     else if (current === 'welcome') {
       _tgBotData.activeTab = 'tgTabWelcome';
@@ -13695,6 +13991,9 @@ function computeRouteDigest(route, data) {
     }
     if (route === 'settings') {
       return `settings_${data.settings?.updatedAt || 0}`;
+    }
+    if (route === 'growth') {
+      return `growth_${data.growth_config?.updatedAt || 0}_${data.products ? Object.keys(data.products).length : 0}`;
     }
     if (route === 'payment') {
       return `payment_${data.payment?.updatedAt || 0}`;

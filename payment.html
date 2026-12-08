@@ -2244,6 +2244,31 @@
         <span class="val" id="detailPaymentMethodLabel">—</span>
       </div>
       <div id="paymentLoadError" style="display:none;margin-top:14px;padding:12px 14px;border-radius:12px;background:rgba(244,63,94,0.08);border:1px solid rgba(244,63,94,0.18);color:#fecdd3;font-size:13px;line-height:1.5;"></div>
+
+      <!-- PROMO COUPON + 1-CLICK UPSELL ADD-ON -->
+      <div id="growthCheckoutBox" style="margin-top:14px;display:flex;flex-direction:column;gap:10px;">
+        <div id="couponWrap" style="padding:11px 12px;border-radius:13px;background:rgba(255,255,255,0.03);border:1px solid rgba(236,72,153,0.28);">
+          <div style="font-size:12px;font-weight:700;color:#f472b6;margin-bottom:7px;display:flex;align-items:center;gap:6px;">
+            <i class="fa-solid fa-ticket"></i> <span>Have a Promo / Coupon Code?</span>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <input type="text" id="checkoutCouponInput" placeholder="Enter code (e.g. VIP20)" style="flex:1;min-width:0;padding:8px 11px;border-radius:10px;border:1px solid rgba(255,255,255,0.14);background:rgba(0,0,0,0.25);color:#fff;font-size:13px;font-weight:700;text-transform:uppercase;outline:none;" />
+            <button type="button" id="applyCouponBtn" onclick="window.applyCheckoutCoupon && window.applyCheckoutCoupon()" style="padding:8px 14px;border-radius:10px;border:none;background:linear-gradient(135deg,#ec4899,#8b5cf6);color:#fff;font-size:12.5px;font-weight:800;cursor:pointer;white-space:nowrap;">Apply</button>
+          </div>
+          <div id="couponFeedback" style="font-size:11.5px;margin-top:6px;display:none;"></div>
+        </div>
+
+        <label id="upsellAddonCard" style="display:none;padding:11px 12px;border-radius:13px;background:linear-gradient(135deg,rgba(16,185,129,0.14),rgba(56,189,248,0.10));border:1px solid rgba(16,185,129,0.38);cursor:pointer;align-items:flex-start;gap:10px;transition:transform 0.2s ease,border-color 0.2s ease;">
+          <input type="checkbox" id="upsellAddonCheckbox" onchange="window.toggleCheckoutUpsell && window.toggleCheckoutUpsell(this.checked)" style="margin-top:3px;width:17px;height:17px;accent-color:#10b981;cursor:pointer;" />
+          <div style="flex:1;min-width:0;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+              <span style="font-size:12.5px;font-weight:800;color:#34d399;display:inline-flex;align-items:center;gap:5px;"><i class="fa-solid fa-bolt"></i> 1-Click Bonus Add-On</span>
+              <span id="upsellPriceBadge" style="font-size:12px;font-weight:900;padding:2px 8px;border-radius:999px;background:rgba(16,185,129,0.2);color:#6ee7b7;">+₹29</span>
+            </div>
+            <div id="upsellTaglineText" style="font-size:12.5px;color:#f1f5f9;font-weight:600;margin-top:3px;line-height:1.35;">Add bonus VIP pack!</div>
+          </div>
+        </label>
+      </div>
       <div class="detail-top">
         <div class="method-pill" id="detailBadge"><i class="fa-solid fa-wallet"></i> <span id="detailBadgeText">—</span></div>
         <div class="amount-big" id="detailAmount">—</div>
@@ -4279,6 +4304,143 @@ function setupUPIQR() {
   renderUpiQr();
 }
 
+// ── GROWTH: COUPON ENGINE & 1-CLICK UPSELL ADD-ON ──
+let _payGrowthConfig = null;
+let _appliedCoupon = null;
+let _upsellChecked = false;
+let _baseOrderSnapshot = null;
+
+function captureBaseOrderSnapshot() {
+  if (_baseOrderSnapshot || !window.orderData) return;
+  const inrNum = Number(orderData.amountINRValue ?? orderData.rawINR ?? parseFloat(String(orderData.inr || '').replace(/[^0-9.]/g, ''))) || 0;
+  const usdNum = Number(orderData.amountUSDValue ?? orderData.rawUSD ?? parseFloat(String(orderData.usd || '').replace(/[^0-9.]/g, ''))) || 0;
+  if (inrNum > 0 || usdNum > 0) {
+    _baseOrderSnapshot = {
+      name: orderData.name || 'VIP Content Pack',
+      inr: inrNum,
+      usd: usdNum,
+    };
+  }
+}
+
+function recalcCheckoutGrowthTotals() {
+  captureBaseOrderSnapshot();
+  if (!_baseOrderSnapshot) return;
+  let inr = _baseOrderSnapshot.inr;
+  let usd = _baseOrderSnapshot.usd;
+  let name = _baseOrderSnapshot.name;
+
+  if (_upsellChecked && _payGrowthConfig?.upsellEnabled) {
+    const upINR = Number(_payGrowthConfig.upsellPriceINR || 29);
+    const upUSD = Number(_payGrowthConfig.upsellPriceUSD || 1);
+    inr += upINR;
+    usd = Number((usd + upUSD).toFixed(2));
+    name = `${name} + Bonus Add-On`;
+  }
+
+  let couponDiscountINR = 0;
+  let couponDiscountUSD = 0;
+  if (_appliedCoupon) {
+    if (_appliedCoupon.type === 'flat') {
+      couponDiscountINR = Math.min(Math.max(0, inr - 1), Number(_appliedCoupon.value || 0));
+      couponDiscountUSD = Math.min(Math.max(0, usd - 1), Number((couponDiscountINR / 85).toFixed(2)));
+    } else {
+      const pct = Math.max(1, Math.min(90, Number(_appliedCoupon.value || 0)));
+      couponDiscountINR = Math.round(inr * (pct / 100));
+      couponDiscountUSD = Number((usd * (pct / 100)).toFixed(2));
+    }
+    inr = Math.max(1, inr - couponDiscountINR);
+    usd = Math.max(1, Number((usd - couponDiscountUSD).toFixed(2)));
+  }
+
+  orderData.name = name;
+  orderData.amountINRValue = inr;
+  orderData.rawINR = inr;
+  orderData.inr = `₹${inr.toLocaleString('en-IN')}`;
+  orderData.amountUSDValue = usd;
+  orderData.rawUSD = usd;
+  orderData.usd = `$${usd}`;
+  orderData.appliedCoupon = _appliedCoupon ? _appliedCoupon.code : '';
+  orderData.couponDiscountINR = couponDiscountINR;
+  orderData.upsellAdded = _upsellChecked;
+
+  if (typeof updateOrderSummaryUI === 'function') updateOrderSummaryUI();
+  if (typeof renderUpiQr === 'function') renderUpiQr();
+}
+
+async function initCheckoutGrowthWidgets() {
+  try {
+    const cached = localStorage.getItem('linkadda_growth_config_v1');
+    if (cached) _payGrowthConfig = JSON.parse(cached);
+  } catch (_) {}
+  try {
+    const sRes = await fetch(`https://pub-81f10c1135f54a719e5d96e8d7896960.r2.dev/cache/settings.json?t=${Math.floor(Date.now() / 60000)}`);
+    const sJson = sRes.ok ? await sRes.json().catch(() => null) : null;
+    if (sJson?.settings?.growth_config) {
+      _payGrowthConfig = sJson.settings.growth_config;
+      try { localStorage.setItem('linkadda_growth_config_v1', JSON.stringify(_payGrowthConfig)); } catch (_) {}
+    }
+  } catch (_) {}
+
+  const upsellCard = document.getElementById('upsellAddonCard');
+  if (upsellCard && _payGrowthConfig?.upsellEnabled) {
+    const upINR = Number(_payGrowthConfig.upsellPriceINR || 29);
+    const upUSD = Number(_payGrowthConfig.upsellPriceUSD || 1);
+    const badge = document.getElementById('upsellPriceBadge');
+    const tagEl = document.getElementById('upsellTaglineText');
+    const activeCurr = (typeof window.getStoreCurrency === 'function' ? window.getStoreCurrency() : (localStorage.getItem('linkadda_store_currency') || 'INR'));
+    if (badge) badge.textContent = activeCurr === 'USD' ? `+$${upUSD}` : `+₹${upINR}`;
+    if (tagEl) tagEl.textContent = _payGrowthConfig.upsellTagline || 'Sirf ₹29 extra me bonus VIP pack add karein!';
+    upsellCard.style.display = 'flex';
+  }
+}
+
+window.toggleCheckoutUpsell = function(checked) {
+  _upsellChecked = Boolean(checked);
+  recalcCheckoutGrowthTotals();
+};
+
+window.applyCheckoutCoupon = async function() {
+  const input = document.getElementById('checkoutCouponInput');
+  const fb = document.getElementById('couponFeedback');
+  const code = String(input?.value || '').trim().toUpperCase();
+  if (!code) {
+    if (fb) { fb.style.display = 'block'; fb.style.color = '#fda4af'; fb.textContent = 'Please enter a coupon code.'; }
+    return;
+  }
+  if (!_payGrowthConfig) await initCheckoutGrowthWidgets();
+  captureBaseOrderSnapshot();
+  const list = Array.isArray(_payGrowthConfig?.coupons) ? _payGrowthConfig.coupons : [];
+  const found = list.find(c => String(c.code || '').toUpperCase() === code && c.active !== false);
+  if (!found) {
+    _appliedCoupon = null;
+    recalcCheckoutGrowthTotals();
+    if (fb) { fb.style.display = 'block'; fb.style.color = '#fda4af'; fb.textContent = 'Invalid or inactive coupon code.'; }
+    return;
+  }
+  if (found.expiresAt) {
+    const expEnd = new Date(found.expiresAt + 'T23:59:59').getTime();
+    if (expEnd && Date.now() > expEnd) {
+      if (fb) { fb.style.display = 'block'; fb.style.color = '#fda4af'; fb.textContent = 'This coupon has expired.'; }
+      return;
+    }
+  }
+  const baseINR = _baseOrderSnapshot?.inr || 0;
+  if (found.minAmount && baseINR < Number(found.minAmount)) {
+    if (fb) { fb.style.display = 'block'; fb.style.color = '#fda4af'; fb.textContent = `Minimum order ₹${found.minAmount} required for ${code}.`; }
+    return;
+  }
+  _appliedCoupon = found;
+  recalcCheckoutGrowthTotals();
+  if (fb) {
+    fb.style.display = 'block';
+    fb.style.color = '#34d399';
+    fb.innerHTML = `<i class="fa-solid fa-circle-check"></i> Coupon <strong>${code}</strong> applied! Saved ${found.type === 'flat' ? '₹' + found.value : found.value + '%'}.`;
+  }
+};
+
+setTimeout(initCheckoutGrowthWidgets, 120);
+
 
 
 function updateOrderSummaryUI() {
@@ -6284,6 +6446,9 @@ async function saveOrderToFirebase(amountText, methodName) {
           product_title: payload.productName || payload.title || orderData.name,
           amount: amountText,
           numericAmount: resolvedNumericAmount,
+          couponCode: orderData.appliedCoupon || '',
+          couponDiscountINR: orderData.couponDiscountINR || 0,
+          upsellAdded: Boolean(orderData.upsellAdded),
           payment_method: methodName,
           payment_proof: compressedProof,
           utr: payload.utr || payload.transactionId || '',

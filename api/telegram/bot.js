@@ -3228,6 +3228,64 @@ export async function ensureWebhookActive(req = null) {
 /**
  * Main Webhook Handler
  */
+async function sendUserSelfServiceOrders(chatId, tgUserId, tgUsername, botToken, appUrl, botObj) {
+  try {
+    const { url, key } = getSupabaseConfig();
+    const res = await fetch(`${url}/rest/v1/orders?select=id,order_id,product_id,product_title,amount,currency,status,channel_link,created_at,data&order=created_at.desc&limit=200`, {
+      headers: { apikey: key, Authorization: `Bearer ${key}` }
+    });
+    const rows = res.ok ? await res.json() : [];
+    const uidStr = String(tgUserId || '').trim();
+    const unameClean = String(tgUsername || '').replace(/^@/, '').toLowerCase();
+    const matched = (Array.isArray(rows) ? rows : []).filter(r => {
+      const d = (r.data && typeof r.data === 'object') ? r.data : {};
+      const oUid = String(d.telegramUserId || d.telegram_user_id || d.tgUserId || '').trim();
+      const oUn = String(d.telegramUsername || d.telegram_username || '').replace(/^@/, '').toLowerCase();
+      return (uidStr && oUid === uidStr) || (unameClean && oUn === unameClean);
+    }).slice(0, 8);
+
+    if (!matched.length) {
+      await callTelegram('sendMessage', {
+        chat_id: chatId,
+        text: `📦 <b>No Orders Found Yet</b>\n\nTap <b>Open Store</b> to browse VIP packs, or contact ${getSupportContact(botObj).label} if you paid from a different account.`,
+        parse_mode: 'HTML',
+        reply_markup: {
+          inline_keyboard: [[{ text: '🛍️ Open VIP Store', web_app: { url: appUrl } }]]
+        }
+      }, botToken);
+      return;
+    }
+
+    const store = readBotStore();
+    const buttons = [];
+    const lines = matched.map((o, idx) => {
+      const d = (o.data && typeof o.data === 'object') ? o.data : {};
+      const oid = o.order_id || o.id;
+      const st = String(o.status || d.status || 'pending').toLowerCase();
+      const stBadge = st === 'approved' ? '✅ Approved' : (st === 'rejected' ? '❌ Rejected' : '⏳ Pending');
+      const title = o.product_title || d.productName || 'VIP Pack';
+      const link = o.channel_link || d.channelLink || store.orderLinks?.[oid]?.channelLink || '';
+      if (st === 'approved' && link && buttons.length < 5) {
+        buttons.push([{ text: `🔓 Open ${title.slice(0, 22)}`, url: link }]);
+      }
+      return `${idx + 1}. <b>${escapeTelegramHtml(title)}</b>\n   🆔 <code>${escapeTelegramHtml(oid)}</code> · ${stBadge}`;
+    });
+
+    await callTelegram('sendMessage', {
+      chat_id: chatId,
+      text: `📦 <b>Your Recent Purchases</b>\n\n${lines.join('\n\n')}\n\n${buttons.length ? '👇 Tap below to open your approved VIP links:' : '⏳ Pending orders unlock automatically once verified!'}`,
+      parse_mode: 'HTML',
+      reply_markup: buttons.length ? { inline_keyboard: buttons } : undefined
+    }, botToken);
+  } catch (err) {
+    await callTelegram('sendMessage', {
+      chat_id: chatId,
+      text: '⚠️ Could not load your orders right now. Please try again in a moment.',
+      parse_mode: 'HTML'
+    }, botToken).catch(() => {});
+  }
+}
+
 export default async function handler(req, res) {
   if (handleCors(req, res, 'GET, POST, OPTIONS')) return;
 
@@ -4320,6 +4378,12 @@ export default async function handler(req, res) {
           } catch (_) {}
         }
 
+        const isOrdersCmd = /^\/orders(?:@[a-zA-Z0-9_]+)?(?:\s+.*)?$/i.test(text);
+        if (isOrdersCmd && fromUser) {
+          await sendUserSelfServiceOrders(msg.chat.id, fromUser.id, fromUser.username, currentToken, getAppUrl(req), receivingBot);
+          return res.status(200).json({ ok: true });
+        }
+
         const isStartCmd = /^\/(?:start|satrt|strat|stert|help|menu|store|open)(?:@[a-zA-Z0-9_]+)?(?:\s+.*)?$/i.test(text) ||
                            /^(?:start|satrt|strat|help|menu|store|open|hi|hello|hey|namaste)$/i.test(text) ||
                            text.startsWith('/start') ||
@@ -4876,11 +4940,31 @@ export default async function handler(req, res) {
             support: getSupportContact(receivingBot).url
           });
 
-          const welcomeText = (isAdminSender ? `👑 <b>Administrator Mode Active!</b> Order alerts & approve/reject buttons are connected.\n\n` : '') + resolvedWelcome;
+          let couponBanner = '';
+          try {
+            const { url: gUrl, key: gKey } = getSupabaseConfig();
+            const gRes = await fetch(`${gUrl}/rest/v1/site_settings?key=eq.growth_config&select=value`, {
+              headers: { apikey: gKey, Authorization: `Bearer ${gKey}` }
+            });
+            if (gRes.ok) {
+              const gRows = await gRes.json();
+              const gCfg = gRows?.[0]?.value;
+              const welcomeCoupon = Array.isArray(gCfg?.coupons)
+                ? gCfg.coupons.find(c => c && c.active !== false && c.shareInWelcome)
+                : null;
+              if (welcomeCoupon) {
+                const discLabel = welcomeCoupon.type === 'flat' ? `₹${welcomeCoupon.value} OFF` : `${welcomeCoupon.value}% OFF`;
+                couponBanner = `\n\n🎁 <b>Welcome Gift Coupon:</b> Use code <code>${escapeTelegramHtml(welcomeCoupon.code)}</code> at checkout for <b>${discLabel}</b>!`;
+              }
+            }
+          } catch (_) {}
+
+          const welcomeText = (isAdminSender ? `👑 <b>Administrator Mode Active!</b> Order alerts & approve/reject buttons are connected.\n\n` : '') + resolvedWelcome + couponBanner;
           const cleanCurrentId = String(currentBotId || '').replace(/^bot_/, '');
 
           const inlineButtons = isAdminSender ? [
             [{ text: '🛍️ Open Store (VIP Content)', web_app: { url: storeWebUrl } }],
+            [{ text: '📦 My Purchases (/orders)', callback_data: 'my_orders' }],
             [
               { text: '✏️ Edit Welcome Message', callback_data: `edit_welcome_${cleanCurrentId}` },
               { text: '📢 Send / Broadcast', callback_data: `start_broadcast_${cleanCurrentId}` }
@@ -4891,7 +4975,10 @@ export default async function handler(req, res) {
             ]
           ] : [
             [{ text: '🛍️ Open Store (VIP Content)', web_app: { url: storeWebUrl } }],
-            [{ text: `💬 ${getSupportContact(receivingBot).label}`, url: getSupportContact(receivingBot).url }]
+            [
+              { text: '📦 My Purchases', callback_data: 'my_orders' },
+              { text: `💬 ${getSupportContact(receivingBot).label}`, url: getSupportContact(receivingBot).url }
+            ]
           ];
 
           await callTelegram('sendMessage', {
@@ -4917,9 +5004,15 @@ export default async function handler(req, res) {
 
         if (!authorizedAdmins.includes(userIdStr) && (!cq.message?.chat?.id || !authorizedAdmins.includes(String(cq.message.chat.id)))) {
           try {
-            await syncBotsFromSupabase(true);
+            await syncBotsFromSupabase(false);
             authorizedAdmins = getAdminChatIds();
           } catch (_) {}
+        }
+
+        if (data === 'my_orders' && user) {
+          await callTelegram('answerCallbackQuery', { callback_query_id: cq.id, text: 'Fetching your orders...' }, currentToken).catch(() => {});
+          await sendUserSelfServiceOrders(cq.message?.chat?.id || user.id, user.id, user.username, currentToken, getAppUrl(req), receivingBot);
+          return res.status(200).json({ ok: true });
         }
 
         // ⚡ User clicked any inline button -> Record user & trigger 2-minute auto-delete on any unread VIP messages!

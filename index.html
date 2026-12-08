@@ -1982,6 +1982,63 @@
     <!-- Storefront Catalog / Packs -->
     <section class="services" id="services">
     <div class="container">
+      <!-- 24h Flash Deal Strip (Admin Controlled via Growth & Offers) -->
+      <div id="flashDealBanner" style="display:none;margin-bottom:18px;"></div>
+      <style>
+        @keyframes flashBorderPulse {
+          0%, 100% { box-shadow: 0 8px 28px rgba(245, 158, 11, 0.16), inset 0 0 0 1px rgba(251, 191, 36, 0.34); }
+          50% { box-shadow: 0 10px 34px rgba(244, 63, 94, 0.24), inset 0 0 0 1px rgba(244, 63, 94, 0.45); }
+        }
+        @keyframes flashCardIn {
+          from { opacity: 0; transform: translateY(12px) scale(0.97); }
+          to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+        @keyframes bundleBarShine {
+          0% { background-position: 0% 50%; }
+          100% { background-position: 200% 50%; }
+        }
+        .flash-deal-wrap {
+          border-radius: 20px;
+          padding: 14px;
+          background: linear-gradient(135deg, rgba(245, 158, 11, 0.12) 0%, rgba(244, 63, 94, 0.10) 55%, rgba(124, 58, 237, 0.12) 100%);
+          border: 1px solid rgba(251, 191, 36, 0.3);
+          animation: flashBorderPulse 3.2s ease-in-out infinite;
+        }
+        .flash-deal-head {
+          display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-bottom: 12px;
+        }
+        .flash-deal-timer {
+          display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: 999px;
+          background: rgba(244, 63, 94, 0.18); border: 1px solid rgba(244, 63, 94, 0.4);
+          color: #fda4af; font-size: 12px; font-weight: 800; letter-spacing: 0.4px;
+        }
+        .flash-deal-grid {
+          display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px;
+        }
+        .flash-deal-card {
+          display: flex; align-items: center; gap: 11px; padding: 10px; border-radius: 14px;
+          background: rgba(15, 14, 28, 0.85); border: 1px solid rgba(255, 255, 255, 0.1);
+          animation: flashCardIn 0.35s cubic-bezier(0.22,1,0.36,1) both;
+          transition: transform 0.2s ease, border-color 0.2s ease;
+        }
+        .flash-deal-card:hover { transform: translateY(-2px); border-color: rgba(251, 191, 36, 0.45); }
+        [data-theme="light"] .flash-deal-card { background: rgba(255, 255, 255, 0.94); border-color: rgba(245, 158, 11, 0.28); }
+        .bundle-progress-card {
+          padding: 11px 12px; border-radius: 14px; margin-bottom: 12px;
+          background: linear-gradient(135deg, rgba(99, 102, 241, 0.13), rgba(236, 72, 153, 0.11));
+          border: 1px solid rgba(129, 140, 248, 0.32);
+        }
+        .bundle-progress-track {
+          height: 8px; border-radius: 999px; background: rgba(255,255,255,0.1); overflow: hidden; margin-top: 8px;
+        }
+        .bundle-progress-fill {
+          height: 100%; border-radius: 999px;
+          background: linear-gradient(90deg, #6366f1, #ec4899, #10b981, #6366f1);
+          background-size: 200% 100%;
+          animation: bundleBarShine 2.4s linear infinite;
+          transition: width 0.38s cubic-bezier(0.22,1,0.36,1);
+        }
+      </style>
       <!-- Responsive Category Filters (Silently preserved for legacy listeners, hidden from feed) -->
       <div class="category-filter-wrapper" style="display: none !important;">
         <div class="category-filter-pills" id="categoryFilterPills">
@@ -7205,6 +7262,12 @@
             liveCollections.settings = cfg.settings;
             if (typeof applySiteSettings === 'function') applySiteSettings(cfg.settings);
           }
+          if (cfg.growth_config && typeof cfg.growth_config === 'object') {
+            window.__growthConfig = cfg.growth_config;
+            try { localStorage.setItem('linkadda_growth_config_v1', JSON.stringify(cfg.growth_config)); } catch (_) {}
+            if (typeof window.renderFlashDealBanner === 'function') window.renderFlashDealBanner();
+            if (typeof window.updateCartBadges === 'function') window.updateCartBadges();
+          }
           if (cfg.tg_support_contact && (cfg.tg_support_contact.url || cfg.tg_support_contact.username)) {
             if (typeof applySiteSettings === 'function') applySiteSettings({ telegram: cfg.tg_support_contact.url || cfg.tg_support_contact.username });
           }
@@ -7826,17 +7889,126 @@
     saveCart([]);
   }
 
+  function getGrowthConfig() {
+    if (window.__growthConfig && typeof window.__growthConfig === 'object') return window.__growthConfig;
+    try {
+      const raw = localStorage.getItem('linkadda_growth_config_v1');
+      if (raw) return JSON.parse(raw);
+    } catch (_) {}
+    return { bundleEnabled: true, bundle2Pct: 10, bundle3Pct: 20, flashEnabled: false, flashProductIds: [] };
+  }
+
+  let _flashInterval = null;
+  function renderFlashDealBanner() {
+    const el = document.getElementById('flashDealBanner');
+    if (!el) return;
+    const g = getGrowthConfig();
+    const endsAt = Number(g.flashEndsAt || 0);
+    if (!g.flashEnabled || !Array.isArray(g.flashProductIds) || !g.flashProductIds.length || (endsAt > 0 && endsAt <= Date.now())) {
+      el.style.display = 'none';
+      if (_flashInterval) { clearInterval(_flashInterval); _flashInterval = null; }
+      return;
+    }
+    const allRecs = (typeof getLiveRecords === 'function' ? getLiveRecords() : []) || [];
+    const flashPct = Math.max(5, Math.min(90, Number(g.flashDiscountPct || 30)));
+    const flashProds = g.flashProductIds
+      .map(id => allRecs.find(r => r && (String(r.id) === String(id) || String(r.slug) === String(id))))
+      .filter(Boolean);
+    if (!flashProds.length) {
+      el.style.display = 'none';
+      return;
+    }
+
+    const activeCurr = (typeof window.getStoreCurrency === 'function') ? window.getStoreCurrency() : 'INR';
+    const cardsHtml = flashProds.map((p, i) => {
+      const media = (typeof resolveMediaList === 'function') ? resolveMediaList(p) : { images: [] };
+      const imgUrl = (media && media.images && media.images[0]) || p.image || p.thumbnail || '';
+      const { inr, usd } = resolveProductPrice(p);
+      const discINR = Math.max(1, Math.round(inr * (1 - flashPct / 100)));
+      const discUSD = Math.max(1, Number((usd * (1 - flashPct / 100)).toFixed(2)));
+      const priceHtml = activeCurr === 'USD'
+        ? `<span style="font-size:15px;font-weight:900;color:#34d399;">$${discUSD}</span> <s style="font-size:11px;color:#94a3b8;">$${usd}</s>`
+        : `<span style="font-size:15px;font-weight:900;color:#34d399;">₹${discINR}</span> <s style="font-size:11px;color:#94a3b8;">₹${inr}</s>`;
+      const payHref = (typeof normalizeCheckoutUrl === 'function')
+        ? normalizeCheckoutUrl('payment.html', { id: p.id, title: p.title || p.name, inr: discINR, usd: discUSD })
+        : `payment.html?productId=${encodeURIComponent(p.id)}&name=${encodeURIComponent(p.title || p.name)}&inr=${discINR}&usd=${discUSD}`;
+
+      return `
+        <div class="flash-deal-card" style="animation-delay:${i * 70}ms;">
+          <div onclick="window.openFkProductPage && window.openFkProductPage('${esc(p.id)}')" style="width:60px;height:60px;border-radius:11px;overflow:hidden;flex-shrink:0;cursor:pointer;background:rgba(255,255,255,0.06);display:flex;align-items:center;justify-content:center;">
+            ${imgUrl ? `<img src="${esc(imgUrl)}" alt="${esc(p.title || p.name)}" style="width:100%;height:100%;object-fit:cover;" />` : `<i class="fa-solid fa-bolt" style="color:#fbbf24;font-size:20px;"></i>`}
+          </div>
+          <div style="min-width:0;flex:1;">
+            <div onclick="window.openFkProductPage && window.openFkProductPage('${esc(p.id)}')" style="font-size:13px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;">${esc(p.title || p.name)}</div>
+            <div style="margin-top:3px;display:flex;align-items:center;gap:6px;">
+              ${priceHtml}
+              <span style="font-size:10px;font-weight:800;padding:1px 6px;border-radius:6px;background:rgba(244,63,94,0.2);color:#fda4af;">-${flashPct}%</span>
+            </div>
+            <div style="margin-top:6px;display:flex;gap:6px;">
+              <button type="button" onclick="window.addToCart && window.addToCart({id:'${esc(p.id)}',name:'${esc(p.title || p.name)}',tier:'',inr:${discINR},usd:${discUSD},img:'${esc(imgUrl)}'})" style="flex:1;padding:5px 8px;border-radius:8px;border:1px solid rgba(99,102,241,0.4);background:rgba(99,102,241,0.16);color:#c7d2fe;font-size:11px;font-weight:700;cursor:pointer;"><i class="fa-solid fa-cart-plus"></i> Add</button>
+              <a href="${payHref}" onclick="window.handleCardBuyNow && window.handleCardBuyNow(event, this, '${payHref}')" style="flex:1;text-align:center;padding:5px 8px;border-radius:8px;background:linear-gradient(135deg,#f59e0b,#ef4444);color:#fff;font-size:11px;font-weight:800;text-decoration:none;"><i class="fa-solid fa-bolt"></i> Grab</a>
+            </div>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    el.innerHTML = `
+      <div class="flash-deal-wrap">
+        <div class="flash-deal-head">
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span style="width:30px;height:30px;border-radius:10px;background:linear-gradient(135deg,#f59e0b,#ef4444);display:inline-flex;align-items:center;justify-content:center;color:#fff;"><i class="fa-solid fa-bolt"></i></span>
+            <div>
+              <div style="font-size:14.5px;font-weight:900;letter-spacing:0.2px;">FLASH DEALS LIVE</div>
+              <div style="font-size:11.5px;opacity:0.78;">Limited-time VIP price drop — ends soon!</div>
+            </div>
+          </div>
+          <div class="flash-deal-timer" id="flashDealTimerPill"><i class="fa-regular fa-clock"></i> <span id="flashDealCountdown">--:--:--</span></div>
+        </div>
+        <div class="flash-deal-grid">${cardsHtml}</div>
+      </div>
+    `;
+    el.style.display = 'block';
+
+    const updateTimer = () => {
+      const rem = Math.max(0, endsAt - Date.now());
+      if (rem <= 0) {
+        el.style.display = 'none';
+        if (_flashInterval) { clearInterval(_flashInterval); _flashInterval = null; }
+        return;
+      }
+      const hrs = String(Math.floor(rem / 3600000)).padStart(2, '0');
+      const mins = String(Math.floor((rem % 3600000) / 60000)).padStart(2, '0');
+      const secs = String(Math.floor((rem % 60000) / 1000)).padStart(2, '0');
+      const span = document.getElementById('flashDealCountdown');
+      if (span) span.textContent = `${hrs}:${mins}:${secs}`;
+    };
+    updateTimer();
+    if (_flashInterval) clearInterval(_flashInterval);
+    _flashInterval = setInterval(updateTimer, 1000);
+  }
+  window.renderFlashDealBanner = renderFlashDealBanner;
+  window.addEventListener('live_data_updated', () => setTimeout(renderFlashDealBanner, 120));
+  setTimeout(renderFlashDealBanner, 1400);
+
   function getCartTotals() {
     const cart = getCart();
-    let totalINR = 0;
-    let totalUSD = 0;
-    
+    let rawINR = 0;
+    let rawUSD = 0;
     cart.forEach(item => {
-      totalINR += (item.inr || 0);
-      totalUSD += (item.usd || 0);
+      rawINR += (item.inr || 0);
+      rawUSD += (item.usd || 0);
     });
-    
-    return { totalINR, totalUSD, totalCount: cart.length };
+    const g = getGrowthConfig();
+    const bundleEnabled = g.bundleEnabled !== false;
+    const pct2 = Number(g.bundle2Pct || 10);
+    const pct3 = Number(g.bundle3Pct || 20);
+    const bundlePct = !bundleEnabled ? 0 : (cart.length >= 3 ? pct3 : (cart.length === 2 ? pct2 : 0));
+    const discountINR = bundlePct > 0 ? Math.round(rawINR * (bundlePct / 100)) : 0;
+    const discountUSD = bundlePct > 0 ? Number((rawUSD * (bundlePct / 100)).toFixed(2)) : 0;
+    const totalINR = Math.max(0, rawINR - discountINR);
+    const totalUSD = Math.max(0, Number((rawUSD - discountUSD).toFixed(2)));
+    return { rawINR, rawUSD, bundlePct, discountINR, discountUSD, totalINR, totalUSD, totalCount: cart.length, pct2, pct3, bundleEnabled };
   }
 
   function updateCartBadges() {
@@ -7927,21 +8099,25 @@
     if (!body) return;
     
     const cart = getCart();
-    const { totalINR, totalUSD } = getCartTotals();
+    const { rawINR, rawUSD, bundlePct, discountINR, discountUSD, totalINR, totalUSD, pct2, pct3, bundleEnabled } = getCartTotals();
     
     const activeCurr = (typeof window.getStoreCurrency === 'function') ? window.getStoreCurrency() : 'INR';
     if (activeCurr === 'USD') {
       if (totalINREl) totalINREl.style.display = 'none';
       if (totalUSDEl) {
         totalUSDEl.style.display = 'inline';
-        totalUSDEl.textContent = `$${totalUSD.toLocaleString('en-US')} USDT`;
+        totalUSDEl.innerHTML = bundlePct > 0
+          ? `<s style="font-size:12px;color:#94a3b8;margin-right:6px;">$${rawUSD}</s> $${totalUSD.toLocaleString('en-US')} USDT`
+          : `$${totalUSD.toLocaleString('en-US')} USDT`;
         totalUSDEl.style.fontWeight = '800';
         totalUSDEl.style.color = '#10b981';
       }
     } else {
       if (totalINREl) {
         totalINREl.style.display = 'inline';
-        totalINREl.textContent = `₹${totalINR.toLocaleString('en-IN')}`;
+        totalINREl.innerHTML = bundlePct > 0
+          ? `<s style="font-size:12px;color:#94a3b8;margin-right:6px;">₹${rawINR.toLocaleString('en-IN')}</s> ₹${totalINR.toLocaleString('en-IN')}`
+          : `₹${totalINR.toLocaleString('en-IN')}`;
         totalINREl.style.fontWeight = '800';
       }
       if (totalUSDEl) totalUSDEl.style.display = 'none';
@@ -8004,7 +8180,21 @@
       `;
     }).join('');
 
+    const bundleFillPct = Math.min(100, Math.round((cart.length / 3) * 100));
+    const bundleMsg = cart.length >= 3
+      ? `<i class="fa-solid fa-fire" style="color:#34d399;"></i> <strong>${pct3}% Bundle Discount Unlocked!</strong> You save ${activeCurr === 'USD' ? '$' + discountUSD : '₹' + discountINR}`
+      : (cart.length === 2
+          ? `<i class="fa-solid fa-tags" style="color:#fbbf24;"></i> <strong>${pct2}% OFF Unlocked!</strong> Add 1 more pack for <strong>${pct3}% OFF</strong>`
+          : `<i class="fa-solid fa-bolt" style="color:#818cf8;"></i> Add <strong>1 more pack</strong> to unlock <strong>${pct2}% OFF</strong> (${pct3}% on 3+)`);
+    const bundleBarHtml = bundleEnabled ? `
+      <div class="bundle-progress-card">
+        <div style="font-size:12.5px;color:#f1f5f9;display:flex;align-items:center;gap:7px;">${bundleMsg}</div>
+        <div class="bundle-progress-track"><div class="bundle-progress-fill" style="width:${bundleFillPct}%;"></div></div>
+      </div>
+    ` : '';
+
     body.innerHTML = `
+      ${bundleBarHtml}
       <div class="cart-items-list" style="display:flex;flex-direction:column;gap:12px;">${itemsHtml}</div>
       <button type="button" class="cart-add-more-btn" id="cartAddMoreBtn">
         <i class="fa-solid fa-plus"></i> Add More Products
@@ -8062,7 +8252,7 @@
       checkoutBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Preparing Checkout...';
     }
     
-    const { totalINR, totalUSD, totalCount } = getCartTotals();
+    const { rawINR, rawUSD, bundlePct, discountINR, totalINR, totalUSD, totalCount } = getCartTotals();
     const orderRef = push(ref(db, 'orders'));
     const checkoutToken = createCheckoutToken();
     const activeCurr = (typeof window.getStoreCurrency === 'function') ? window.getStoreCurrency() : (localStorage.getItem('linkadda_store_currency') || 'INR');
@@ -8079,6 +8269,10 @@
       itemCount: totalCount,
       productId: cart.length === 1 ? cart[0].id : 'cart_multi',
       productName: productName,
+      rawAmountINR: rawINR,
+      rawAmountUSD: rawUSD,
+      bundleDiscountPct: bundlePct,
+      bundleDiscountINR: discountINR,
       amount: totalINR,
       amountINR: totalINR,
       amountUSD: totalUSD,

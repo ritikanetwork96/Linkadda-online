@@ -54,6 +54,7 @@ function loadCachedStore() {
     media: {},
     visitors: {},
     customers: {},
+    growth_config: {},
   };
 
   // 1. Seed from window.__preloadedCatalog immediately (instant 0ms bootstrap)
@@ -527,7 +528,7 @@ export async function bootstrapAdminStore(force = false) {
           window.dispatchEvent(new CustomEvent('linkadda:boot-settings', { detail: boot.siteSettings }));
         }
         boot.siteSettings.forEach((row) => {
-          if (['hero', 'banner', 'settings', 'payment', 'customers', 'media', 'faq', 'testimonials', 'reviews'].includes(row.key) && row.value && typeof row.value === 'object') {
+          if (['hero', 'banner', 'settings', 'payment', 'customers', 'media', 'faq', 'testimonials', 'reviews', 'growth_config'].includes(row.key) && row.value && typeof row.value === 'object') {
             STORE[row.key] = row.value;
           }
         });
@@ -569,7 +570,7 @@ export async function syncAllFromFirebase(force = false) {
   lastSyncFirebaseTime = now;
 
   try {
-    const targets = ['products', 'categories', 'customers', 'payment', 'settings', 'media', 'hero', 'banner'];
+    const targets = ['products', 'categories', 'customers', 'payment', 'settings', 'media', 'hero', 'banner', 'growth_config'];
 
     // Direct D1 REST Hydration (orders, visitors, events are handled exclusively by syncOrdersEventsVisitors)
     let token = null;

@@ -44,11 +44,13 @@ export const RTDB_NODES = {
   visitors: 'visitors',
   reviews: 'reviews',
   customers: 'customers',
+  growth_config: 'growth_config',
 };
 
 export const NAV_ITEMS = [
   { key: 'dashboard', label: 'Dashboard', icon: 'layout-dashboard' },
   { key: 'orders', label: 'Orders', icon: 'receipt-text' },
+  { key: 'growth', label: 'Growth & Offers', icon: 'flame' },
   { key: 'telegram', label: 'Telegram Bot', icon: 'bot' },
   { key: 'welcome', label: 'Welcome Message', icon: 'message-square-text' },
   { key: 'catalog', label: 'Catalog', icon: 'package' },
