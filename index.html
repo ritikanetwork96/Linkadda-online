@@ -205,7 +205,7 @@
   <link rel="stylesheet" href="style.css?v=20261209_fly_v2" />
   <link rel="stylesheet" href="linkadda-store.css?v=20261114_shield_v3" />
   <link rel="stylesheet" href="auth-modal.css?v=20261011_v9" />
-  <link rel="stylesheet" href="mobile-app.css?v=20261209_cards_v3" />
+  <link rel="stylesheet" href="mobile-app.css?v=20261209_added_v4" />
   <script src="preload.js?v=20261115_v9" charset="UTF-8"></script>
   <script src="currency.js?v=20261111_v1" charset="UTF-8"></script>
   <style id="critical-hero-toast-fix">
@@ -4068,12 +4068,9 @@
       if (typeof window.triggerFlyAnimation === 'function') {
         window.triggerFlyAnimation(likeSource, 'like');
       }
+    } else {
+      showStoreToast('Removed from Liked collection', 'fa-regular fa-heart');
     }
-
-    showStoreToast(
-      nowLiked ? 'Pack saved to Liked collection ❤️' : 'Removed from Liked collection',
-      nowLiked ? 'fa-solid fa-heart' : 'fa-regular fa-heart'
-    );
 
     // Persist real-time like in database with visitor and product metadata
     try {
@@ -7969,8 +7966,9 @@
     saveCart(cart);
     if (typeof window.triggerFlyAnimation === 'function') {
       window.triggerFlyAnimation(window.__lastCartTapEl, 'cart');
+    } else {
+      showCartToast(item.name || 'Product', false);
     }
-    showCartToast(item.name || 'Product', false);
     animateCartBadges();
     syncCartButtonsUI();
   }
