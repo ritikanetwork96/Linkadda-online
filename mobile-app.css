@@ -5744,8 +5744,8 @@ body.in-search-view #fkMobileAppbar,
   [data-theme="light"] .fk-card,
   [data-theme="light"] .pcard {
     background: #ffffff !important;
-    border-color: #e2e8f0 !important;
-    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.06), inset 0 1px 0 #ffffff !important;
+    border-color: rgba(226, 232, 240, 0.92) !important;
+    box-shadow: 0 6px 20px rgba(15, 23, 42, 0.065), 0 1px 3px rgba(15, 23, 42, 0.04), inset 0 1px 0 #ffffff !important;
   }
 
   .fk-card:active,
@@ -5799,16 +5799,17 @@ body.in-search-view #fkMobileAppbar,
     opacity: 1 !important;
   }
 
-  /* Floating Heart Wishlist Icon */
+  /* Floating Heart & Hide Corner Icons (Sleek Frosted Glass) */
   .fk-card-wishlist-btn,
-  .pcard-wishlist-btn {
-    width: 34px !important;
-    height: 34px !important;
+  .pcard-wishlist-btn,
+  .fk-card-action-circle {
+    width: 28px !important;
+    height: 28px !important;
     border-radius: 50% !important;
-    background: rgba(18, 14, 28, 0.88) !important;
-    backdrop-filter: blur(12px) !important;
-    -webkit-backdrop-filter: blur(12px) !important;
-    border: 1.5px solid rgba(255, 255, 255, 0.25) !important;
+    background: rgba(18, 14, 28, 0.68) !important;
+    backdrop-filter: blur(10px) !important;
+    -webkit-backdrop-filter: blur(10px) !important;
+    border: 1px solid rgba(255, 255, 255, 0.22) !important;
     position: absolute !important;
     top: 6px !important;
     right: 6px !important;
@@ -5816,24 +5817,25 @@ body.in-search-view #fkMobileAppbar,
     align-items: center !important;
     justify-content: center !important;
     color: #f43f5e !important;
-    font-size: 0.85rem !important;
+    font-size: 0.74rem !important;
     z-index: 10 !important;
-    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45) !important;
-    transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1), background 0.18s !important;
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35) !important;
+    transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), background 0.18s !important;
   }
 
   .fk-card-wishlist-btn i,
   .pcard-wishlist-btn i {
     color: #f43f5e !important;
-    filter: drop-shadow(0 1px 2px rgba(244, 63, 94, 0.4)) !important;
+    font-size: 0.74rem !important;
+    filter: drop-shadow(0 1px 2px rgba(244, 63, 94, 0.35)) !important;
   }
 
   [data-theme="light"] .fk-card-wishlist-btn,
   [data-theme="light"] .pcard-wishlist-btn {
-    background: rgba(255, 255, 255, 0.96) !important;
-    border: 1.5px solid rgba(244, 63, 94, 0.35) !important;
+    background: rgba(255, 255, 255, 0.84) !important;
+    border: 1px solid rgba(244, 63, 94, 0.28) !important;
     color: #f43f5e !important;
-    box-shadow: 0 4px 14px rgba(244, 63, 94, 0.2), 0 2px 6px rgba(0, 0, 0, 0.08), inset 0 1px 0 #ffffff !important;
+    box-shadow: 0 3px 10px rgba(15, 23, 42, 0.1) !important;
   }
 
   [data-theme="light"] .fk-card-wishlist-btn i,
@@ -5918,7 +5920,7 @@ body.in-search-view #fkMobileAppbar,
     -webkit-line-clamp: 2 !important;
     -webkit-box-orient: vertical !important;
     overflow: hidden !important;
-    min-height: 2.18em !important;
+    min-height: 2.64em !important;
     letter-spacing: -0.15px !important;
   }
 
@@ -5931,12 +5933,12 @@ body.in-search-view #fkMobileAppbar,
   .fk-card-price-row,
   .pcard-price-row {
     display: flex !important;
-    align-items: baseline !important;
-    justify-content: space-between !important;
+    align-items: center !important;
+    justify-content: flex-start !important;
     flex-wrap: wrap !important;
-    gap: 4px !important;
+    gap: 6px !important;
     margin-top: auto !important;
-    margin-bottom: 6px !important;
+    margin-bottom: 7px !important;
   }
 
   .fk-dual-price {
@@ -5997,6 +5999,7 @@ body.in-search-view #fkMobileAppbar,
   .fk-card-discount-pill,
   .pcard-discount,
   .fk-discount-tag {
+    margin-left: auto !important;
     font-size: 0.62rem !important;
     font-weight: 800 !important;
     padding: 1px 5px !important;
