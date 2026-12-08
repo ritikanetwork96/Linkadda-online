@@ -1,6 +1,6 @@
-import { RUSTFS_CONFIG, R2_CONFIG, SUPABASE_CONFIG } from './config.js?v=20261206_d1v2';
-import { uid } from './utils.js?v=20261206_d1v2';
-import { auth } from './firebase.js?v=20261206_d1v2';
+import { RUSTFS_CONFIG, R2_CONFIG, SUPABASE_CONFIG } from './config.js?v=20261208_d1v3';
+import { uid } from './utils.js?v=20261208_d1v3';
+import { auth } from './firebase.js?v=20261208_d1v3';
 
 const MASTER_AUTH_SECRET = 'cc3843b7abd7d382223640a8556e175a60781c794637c85ca28ec035036b644b';
 

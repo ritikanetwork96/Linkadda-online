@@ -2,6 +2,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import dns from 'node:dns';
+import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 
 if (dns.setDefaultResultOrder) {
@@ -57,15 +58,26 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
   const pathname = url.pathname;
 
-  // Enhance req and res with Express-like helpers for serverless functions
+  // Enhance req and res with Express-like helpers + gzip compression for serverless functions
+  const acceptsGzip = /\bgzip\b/i.test(String(req.headers['accept-encoding'] || ''));
   const enhanceRes = (res) => {
     res.status = (code) => {
       res.statusCode = code;
       return res;
     };
     res.json = (data) => {
+      const payload = JSON.stringify(data);
       res.setHeader('Content-Type', 'application/json');
-      res.end(JSON.stringify(data));
+      if (acceptsGzip && payload.length > 1024) {
+        res.setHeader('Content-Encoding', 'gzip');
+        res.setHeader('Vary', 'Accept-Encoding');
+        zlib.gzip(Buffer.from(payload, 'utf8'), (err, gz) => {
+          if (err) { res.removeHeader('Content-Encoding'); res.end(payload); }
+          else res.end(gz);
+        });
+      } else {
+        res.end(payload);
+      }
       return res;
     };
     return res;
@@ -236,7 +248,14 @@ const server = http.createServer(async (req, res) => {
     } else if (['.css', '.js', '.mjs'].includes(ext)) {
       res.setHeader('Cache-Control', 'public, max-age=3600');
     }
-    fs.createReadStream(filePath).pipe(res);
+    const compressible = ['.html', '.js', '.mjs', '.css', '.json', '.svg'].includes(ext);
+    if (acceptsGzip && compressible && stats.size > 1024) {
+      res.setHeader('Content-Encoding', 'gzip');
+      res.setHeader('Vary', 'Accept-Encoding');
+      fs.createReadStream(filePath).pipe(zlib.createGzip()).pipe(res);
+    } else {
+      fs.createReadStream(filePath).pipe(res);
+    }
   });
 });
 

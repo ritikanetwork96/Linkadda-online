@@ -4274,8 +4274,7 @@ export default async function handler(req, res) {
         webhookBotId = String(update.callback_query.message.from.id || update.callback_query.message.from.username || '');
       }
 
-      // 2. Lookup receiving bot in fleet
-      await syncBotsFromSupabase().catch(() => {});
+      // 2. Lookup receiving bot in fleet (handler already synced fleet with TTL cache)
       let receivingBot = webhookBotId ? getBotByIdOrToken(webhookBotId) : null;
       if (!receivingBot && webhookBotId) {
         await syncBotsFromSupabase(true).catch(() => {});
@@ -4315,9 +4314,8 @@ export default async function handler(req, res) {
         const fromIdStr = String(fromUser?.id || msg.chat?.id || '');
 
         if (!adminIds.includes(fromIdStr)) {
-          // Double-check latest Supabase settings in case admin was just connected in Admin Panel
           try {
-            await syncBotsFromSupabase(true);
+            await syncBotsFromSupabase(false);
             adminIds = getAdminChatIds();
           } catch (_) {}
         }

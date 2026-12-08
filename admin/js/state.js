@@ -1,12 +1,12 @@
-import { db, ref, onValue, get, set, update, remove, auth, onAuthStateChanged, query, limitToLast, adminD1RestFetch } from './firebase.js?v=20261206_d1v2';
-import { RTDB_NODES } from './config.js?v=20261206_d1v2';
-import { safeJson, slugify, uid } from './utils.js?v=20261206_d1v2';
+import { db, ref, onValue, get, set, update, remove, auth, onAuthStateChanged, query, limitToLast, adminD1RestFetch } from './firebase.js?v=20261208_d1v3';
+import { RTDB_NODES } from './config.js?v=20261208_d1v3';
+import { safeJson, slugify, uid } from './utils.js?v=20261208_d1v3';
 
 if (typeof window !== 'undefined' && window.location.pathname.endsWith('.js')) {
   window.location.replace('/admin');
 }
 
-const CACHE_KEY = 'linkadda_admin_store_cache_v5';
+const CACHE_KEY = 'linkadda_admin_store_cache_v6';
 const DELETED_ORDERS_KEY = 'linkadda_deleted_order_ids_v1';
 
 export function getDeletedOrderIds() {
@@ -245,18 +245,20 @@ function computeStateDigest() {
     const orderCount = STORE.orders ? Object.keys(STORE.orders).length : 0;
     const visCount = STORE.visitors ? Object.keys(STORE.visitors).length : 0;
     const evCount = STORE.events ? Object.keys(STORE.events).length : 0;
+    const srvVis = STORE.serverVisitorsCount || 0;
+    const srvEv = STORE.serverEventsCount || 0;
     const settingsUp = STORE.settings?.updatedAt || 0;
     const paymentUp = STORE.payment?.updatedAt || 0;
-    let latestOrderSig = '';
+    let orderSig = '';
     if (STORE.orders) {
       const keys = Object.keys(STORE.orders);
-      if (keys.length > 0) {
-        const lastKey = keys[keys.length - 1];
-        const lastOrd = STORE.orders[lastKey];
-        latestOrderSig = `${lastKey}:${lastOrd?.status || ''}:${lastOrd?.updatedAt || ''}`;
-      }
+      const sample = keys.slice(0, 8).map((k) => {
+        const o = STORE.orders[k];
+        return `${k}:${o?.status || ''}:${o?.updated_at || o?.updatedAt || ''}`;
+      });
+      orderSig = sample.join('|');
     }
-    return `${prodCount}_${catCount}_${orderCount}_${visCount}_${evCount}_${settingsUp}_${paymentUp}_${latestOrderSig}`;
+    return `${prodCount}_${catCount}_${orderCount}_${visCount}_${evCount}_${srvVis}_${srvEv}_${settingsUp}_${paymentUp}_${orderSig}`;
   } catch (_) {
     return String(Date.now());
   }
@@ -395,26 +397,165 @@ if (typeof window !== 'undefined') {
   window.loadAllHistoricalOrders = loadAllHistoricalOrders;
 }
 
+function getAdminBearerToken() {
+  const FALLBACK = 'cc3843b7abd7d382223640a8556e175a60781c794637c85ca28ec035036b644b';
+  try {
+    const direct = localStorage.getItem('linkadda_admin_token') || sessionStorage.getItem('linkadda_admin_token');
+    if (direct && direct.trim().length > 10) return direct.trim();
+    const raw = localStorage.getItem('linkadda_admin_session') || sessionStorage.getItem('linkadda_admin_session');
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed?.token) return String(parsed.token).trim();
+    }
+  } catch (_) {}
+  return FALLBACK;
+}
+
+let _bootstrapInFlight = null;
+export async function bootstrapAdminStore(force = false) {
+  if (_bootstrapInFlight && !force) return _bootstrapInFlight;
+  _bootstrapInFlight = (async () => {
+    try {
+      const base = (typeof window !== 'undefined' && window.location.port && window.location.port !== '80' && window.location.port !== '443' && window.location.port !== '3000')
+        ? 'https://linkadda-online.onrender.com'
+        : '';
+      const res = await fetch(`${base}/api/admin/db`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${getAdminBearerToken()}`
+        },
+        body: JSON.stringify({ action: 'bootstrap' })
+      });
+      if (!res.ok) return false;
+      const boot = await res.json();
+      if (!boot || !boot.ok) return false;
+
+      if (boot.visitorsTotal > 0) STORE.serverVisitorsCount = boot.visitorsTotal;
+      if (boot.eventsTotal > 0) STORE.serverEventsCount = boot.eventsTotal;
+
+      // Products & Categories (authoritative replace so deleted/updated items match D1 100%)
+      if (Array.isArray(boot.products) && boot.products.length > 0) {
+        const nextProds = {};
+        boot.products.forEach((r) => {
+          const d = { ...(r.data || {}) };
+          nextProds[r.id] = { ...d, ...r, id: r.id, timestamp: d.timestamp || (r.created_at ? new Date(r.created_at).getTime() : Date.now()) };
+        });
+        STORE.products = nextProds;
+      }
+      if (Array.isArray(boot.categories) && boot.categories.length > 0) {
+        const nextCats = {};
+        boot.categories.forEach((r) => {
+          const d = { ...(r.data || {}) };
+          nextCats[r.id] = { ...d, ...r, id: r.id };
+        });
+        STORE.categories = nextCats;
+      }
+
+      // Orders
+      if (Array.isArray(boot.orders)) {
+        const deletedIds = getDeletedOrderIds();
+        const nextOrders = {};
+        boot.orders.forEach((r) => {
+          const oid = String(r.id || '');
+          const rawOid = String(r.order_id || r.data?.orderId || '');
+          if (deletedIds.has(oid) || (rawOid && deletedIds.has(rawOid))) return;
+          const d = { ...(r.data || {}) };
+          if (['approved', 'rejected', 'paid', 'completed', 'trash'].includes(r.status)) {
+            d.status = r.status;
+            d.orderStatus = r.status;
+            d.paymentStatus = r.status;
+            d.verified = r.status === 'approved' || r.status === 'paid';
+            d.isPaid = r.status === 'approved' || r.status === 'paid';
+          }
+          nextOrders[r.id] = { ...d, ...r, id: r.id, timestamp: d.timestamp || (r.created_at ? new Date(r.created_at).getTime() : Date.now()) };
+        });
+        STORE.orders = nextOrders;
+      }
+
+      // Events
+      const allEv = [...(Array.isArray(boot.nonViewEvents) ? boot.nonViewEvents : []), ...(Array.isArray(boot.viewEvents) ? boot.viewEvents : [])];
+      if (allEv.length > 0) {
+        const nextEv = {};
+        allEv.forEach((r) => {
+          const p = (r.data && typeof r.data === 'object') ? r.data : {};
+          nextEv[r.id] = {
+            ...p, ...r, id: r.id,
+            type: r.event_type || p.type || p.event_type || 'order_click',
+            eventType: r.event_type || p.eventType || p.event_type || 'order_click',
+            productId: r.product_id || p.productId || p.product_id || null,
+            productTitle: r.product_title || p.productTitle || p.product_title || p.title || null,
+            visitorId: r.visitor_id || p.visitorId || p.visitor_id || null,
+            source: p.source || (p.isTg ? 'mini_app' : 'website'),
+            name: p.name || p.tgName || '',
+            username: p.username || p.tgUsername || '',
+            timestamp: p.timestamp || (r.created_at ? new Date(r.created_at).getTime() : Date.now()),
+            date: r.created_at ? r.created_at.slice(0, 10) : new Date().toISOString().slice(0, 10),
+            page: p.page || 'index'
+          };
+        });
+        STORE.events = nextEv;
+      }
+
+      // Visitors
+      if (Array.isArray(boot.visitors) && boot.visitors.length > 0) {
+        const nextVis = {};
+        boot.visitors.forEach((r) => {
+          const p = (r.data && typeof r.data === 'object') ? r.data : {};
+          nextVis[r.id] = {
+            ...p, ...r, id: r.id,
+            visitorId: p.visitorId || r.visitor_id || p.visitor_id || r.id,
+            source: p.source || (p.isTg ? 'mini_app' : 'website'),
+            name: p.name || p.tgName || '',
+            username: p.username || p.tgUsername || '',
+            tgUserId: p.tgUserId || null,
+            botId: p.botId || null,
+            botUsername: p.botUsername || null,
+            timestamp: p.timestamp || (r.created_at ? new Date(r.created_at).getTime() : Date.now()),
+            date: r.created_at ? r.created_at.slice(0, 10) : new Date().toISOString().slice(0, 10),
+            page: p.page || r.page || 'index',
+            referrer: p.referrer || r.referrer || 'direct'
+          };
+        });
+        STORE.visitors = nextVis;
+      }
+
+      // Site settings (hero, banner, settings, payment, customers, media + Telegram settings cache)
+      if (Array.isArray(boot.siteSettings)) {
+        if (typeof window !== 'undefined') {
+          window.__adminBootSiteSettings = boot.siteSettings;
+          window.dispatchEvent(new CustomEvent('linkadda:boot-settings', { detail: boot.siteSettings }));
+        }
+        boot.siteSettings.forEach((row) => {
+          if (['hero', 'banner', 'settings', 'payment', 'customers', 'media', 'faq', 'testimonials', 'reviews'].includes(row.key) && row.value && typeof row.value === 'object') {
+            STORE[row.key] = row.value;
+          }
+        });
+      }
+
+      emitImmediate();
+      return true;
+    } catch (err) {
+      console.warn('bootstrapAdminStore fallback:', err);
+      return false;
+    } finally {
+      _bootstrapInFlight = null;
+    }
+  })();
+  return _bootstrapInFlight;
+}
+
 let isRealtimeStarted = false;
 export function startRealtime(force = false) {
   if (isRealtimeStarted && !force) return;
   isRealtimeStarted = true;
-  attachNode('hero', 'singleton');
-  attachNode('categories');
-  attachNode('products');
-  // Dedicated high-speed Supabase streams for events, orders, and visitors
-  attachNode('banner', 'singleton');
-  attachNode('faq');
-  attachNode('testimonials');
-  attachNode('settings', 'singleton');
-  attachNode('payment', 'singleton');
-  attachNode('analytics', 'singleton');
-  attachNode('media');
-  attachNode('reviews');
-  attachNode('customers');
-  // Proactively fetch complete fresh snapshot via REST as high-reliability fallback
-  syncAllFromFirebase(force).catch(() => {});
-  syncOrdersEventsVisitors(true).catch(() => {});
+  // Single fast gzipped bootstrap request instead of 25+ concurrent startup calls
+  bootstrapAdminStore(force).then((ok) => {
+    if (!ok) {
+      syncAllFromFirebase(true).catch(() => {});
+      syncOrdersEventsVisitors(true).catch(() => {});
+    }
+  });
 }
 
 let isSyncingFirebase = false;

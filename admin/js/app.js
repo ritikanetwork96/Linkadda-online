@@ -1,5 +1,5 @@
-import { APP_CONFIG, NAV_ITEMS } from './config.js?v=20261206_d1v2';
-import { auth, db, ref, get, set, update, remove, adminD1RestFetch } from './firebase.js?v=20261206_d1v2';
+import { APP_CONFIG, NAV_ITEMS } from './config.js?v=20261208_d1v3';
+import { auth, db, ref, get, set, update, remove, adminD1RestFetch } from './firebase.js?v=20261208_d1v3';
 import {
   protectRoute,
   logout,
@@ -9,7 +9,7 @@ import {
   terminateAllOtherAdminSessions,
   getCurrentSessionId,
   getDeviceDetails,
-} from './auth.js?v=20261206_d1v2';
+} from './auth.js?v=20261208_d1v3';
 
 // ⚡ Auto-route local Live Server requests (any port on localhost/127.0.0.1 EXCEPT dev-server port 3000, file: protocol) to live Render backend
 if (typeof window !== 'undefined') {
@@ -76,9 +76,9 @@ import {
   duplicateRecord,
   getSnapshot,
   syncAllFromFirebase,
-} from './state.js?v=20261206_d1v2';
-import { uploadAsset, deletePublicAsset } from './storage.js?v=20261206_d1v2';
-import { fetchCurrentSiteCatalog, normalizeCatalogRecords } from './site-import.js?v=20261206_d1v2';
+} from './state.js?v=20261208_d1v3';
+import { uploadAsset, deletePublicAsset } from './storage.js?v=20261208_d1v3';
+import { fetchCurrentSiteCatalog, normalizeCatalogRecords } from './site-import.js?v=20261208_d1v3';
 import {
   escapeHtml,
   slugify,
@@ -89,7 +89,7 @@ import {
   safeJson,
   uid,
   copyText,
-} from './utils.js?v=20261206_d1v2';
+} from './utils.js?v=20261208_d1v3';
 
 if (typeof window !== 'undefined' && window.location.pathname.endsWith('.js')) {
   window.location.replace('/admin');
@@ -8735,8 +8735,13 @@ async function loadTelegramBotAdminFullData(force = false) {
   if (_tgBotData.isLoading && !force) return;
   _tgBotData.isLoading = true;
   try {
-    // ⚡ STEP 1: Direct Supabase Service-Role Sync (<50ms, zero server spinup lag)
-    const sbSettingsRes = await adminD1RestFetch('/rest/v1/site_settings?key=in.(settings,tg_support_contact,tg_bot_users,tg_connected_bots,tg_admin_chat_ids,tg_admin_profiles,tg_global_welcome_message,tg_bot_welcome_messages)&select=key,value').then(r => r.json()).catch(() => null);
+    // ⚡ STEP 1: Reuse bootstrap site_settings if fresh, otherwise fetch from D1
+    let sbSettingsRes = (!force && Array.isArray(window.__adminBootSiteSettings) && window.__adminBootSiteSettings.length > 0)
+      ? window.__adminBootSiteSettings
+      : null;
+    if (!sbSettingsRes) {
+      sbSettingsRes = await adminD1RestFetch('/rest/v1/site_settings?key=in.(settings,tg_support_contact,tg_bot_users,tg_connected_bots,tg_admin_chat_ids,tg_admin_profiles,tg_global_welcome_message,tg_bot_welcome_messages)&select=key,value').then(r => r.json()).catch(() => null);
+    }
 
     if (Array.isArray(sbSettingsRes)) {
       // 0. Support Telegram Contact
