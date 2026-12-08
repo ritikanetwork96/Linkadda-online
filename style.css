@@ -4035,12 +4035,22 @@ body {
   color: #10b981;
 }
 
-/* --- Cart Toast Notifications --- */
+@keyframes toastIconPop {
+  0% { transform: scale(0.5) rotate(-12deg); opacity: 0; }
+  70% { transform: scale(1.14) rotate(4deg); opacity: 1; }
+  100% { transform: scale(1) rotate(0deg); opacity: 1; }
+}
+@keyframes toastTimerBar {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
+}
+
+/* --- Cart & Store Toast Notifications --- */
 .cart-toast-container {
   position: fixed;
-  top: 80px;
+  top: 84px;
   right: 24px;
-  z-index: 9999;
+  z-index: 99995;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -4048,55 +4058,102 @@ body {
 }
 
 .cart-toast {
-  background: linear-gradient(135deg, rgba(20, 20, 32, 0.95), rgba(10, 10, 16, 0.98));
-  border: 1px solid rgba(232, 67, 147, 0.4);
-  box-shadow: 0 10px 35px rgba(0, 0, 0, 0.6), 0 0 20px rgba(232, 67, 147, 0.2);
-  border-radius: 14px;
-  padding: 12px 18px;
-  color: #fff;
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(135deg, rgba(22, 20, 38, 0.94), rgba(13, 12, 24, 0.97));
+  border: 1px solid rgba(232, 67, 147, 0.36);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.5), 0 0 22px rgba(232, 67, 147, 0.16);
+  border-radius: 16px;
+  padding: 11px 14px;
+  color: #f8fafc;
   display: flex;
   align-items: center;
-  gap: 12px;
-  font-size: 0.85rem;
+  gap: 11px;
+  font-size: 0.86rem;
   pointer-events: auto;
-  backdrop-filter: blur(16px);
-  transform: translateX(120%);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  transform: translateY(-16px) scale(0.94);
   opacity: 0;
-  transition: all 0.35s cubic-bezier(0.16, 1, 0.3, 1);
-  max-width: 340px;
+  transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.28s ease;
+  max-width: 360px;
+}
+
+.cart-toast::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2.5px;
+  background: linear-gradient(90deg, #ff2a8d, #7c3aed, #10b981);
+  transform-origin: left center;
+  transform: scaleX(1);
 }
 
 .cart-toast.show {
-  transform: translateX(0);
+  transform: translateY(0) scale(1);
   opacity: 1;
 }
 
+.cart-toast.show::after {
+  animation: toastTimerBar 3.1s linear forwards;
+}
+
 .cart-toast-icon {
-  font-size: 1.1rem;
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  font-size: 1rem;
+  background: rgba(16, 185, 129, 0.16);
+  border: 1px solid rgba(16, 185, 129, 0.32);
   color: #10b981;
+}
+
+.cart-toast.show .cart-toast-icon {
+  animation: toastIconPop 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.cart-toast.store-like-toast .cart-toast-icon {
+  background: rgba(244, 63, 94, 0.16);
+  border-color: rgba(244, 63, 94, 0.35);
+  color: #f43f5e;
 }
 
 .cart-toast-msg {
   flex: 1;
-  font-weight: 500;
-  line-height: 1.4;
+  font-weight: 600;
+  line-height: 1.35;
 }
 
 .cart-toast-btn {
-  background: rgba(232, 67, 147, 0.2);
-  border: 1px solid rgba(232, 67, 147, 0.35);
+  background: linear-gradient(135deg, #ec4899, #8b5cf6);
+  border: none;
   color: #fff;
-  font-size: 0.75rem;
-  font-weight: 600;
-  padding: 5px 10px;
-  border-radius: 6px;
+  font-size: 0.76rem;
+  font-weight: 800;
+  padding: 7px 12px;
+  border-radius: 10px;
   cursor: pointer;
   white-space: nowrap;
-  transition: var(--transition);
+  box-shadow: 0 4px 12px rgba(236, 72, 153, 0.28);
+  transition: transform 0.16s ease, filter 0.16s ease;
 }
 
 .cart-toast-btn:hover {
-  background: var(--primary);
+  transform: scale(1.04);
+  filter: brightness(1.08);
+}
+
+[data-theme="light"] .cart-toast {
+  background: rgba(255, 255, 255, 0.96);
+  border-color: rgba(236, 72, 153, 0.26);
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.14), 0 0 0 1px rgba(15, 23, 42, 0.04);
+  color: #0f172a;
 }
 
 /* --- Cart Add More Products Button --- */
@@ -4183,19 +4240,20 @@ body {
     font-size: 0.92rem !important;
   }
   .cart-toast-container {
-    top: 20px !important;
-    left: 16px !important;
-    right: 16px !important;
+    top: auto !important;
+    bottom: 84px !important;
+    left: 14px !important;
+    right: 14px !important;
     align-items: center !important;
   }
   .cart-toast {
     max-width: 100% !important;
     width: 100% !important;
     box-sizing: border-box !important;
-    transform: translateY(-50px) !important;
+    transform: translateY(28px) scale(0.95) !important;
   }
   .cart-toast.show {
-    transform: translateY(0) !important;
+    transform: translateY(0) scale(1) !important;
   }
 }
 
