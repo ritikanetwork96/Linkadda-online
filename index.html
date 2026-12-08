@@ -2025,12 +2025,23 @@
         [data-theme="light"] .flash-deal-card { background: rgba(255, 255, 255, 0.94); border-color: rgba(245, 158, 11, 0.28); }
         .bundle-progress-card {
           padding: 11px 12px; border-radius: 14px; margin-bottom: 12px;
-          background: linear-gradient(135deg, rgba(99, 102, 241, 0.13), rgba(236, 72, 153, 0.11));
-          border: 1px solid rgba(129, 140, 248, 0.32);
+          background: linear-gradient(135deg, rgba(99, 102, 241, 0.14), rgba(236, 72, 153, 0.12));
+          border: 1px solid rgba(129, 140, 248, 0.34);
+          color: #f1f5f9;
         }
+        [data-theme="light"] .bundle-progress-card {
+          background: linear-gradient(135deg, rgba(99, 102, 241, 0.11), rgba(236, 72, 153, 0.10));
+          border-color: rgba(99, 102, 241, 0.28);
+          color: #0f172a;
+        }
+        .bundle-progress-msg { font-size: 12.5px; color: #f1f5f9; display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+        [data-theme="light"] .bundle-progress-msg { color: #0f172a; }
         .bundle-progress-track {
-          height: 8px; border-radius: 999px; background: rgba(255,255,255,0.1); overflow: hidden; margin-top: 8px;
+          height: 8px; border-radius: 999px; background: rgba(255,255,255,0.12); overflow: hidden; margin-top: 8px;
         }
+        [data-theme="light"] .bundle-progress-track { background: rgba(15, 23, 42, 0.12); }
+        .cart-trust-perks { color: rgba(255,255,255,0.72) !important; }
+        [data-theme="light"] .cart-trust-perks { color: #475569 !important; border-top-color: rgba(15,23,42,0.08) !important; }
         .bundle-progress-fill {
           height: 100%; border-radius: 999px;
           background: linear-gradient(90deg, #6366f1, #ec4899, #10b981, #6366f1);
@@ -8182,13 +8193,13 @@
 
     const bundleFillPct = Math.min(100, Math.round((cart.length / 3) * 100));
     const bundleMsg = cart.length >= 3
-      ? `<i class="fa-solid fa-fire" style="color:#34d399;"></i> <strong>${pct3}% Bundle Discount Unlocked!</strong> You save ${activeCurr === 'USD' ? '$' + discountUSD : '₹' + discountINR}`
+      ? `<i class="fa-solid fa-fire" style="color:#10b981;"></i> <strong>${pct3}% Bundle Discount Unlocked!</strong> You save ${activeCurr === 'USD' ? '$' + discountUSD : '₹' + discountINR}`
       : (cart.length === 2
-          ? `<i class="fa-solid fa-tags" style="color:#fbbf24;"></i> <strong>${pct2}% OFF Unlocked!</strong> Add 1 more pack for <strong>${pct3}% OFF</strong>`
-          : `<i class="fa-solid fa-bolt" style="color:#818cf8;"></i> Add <strong>1 more pack</strong> to unlock <strong>${pct2}% OFF</strong> (${pct3}% on 3+)`);
+          ? `<i class="fa-solid fa-tags" style="color:#d97706;"></i> <strong>${pct2}% OFF Unlocked!</strong> Add 1 more pack for <strong>${pct3}% OFF</strong>`
+          : `<i class="fa-solid fa-bolt" style="color:#6366f1;"></i> Add <strong>1 more pack</strong> to unlock <strong>${pct2}% OFF</strong> (${pct3}% on 3+)`);
     const bundleBarHtml = bundleEnabled ? `
       <div class="bundle-progress-card">
-        <div style="font-size:12.5px;color:#f1f5f9;display:flex;align-items:center;gap:7px;">${bundleMsg}</div>
+        <div class="bundle-progress-msg">${bundleMsg}</div>
         <div class="bundle-progress-track"><div class="bundle-progress-fill" style="width:${bundleFillPct}%;"></div></div>
       </div>
     ` : '';

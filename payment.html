@@ -4309,6 +4309,7 @@ let _payGrowthConfig = null;
 let _appliedCoupon = null;
 let _upsellChecked = false;
 let _baseOrderSnapshot = null;
+let _upsellProductMeta = { id: '', name: 'Bonus VIP Pack' };
 
 function captureBaseOrderSnapshot() {
   if (_baseOrderSnapshot || !window.orderData) return;
@@ -4319,6 +4320,7 @@ function captureBaseOrderSnapshot() {
       name: orderData.name || 'VIP Content Pack',
       inr: inrNum,
       usd: usdNum,
+      items: Array.isArray(orderData.items) ? [...orderData.items] : [{ id: orderData.productId || '', name: orderData.name || 'VIP Content Pack', tier: orderData.tier || '', inr: inrNum, usd: usdNum }]
     };
   }
 }
@@ -4329,13 +4331,22 @@ function recalcCheckoutGrowthTotals() {
   let inr = _baseOrderSnapshot.inr;
   let usd = _baseOrderSnapshot.usd;
   let name = _baseOrderSnapshot.name;
+  const combinedItems = [..._baseOrderSnapshot.items];
 
   if (_upsellChecked && _payGrowthConfig?.upsellEnabled) {
     const upINR = Number(_payGrowthConfig.upsellPriceINR || 29);
     const upUSD = Number(_payGrowthConfig.upsellPriceUSD || 1);
     inr += upINR;
     usd = Number((usd + upUSD).toFixed(2));
-    name = `${name} + Bonus Add-On`;
+    const upLabel = _upsellProductMeta?.name || 'Bonus VIP Pack';
+    name = `${name} + ${upLabel}`;
+    combinedItems.push({
+      id: _upsellProductMeta?.id || _payGrowthConfig.upsellProductId || 'upsell_bonus',
+      name: upLabel,
+      tier: 'Bonus Add-On',
+      inr: upINR,
+      usd: upUSD
+    });
   }
 
   let couponDiscountINR = 0;
@@ -4354,6 +4365,8 @@ function recalcCheckoutGrowthTotals() {
   }
 
   orderData.name = name;
+  orderData.items = combinedItems;
+  if (combinedItems.length > 1) orderData.isCart = true;
   orderData.amountINRValue = inr;
   orderData.rawINR = inr;
   orderData.inr = `₹${inr.toLocaleString('en-IN')}`;
@@ -4363,6 +4376,7 @@ function recalcCheckoutGrowthTotals() {
   orderData.appliedCoupon = _appliedCoupon ? _appliedCoupon.code : '';
   orderData.couponDiscountINR = couponDiscountINR;
   orderData.upsellAdded = _upsellChecked;
+  orderData.upsellProduct = _upsellChecked ? { ..._upsellProductMeta, inr: Number(_payGrowthConfig?.upsellPriceINR || 29), usd: Number(_payGrowthConfig?.upsellPriceUSD || 1) } : null;
 
   if (typeof updateOrderSummaryUI === 'function') updateOrderSummaryUI();
   if (typeof renderUpiQr === 'function') renderUpiQr();
@@ -4380,6 +4394,14 @@ async function initCheckoutGrowthWidgets() {
       _payGrowthConfig = sJson.settings.growth_config;
       try { localStorage.setItem('linkadda_growth_config_v1', JSON.stringify(_payGrowthConfig)); } catch (_) {}
     }
+    if (_payGrowthConfig?.upsellProductId) {
+      const cRes = await fetch(`https://pub-81f10c1135f54a719e5d96e8d7896960.r2.dev/cache/catalog.json?t=${Math.floor(Date.now() / 60000)}`);
+      const cJson = cRes.ok ? await cRes.json().catch(() => null) : null;
+      const foundUp = (cJson?.products || []).find(p => String(p.id) === String(_payGrowthConfig.upsellProductId));
+      if (foundUp) {
+        _upsellProductMeta = { id: foundUp.id, name: foundUp.title || foundUp.name || 'Bonus VIP Pack' };
+      }
+    }
   } catch (_) {}
 
   const upsellCard = document.getElementById('upsellAddonCard');
@@ -4390,7 +4412,8 @@ async function initCheckoutGrowthWidgets() {
     const tagEl = document.getElementById('upsellTaglineText');
     const activeCurr = (typeof window.getStoreCurrency === 'function' ? window.getStoreCurrency() : (localStorage.getItem('linkadda_store_currency') || 'INR'));
     if (badge) badge.textContent = activeCurr === 'USD' ? `+$${upUSD}` : `+₹${upINR}`;
-    if (tagEl) tagEl.textContent = _payGrowthConfig.upsellTagline || 'Sirf ₹29 extra me bonus VIP pack add karein!';
+    const upPackTitle = _upsellProductMeta?.name ? ` (${_upsellProductMeta.name})` : '';
+    if (tagEl) tagEl.textContent = (_payGrowthConfig.upsellTagline || 'Sirf ₹29 extra me bonus VIP pack add karein!') + upPackTitle;
     upsellCard.style.display = 'flex';
   }
 }
@@ -6205,8 +6228,8 @@ async function saveOrderToFirebase(amountText, methodName) {
             : extractMoneyNumber(liveProd.rawUSD || liveProd.usd);
         }
 
-        if (Number.isFinite(verifiedINR) && verifiedINR > 0) inrAmount = verifiedINR;
-        if (Number.isFinite(verifiedUSD) && verifiedUSD > 0) usdAmount = verifiedUSD;
+        if (Number.isFinite(verifiedINR) && verifiedINR > 0 && !orderData.upsellAdded && !orderData.appliedCoupon) inrAmount = verifiedINR;
+        if (Number.isFinite(verifiedUSD) && verifiedUSD > 0 && !orderData.upsellAdded && !orderData.appliedCoupon) usdAmount = verifiedUSD;
       }
     } else if (orderData.isCart && Array.isArray(orderData.items) && orderData.items.length > 0) {
       let verifiedCartINR = 0;
@@ -6249,10 +6272,10 @@ async function saveOrderToFirebase(amountText, methodName) {
         }
       });
 
-      if (catalogMatchedCount > 0 && verifiedCartINR > 0) {
+      if (catalogMatchedCount > 0 && verifiedCartINR > 0 && !orderData.upsellAdded && !orderData.appliedCoupon && !orderData.bundleDiscountPct) {
         inrAmount = verifiedCartINR;
       }
-      if (catalogMatchedCount > 0 && verifiedCartUSD > 0) {
+      if (catalogMatchedCount > 0 && verifiedCartUSD > 0 && !orderData.upsellAdded && !orderData.appliedCoupon && !orderData.bundleDiscountPct) {
         usdAmount = verifiedCartUSD;
       }
     }

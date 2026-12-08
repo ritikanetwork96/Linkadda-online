@@ -7652,8 +7652,11 @@ function candidateText(item = {}, keys = [], fallback = '-') {
 }
 
 function orderProductName(item = {}) {
-  if (item.cartItems && Array.isArray(item.cartItems) && item.cartItems.length > 0) {
-    const names = item.cartItems.map((i) => i.name || i.title).filter(Boolean);
+  const arr = (Array.isArray(item.cartItems) && item.cartItems.length > 0)
+    ? item.cartItems
+    : (Array.isArray(item.items) && item.items.length > 0 ? item.items : null);
+  if (arr) {
+    const names = arr.map((i) => `${i.name || i.title || ''}${i.tier ? ` (${i.tier})` : ''}`.trim()).filter(Boolean);
     if (names.length > 0) return names.join(' + ');
   }
   const name = pickFirstValue(item, ['productName', 'package', 'product', 'title', 'name', 'label', 'collectionTitle'], '');
@@ -11970,6 +11973,13 @@ function renderScreenshotsGalleryView(data = {}, fullData = {}) {
                   <h3 style="margin: 0; font-size: 16px; font-weight: 800; color: var(--text); line-height: 1.3;">
                     ${escapeHtml(orderProductName(item))}
                   </h3>
+                  ${(item.upsellAdded || item.couponCode || item.bundleDiscountPct) ? `
+                    <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;">
+                      ${item.upsellAdded ? `<span style="font-size:10.5px;font-weight:700;padding:2px 7px;border-radius:6px;background:rgba(16,185,129,0.16);color:#34d399;border:1px solid rgba(16,185,129,0.3);">⚡ + Upsell Pack</span>` : ''}
+                      ${item.bundleDiscountPct ? `<span style="font-size:10.5px;font-weight:700;padding:2px 7px;border-radius:6px;background:rgba(99,102,241,0.16);color:#a5b4fc;border:1px solid rgba(99,102,241,0.3);">🏷️ Bundle ${item.bundleDiscountPct}% OFF</span>` : ''}
+                      ${item.couponCode ? `<span style="font-size:10.5px;font-weight:700;padding:2px 7px;border-radius:6px;background:rgba(236,72,153,0.16);color:#f472b6;border:1px solid rgba(236,72,153,0.3);">🎟️ ${escapeHtml(item.couponCode)}</span>` : ''}
+                    </div>
+                  ` : ''}
                 </div>
 
                 <div style="display: flex; flex-direction: column; gap: 8px; padding: 12px; background: rgba(255,255,255,0.02); border-radius: 10px; border: 1px solid rgba(255,255,255,0.04); font-size: 12.5px;">
