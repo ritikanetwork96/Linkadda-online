@@ -1634,57 +1634,400 @@
     <span class="floating-tg-pulse"></span>
   </a>
 
-  <!-- Sequential Last-3 Viewed Products Reminder Popup (Shows 1 by 1; Close cuts all) -->
-  <div id="rvSeqBackdrop" onclick="window.dismissAllRvPopups && window.dismissAllRvPopups()" style="display:none;position:fixed;inset:0;z-index:99990;background:rgba(5,6,14,0.74);backdrop-filter:blur(7px);-webkit-backdrop-filter:blur(7px);align-items:center;justify-content:center;padding:16px;">
-    <div id="rvSeqCard" onclick="event.stopPropagation();" role="dialog" aria-modal="true" aria-labelledby="rvSeqTitle" style="width:100%;max-width:376px;background:linear-gradient(180deg,rgba(24,22,40,0.98) 0%,rgba(13,12,24,0.98) 100%);border:1px solid rgba(255,42,141,0.34);border-radius:22px;box-shadow:0 24px 60px rgba(0,0,0,0.68),0 0 32px rgba(255,42,141,0.18);overflow:hidden;color:#f8fafc;">
-      <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 14px;border-bottom:1px solid rgba(255,255,255,0.08);background:rgba(255,42,141,0.08);">
-        <span id="rvSeqStepBadge" style="display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:800;letter-spacing:0.6px;text-transform:uppercase;color:#fda4af;background:rgba(255,42,141,0.16);border:1px solid rgba(255,42,141,0.32);padding:4px 10px;border-radius:999px;">
-          <i class="bi bi-clock-history"></i> Recently Viewed · 1 of 3
+  <!-- Sequential Last-3 Viewed Products Reminder Popup (Unified TG Mini App + Web UI) -->
+  <div id="rvSeqBackdrop" class="rv-seq-backdrop" onclick="window.dismissAllRvPopups && window.dismissAllRvPopups()">
+    <div id="rvSeqCard" class="rv-seq-card" onclick="event.stopPropagation();" role="dialog" aria-modal="true" aria-labelledby="rvSeqTitle">
+      <div class="rv-seq-progress-track"><div id="rvSeqProgressFill" class="rv-seq-progress-fill"></div></div>
+      <div class="rv-seq-head">
+        <span id="rvSeqStepBadge" class="rv-seq-badge">
+          <i class="fa-solid fa-clock-rotate-left"></i> <span>Recently Viewed · 1/3</span>
         </span>
-        <div id="rvSeqDots" style="display:inline-flex;align-items:center;gap:5px;"></div>
-        <button type="button" onclick="window.dismissAllRvPopups && window.dismissAllRvPopups()" aria-label="Close all" title="Close all" style="width:30px;height:30px;border-radius:999px;border:1px solid rgba(255,255,255,0.14);background:rgba(255,255,255,0.06);color:#e2e8f0;font-size:16px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;transition:transform 0.15s,background 0.15s;">
-          <i class="bi bi-x-lg" style="font-size:13px;"></i>
+        <div id="rvSeqDots" class="rv-seq-dots"></div>
+        <button type="button" class="rv-seq-xbtn" onclick="window.dismissAllRvPopups && window.dismissAllRvPopups()" aria-label="Close all" title="Close all">
+          <i class="fa-solid fa-xmark"></i>
         </button>
       </div>
-      <div id="rvSeqBody" style="padding:14px;overflow:hidden;"></div>
-      <div style="padding:0 14px 14px;display:flex;flex-direction:column;gap:8px;">
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-          <button type="button" id="rvSeqCartBtn" onclick="window.addCurrentRvSeqToCart && window.addCurrentRvSeqToCart()" style="display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:10px 12px;border-radius:12px;border:1px solid rgba(99,102,241,0.45);background:rgba(99,102,241,0.18);color:#c7d2fe;font-size:13px;font-weight:700;cursor:pointer;transition:transform 0.15s,background 0.15s;">
-            <i class="bi bi-cart-plus"></i> <span>Add to Cart</span>
+      <div id="rvSeqBody" class="rv-seq-body"></div>
+      <div class="rv-seq-footer">
+        <div class="rv-seq-cta-row">
+          <button type="button" id="rvSeqCartBtn" class="rv-seq-btn rv-seq-btn-cart" onclick="window.addCurrentRvSeqToCart && window.addCurrentRvSeqToCart()">
+            <i class="fa-solid fa-cart-plus"></i> <span>Add to Cart</span>
           </button>
-          <a id="rvSeqBuyBtn" href="#" onclick="window.buyCurrentRvSeq && window.buyCurrentRvSeq(event, this)" style="display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:10px 12px;border-radius:12px;border:none;background:linear-gradient(135deg,#ff2a8d,#7c3aed);color:#ffffff;font-size:13px;font-weight:800;text-decoration:none;cursor:pointer;box-shadow:0 6px 18px rgba(255,42,141,0.3);transition:transform 0.15s;">
-            <i class="bi bi-lightning-charge-fill"></i> <span>Buy Now</span>
+          <a id="rvSeqBuyBtn" href="#" class="rv-seq-btn rv-seq-btn-buy" onclick="window.buyCurrentRvSeq && window.buyCurrentRvSeq(event, this)">
+            <i class="fa-solid fa-bolt"></i> <span>Buy Now</span>
           </a>
         </div>
-        <div style="display:flex;align-items:center;gap:8px;">
-          <button type="button" id="rvSeqPrevBtn" onclick="window.prevRvSeqPopup && window.prevRvSeqPopup()" style="display:none;align-items:center;justify-content:center;gap:4px;padding:9px 12px;border-radius:11px;border:1px solid rgba(255,255,255,0.14);background:rgba(255,255,255,0.06);color:#e2e8f0;font-size:12.5px;font-weight:700;cursor:pointer;">
-            <i class="bi bi-arrow-left"></i>
+        <div class="rv-seq-nav-row">
+          <button type="button" id="rvSeqPrevBtn" class="rv-seq-nav-btn rv-seq-nav-prev" onclick="window.prevRvSeqPopup && window.prevRvSeqPopup()" aria-label="Previous viewed">
+            <i class="fa-solid fa-arrow-left"></i>
           </button>
-          <button type="button" id="rvSeqCloseBtn" onclick="window.dismissAllRvPopups && window.dismissAllRvPopups()" style="flex:1;padding:9px 12px;border-radius:11px;border:1px solid rgba(255,255,255,0.12);background:rgba(255,255,255,0.04);color:#94a3b8;font-size:12.5px;font-weight:700;cursor:pointer;">
-            <i class="bi bi-x-circle" style="margin-right:4px;"></i> Close
+          <button type="button" id="rvSeqCloseBtn" class="rv-seq-nav-btn rv-seq-nav-close" onclick="window.dismissAllRvPopups && window.dismissAllRvPopups()">
+            <i class="fa-regular fa-circle-xmark"></i> <span>Close</span>
           </button>
-          <button type="button" id="rvSeqNextBtn" onclick="window.nextRvSeqPopup && window.nextRvSeqPopup()" style="flex:1;display:none;align-items:center;justify-content:center;gap:5px;padding:9px 12px;border-radius:11px;border:1px solid rgba(16,185,129,0.35);background:rgba(16,185,129,0.14);color:#6ee7b7;font-size:12.5px;font-weight:700;cursor:pointer;">
-            <span>Next Viewed</span> <i class="bi bi-arrow-right"></i>
+          <button type="button" id="rvSeqNextBtn" class="rv-seq-nav-btn rv-seq-nav-next" onclick="window.nextRvSeqPopup && window.nextRvSeqPopup()">
+            <span>Next (2/3)</span> <i class="fa-solid fa-arrow-right"></i>
           </button>
         </div>
       </div>
     </div>
   </div>
   <style>
+    .rv-seq-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100dvh;
+      z-index: 99990;
+      background: rgba(6, 7, 16, 0.72);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      padding-bottom: max(16px, env(safe-area-inset-bottom));
+      box-sizing: border-box;
+      font-family: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, sans-serif;
+    }
+    .rv-seq-card {
+      width: 100%;
+      max-width: 372px;
+      background: linear-gradient(165deg, rgba(24, 22, 42, 0.98) 0%, rgba(12, 11, 24, 0.99) 100%);
+      border: 1px solid rgba(255, 42, 141, 0.34);
+      border-radius: 24px;
+      box-shadow: 0 26px 68px rgba(0, 0, 0, 0.65), 0 0 36px rgba(255, 42, 141, 0.16);
+      overflow: hidden;
+      color: #f8fafc;
+      position: relative;
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+    [data-theme="light"] .rv-seq-card {
+      background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+      border: 1.5px solid rgba(225, 29, 72, 0.24);
+      box-shadow: 0 24px 60px rgba(15, 23, 42, 0.22), 0 0 28px rgba(225, 29, 72, 0.1);
+      color: #0f172a;
+    }
+    .rv-seq-progress-track {
+      width: 100%;
+      height: 3px;
+      background: rgba(255, 255, 255, 0.08);
+      overflow: hidden;
+    }
+    [data-theme="light"] .rv-seq-progress-track {
+      background: rgba(15, 23, 42, 0.07);
+    }
+    .rv-seq-progress-fill {
+      height: 100%;
+      width: 33.3%;
+      background: linear-gradient(90deg, #ff2a8d, #8b5cf6, #06b6d4);
+      transition: width 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .rv-seq-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 12px 14px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      background: rgba(255, 42, 141, 0.07);
+    }
+    [data-theme="light"] .rv-seq-head {
+      border-bottom-color: rgba(15, 23, 42, 0.07);
+      background: linear-gradient(90deg, rgba(255, 42, 141, 0.06), rgba(124, 58, 237, 0.04));
+    }
+    .rv-seq-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.45px;
+      text-transform: uppercase;
+      color: #fda4af;
+      background: rgba(255, 42, 141, 0.16);
+      border: 1px solid rgba(255, 42, 141, 0.32);
+      padding: 5px 10px;
+      border-radius: 999px;
+      white-space: nowrap;
+      line-height: 1;
+    }
+    [data-theme="light"] .rv-seq-badge {
+      color: #be123c;
+      background: rgba(225, 29, 72, 0.09);
+      border-color: rgba(225, 29, 72, 0.24);
+    }
+    .rv-seq-dots {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .rv-step-dot {
+      height: 7px;
+      width: 7px;
+      border-radius: 999px;
+      border: none;
+      padding: 0;
+      background: rgba(255, 255, 255, 0.24);
+      cursor: pointer;
+      -webkit-appearance: none;
+      transition: width 0.28s cubic-bezier(0.22, 1, 0.36, 1), background 0.25s;
+    }
+    [data-theme="light"] .rv-step-dot {
+      background: rgba(15, 23, 42, 0.18);
+    }
+    .rv-step-dot.active {
+      width: 22px;
+      background: linear-gradient(90deg, #ff2a8d, #7c3aed);
+      box-shadow: 0 0 10px rgba(255, 42, 141, 0.45);
+    }
+    .rv-seq-xbtn {
+      width: 30px;
+      height: 30px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.06);
+      color: #e2e8f0;
+      font-size: 13px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      -webkit-appearance: none;
+      flex-shrink: 0;
+      transition: transform 0.16s ease, background 0.16s ease;
+    }
+    .rv-seq-xbtn:active { transform: scale(0.9); }
+    [data-theme="light"] .rv-seq-xbtn {
+      border-color: rgba(15, 23, 42, 0.12);
+      background: rgba(15, 23, 42, 0.05);
+      color: #475569;
+    }
+    .rv-seq-body {
+      padding: 16px 14px 14px;
+      overflow: hidden;
+    }
+    .rv-seq-item-row {
+      display: flex;
+      gap: 13px;
+      align-items: center;
+      cursor: pointer;
+      padding: 10px;
+      border-radius: 16px;
+      background: rgba(255, 255, 255, 0.035);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      transition: transform 0.18s ease, border-color 0.18s ease, background 0.18s ease;
+    }
+    .rv-seq-item-row:active { transform: scale(0.985); }
+    [data-theme="light"] .rv-seq-item-row {
+      background: #ffffff;
+      border-color: rgba(15, 23, 42, 0.09);
+      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.05);
+    }
+    .rv-seq-thumb {
+      width: 84px;
+      height: 84px;
+      border-radius: 14px;
+      overflow: hidden;
+      flex-shrink: 0;
+      position: relative;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.22);
+    }
+    [data-theme="light"] .rv-seq-thumb {
+      background: #f1f5f9;
+      border-color: rgba(15, 23, 42, 0.08);
+      box-shadow: 0 6px 16px rgba(15, 23, 42, 0.08);
+    }
+    .rv-seq-thumb img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      transition: transform 0.35s ease;
+    }
+    .rv-seq-item-row:hover .rv-seq-thumb img { transform: scale(1.06); }
+    .rv-seq-info {
+      min-width: 0;
+      flex: 1;
+    }
+    .rv-seq-title {
+      font-size: 14.5px;
+      font-weight: 800;
+      color: #ffffff;
+      line-height: 1.3;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    [data-theme="light"] .rv-seq-title { color: #0f172a; }
+    .rv-seq-price-row {
+      margin-top: 6px;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      flex-wrap: wrap;
+    }
+    .rv-seq-price {
+      font-size: 16.5px;
+      font-weight: 900;
+      color: #34d399;
+      line-height: 1;
+    }
+    [data-theme="light"] .rv-seq-price { color: #059669; }
+    .rv-seq-pack-badge {
+      font-size: 10px;
+      font-weight: 800;
+      padding: 2px 7px;
+      border-radius: 6px;
+      background: rgba(251, 191, 36, 0.16);
+      color: #fbbf24;
+      border: 1px solid rgba(251, 191, 36, 0.3);
+      line-height: 1.2;
+    }
+    [data-theme="light"] .rv-seq-pack-badge {
+      background: rgba(245, 158, 11, 0.12);
+      color: #b45309;
+      border-color: rgba(245, 158, 11, 0.28);
+    }
+    .rv-seq-hint {
+      font-size: 11px;
+      color: #94a3b8;
+      margin-top: 6px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    [data-theme="light"] .rv-seq-hint { color: #64748b; }
+    .rv-seq-footer {
+      padding: 0 14px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .rv-seq-cta-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .rv-seq-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 11px 12px;
+      border-radius: 13px;
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 800;
+      text-decoration: none;
+      cursor: pointer;
+      -webkit-appearance: none;
+      box-sizing: border-box;
+      transition: transform 0.16s ease, filter 0.16s ease, box-shadow 0.2s ease;
+    }
+    .rv-seq-btn:active { transform: scale(0.96); }
+    .rv-seq-btn-cart {
+      border: 1px solid rgba(99, 102, 241, 0.45);
+      background: rgba(99, 102, 241, 0.16);
+      color: #c7d2fe;
+    }
+    [data-theme="light"] .rv-seq-btn-cart {
+      border-color: rgba(99, 102, 241, 0.35);
+      background: rgba(99, 102, 241, 0.09);
+      color: #4338ca;
+    }
+    .rv-seq-btn-buy {
+      border: none;
+      background: linear-gradient(135deg, #ff2a8d 0%, #7c3aed 100%);
+      color: #ffffff !important;
+      box-shadow: 0 8px 22px rgba(255, 42, 141, 0.34);
+      position: relative;
+      overflow: hidden;
+    }
+    .rv-seq-btn-buy::after {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: -120%;
+      width: 60%;
+      height: 100%;
+      background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.28), transparent);
+      transform: skewX(-20deg);
+      animation: rvBtnShine 3.2s infinite ease-in-out;
+    }
+    .rv-seq-nav-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .rv-seq-nav-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      padding: 9px 12px;
+      border-radius: 12px;
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+      -webkit-appearance: none;
+      transition: transform 0.15s ease, background 0.15s ease;
+    }
+    .rv-seq-nav-btn:active { transform: scale(0.96); }
+    .rv-seq-nav-prev {
+      display: none;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.06);
+      color: #e2e8f0;
+    }
+    .rv-seq-nav-close {
+      flex: 1;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(255, 255, 255, 0.04);
+      color: #94a3b8;
+    }
+    .rv-seq-nav-next {
+      flex: 1;
+      display: none;
+      border: 1px solid rgba(16, 185, 129, 0.35);
+      background: rgba(16, 185, 129, 0.14);
+      color: #6ee7b7;
+    }
+    [data-theme="light"] .rv-seq-nav-prev {
+      border-color: rgba(15, 23, 42, 0.12);
+      background: #f1f5f9;
+      color: #334155;
+    }
+    [data-theme="light"] .rv-seq-nav-close {
+      border-color: rgba(15, 23, 42, 0.12);
+      background: #f8fafc;
+      color: #64748b;
+    }
+    [data-theme="light"] .rv-seq-nav-next {
+      border-color: rgba(16, 185, 129, 0.35);
+      background: rgba(16, 185, 129, 0.11);
+      color: #047857;
+    }
+
     @keyframes rvFadeIn { from { opacity: 0; } to { opacity: 1; } }
     @keyframes rvFadeOut { from { opacity: 1; } to { opacity: 0; } }
-    @keyframes rvPopIn { from { opacity: 0; transform: translateY(22px) scale(0.92); } to { opacity: 1; transform: translateY(0) scale(1); } }
-    @keyframes rvPopOut { from { opacity: 1; transform: translateY(0) scale(1); } to { opacity: 0; transform: translateY(16px) scale(0.93); } }
-    @keyframes rvSlideNext { from { opacity: 0; transform: translateX(34px) scale(0.97); } to { opacity: 1; transform: translateX(0) scale(1); } }
-    @keyframes rvSlidePrev { from { opacity: 0; transform: translateX(-34px) scale(0.97); } to { opacity: 1; transform: translateX(0) scale(1); } }
-    #rvSeqBackdrop.rv-open { animation: rvFadeIn 0.22s ease forwards; }
-    #rvSeqBackdrop.rv-closing { animation: rvFadeOut 0.22s ease forwards; }
-    #rvSeqBackdrop.rv-open #rvSeqCard { animation: rvPopIn 0.32s cubic-bezier(0.22,1,0.36,1) forwards; }
+    @keyframes rvPopIn { from { opacity: 0; transform: translateY(26px) scale(0.91); } to { opacity: 1; transform: translateY(0) scale(1); } }
+    @keyframes rvPopOut { from { opacity: 1; transform: translateY(0) scale(1); } to { opacity: 0; transform: translateY(18px) scale(0.93); } }
+    @keyframes rvSlideNext { from { opacity: 0; transform: translateX(36px) scale(0.97); } to { opacity: 1; transform: translateX(0) scale(1); } }
+    @keyframes rvSlidePrev { from { opacity: 0; transform: translateX(-36px) scale(0.97); } to { opacity: 1; transform: translateX(0) scale(1); } }
+    @keyframes rvBtnShine { 0%, 60% { left: -120%; } 100% { left: 140%; } }
+    #rvSeqBackdrop.rv-open { animation: rvFadeIn 0.24s ease forwards; }
+    #rvSeqBackdrop.rv-closing { animation: rvFadeOut 0.2s ease forwards; }
+    #rvSeqBackdrop.rv-open #rvSeqCard { animation: rvPopIn 0.36s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
     #rvSeqBackdrop.rv-closing #rvSeqCard { animation: rvPopOut 0.2s ease forwards; }
-    .rv-slide-next { animation: rvSlideNext 0.28s cubic-bezier(0.22,1,0.36,1) forwards; }
-    .rv-slide-prev { animation: rvSlidePrev 0.28s cubic-bezier(0.22,1,0.36,1) forwards; }
-    .rv-step-dot { height: 7px; width: 7px; border-radius: 999px; border: none; padding: 0; background: rgba(255,255,255,0.22); cursor: pointer; transition: width 0.25s cubic-bezier(0.22,1,0.36,1), background 0.25s; }
-    .rv-step-dot.active { width: 22px; background: linear-gradient(90deg,#ff2a8d,#7c3aed); box-shadow: 0 0 10px rgba(255,42,141,0.45); }
+    .rv-slide-next { animation: rvSlideNext 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+    .rv-slide-prev { animation: rvSlidePrev 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
   </style>
 
   <!-- Cart Toast Notifications -->
@@ -4720,8 +5063,12 @@
 
     const p = _rvSeqItems[_rvSeqIdx];
     const total = _rvSeqItems.length;
+    const progressFill = document.getElementById('rvSeqProgressFill');
+    if (progressFill) {
+      progressFill.style.width = (((_rvSeqIdx + 1) / Math.max(total, 1)) * 100) + '%';
+    }
     if (badge) {
-      badge.innerHTML = `<i class="bi bi-clock-history"></i> Recently Viewed · ${_rvSeqIdx + 1} of ${total}`;
+      badge.innerHTML = `<i class="fa-solid fa-clock-rotate-left"></i> <span>Recently Viewed · ${_rvSeqIdx + 1}/${total}</span>`;
     }
     if (dotsEl) {
       dotsEl.innerHTML = total > 1
@@ -4744,25 +5091,25 @@
     const alreadyInCart = (typeof getCart === 'function') && getCart().some(i => String(i.id).toLowerCase() === String(p.id).toLowerCase());
     if (cartBtn) {
       cartBtn.innerHTML = alreadyInCart
-        ? '<i class="bi bi-check-circle-fill" style="color:#34d399;"></i> <span>In Cart</span>'
-        : '<i class="bi bi-cart-plus"></i> <span>Add to Cart</span>';
+        ? '<i class="fa-solid fa-circle-check" style="color:#10b981;"></i> <span>In Cart</span>'
+        : '<i class="fa-solid fa-cart-plus"></i> <span>Add to Cart</span>';
     }
 
     body.classList.remove('rv-slide-next', 'rv-slide-prev');
     body.innerHTML = `
-      <div onclick="window.dismissAllRvPopups(true); window.openFkProductPage && window.openFkProductPage('${esc(p.id)}');" style="display:flex;gap:12px;align-items:center;cursor:pointer;">
-        <div style="width:84px;height:84px;border-radius:14px;overflow:hidden;flex-shrink:0;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.12);display:flex;align-items:center;justify-content:center;">
+      <div class="rv-seq-item-row" onclick="window.dismissAllRvPopups(true); window.openFkProductPage && window.openFkProductPage('${esc(p.id)}');">
+        <div class="rv-seq-thumb">
           ${imgUrl
-            ? `<img src="${esc(imgUrl)}" alt="${esc(title)}" style="width:100%;height:100%;object-fit:cover;" onerror="this.style.display='none';" />`
+            ? `<img src="${esc(imgUrl)}" alt="${esc(title)}" onerror="this.style.display='none';" />`
             : `<i class="fa-solid fa-gem" style="font-size:24px;color:#ff2a8d;"></i>`}
         </div>
-        <div style="min-width:0;flex:1;">
-          <div id="rvSeqTitle" style="font-size:14.5px;font-weight:800;color:#ffffff;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;">${esc(title)}</div>
-          <div style="margin-top:6px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-            <span style="font-size:16px;font-weight:900;color:#34d399;">${esc(priceLabel)}</span>
-            ${p.badge ? `<span style="font-size:10px;font-weight:700;padding:2px 7px;border-radius:6px;background:rgba(251,191,36,0.16);color:#fbbf24;border:1px solid rgba(251,191,36,0.3);">${esc(p.badge)}</span>` : ''}
+        <div class="rv-seq-info">
+          <div id="rvSeqTitle" class="rv-seq-title">${esc(title)}</div>
+          <div class="rv-seq-price-row">
+            <span class="rv-seq-price">${esc(priceLabel)}</span>
+            ${p.badge ? `<span class="rv-seq-pack-badge">${esc(p.badge)}</span>` : ''}
           </div>
-          <div style="font-size:11px;color:#94a3b8;margin-top:5px;">Tap card to open · Swipe or tap Next for more</div>
+          <div class="rv-seq-hint">Tap to open · Swipe for next</div>
         </div>
       </div>
     `;
@@ -4777,7 +5124,7 @@
     if (nextBtn) {
       if (_rvSeqIdx < total - 1) {
         nextBtn.style.display = 'inline-flex';
-        nextBtn.innerHTML = `<span>Next (${_rvSeqIdx + 2}/${total})</span> <i class="bi bi-arrow-right"></i>`;
+        nextBtn.innerHTML = `<span>Next (${_rvSeqIdx + 2}/${total})</span> <i class="fa-solid fa-arrow-right"></i>`;
       } else {
         nextBtn.style.display = 'none';
       }
@@ -4866,7 +5213,7 @@
     }
     const cartBtn = document.getElementById('rvSeqCartBtn');
     if (cartBtn) {
-      cartBtn.innerHTML = '<i class="bi bi-check-circle-fill" style="color:#34d399;"></i> <span>Added!</span>';
+      cartBtn.innerHTML = '<i class="fa-solid fa-circle-check" style="color:#10b981;"></i> <span>Added!</span>';
     }
     if (_rvSeqIdx + 1 < _rvSeqItems.length) {
       setTimeout(() => {
