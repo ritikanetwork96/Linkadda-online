@@ -602,12 +602,19 @@
       color: var(--ab-text2);
       display: flex;
       align-items: flex-start;
-      gap: 9px;
-      line-height: 1.5;
+      gap: 10px;
+      line-height: 1.55;
+    }
+    .market-features-list li > span {
+      flex: 1;
+      min-width: 0;
+    }
+    .market-features-list li > span strong {
+      color: var(--ab-text);
     }
     .market-features-list li i {
       color: #10b981;
-      margin-top: 3px;
+      margin-top: 4px;
       font-size: 0.9rem;
       flex-shrink: 0;
     }
@@ -670,6 +677,7 @@
       max-width: 1100px;
       margin: 0 auto 56px;
       padding: 0 20px;
+      box-sizing: border-box;
     }
     .ab-support-grid {
       display: grid;
@@ -680,12 +688,15 @@
     .ab-support-card {
       background: var(--ab-card);
       border: 1px solid var(--ab-border);
+      border-top: 3px solid rgba(225, 29, 72, 0.55);
       border-radius: var(--ab-radius);
       padding: 26px 22px;
       box-shadow: var(--ab-shadow-sm);
       display: flex;
       flex-direction: column;
-      transition: all 0.25s ease;
+      min-width: 0;
+      box-sizing: border-box;
+      transition: transform 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease;
     }
     .ab-support-card:hover {
       border-color: var(--ab-border-glow);
@@ -732,12 +743,15 @@
       background: var(--ab-bg);
       border: 1px solid var(--ab-border);
       border-radius: 10px;
-      padding: 8px 12px;
+      padding: 9px 12px;
       font-size: 0.82rem;
       display: flex;
       align-items: center;
       justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 4px 10px;
       margin-bottom: 8px;
+      word-break: break-word;
     }
 
     /* ━━ GUARANTEE BANNER ━━ */
@@ -900,6 +914,7 @@
       .ab-stats-grid { grid-template-columns: repeat(2, 1fr); }
       .ab-marketplace-grid { grid-template-columns: 1fr; }
       .ab-process-grid { grid-template-columns: 1fr; }
+      .ab-support-grid { grid-template-columns: 1fr; }
     }
     @media (max-width: 640px) {
       :root {
@@ -943,9 +958,9 @@
 
 
 
-      /* Telegram Desk: Icon only on mobile */
-      .ab-btn-tg span { display: none !important; }
-      .ab-btn-tg {
+      /* Telegram Desk in Navbar: Icon only on mobile */
+      .ab-nav .ab-btn-tg span { display: none !important; }
+      .ab-nav .ab-btn-tg {
         width: 34px !important;
         height: 34px !important;
         padding: 0 !important;
@@ -979,13 +994,15 @@
       .ab-stat-num { font-size: 1.35rem; margin-bottom: 2px; }
       .ab-stat-label { font-size: 0.72rem; }
 
-      .ab-marketplace, .ab-process, .ab-support, .ab-faq { padding: 0 12px; margin-bottom: 28px; }
+      .ab-marketplace, .ab-process, .ab-support, .ab-faq { padding: 0 12px; margin-bottom: 28px; width: 100%; box-sizing: border-box; overflow-x: clip; }
       .ab-section-title { font-size: 1.45rem; letter-spacing: -0.4px; }
       .ab-section-desc { font-size: 0.82rem; }
 
-      .ab-market-card { padding: 18px 14px; border-radius: 16px; }
-      .ab-process-step { padding: 16px 14px; border-radius: 14px; }
-      .ab-guarantee-banner { flex-direction: column; text-align: left; align-items: flex-start; padding: 16px 14px; border-radius: 14px; gap: 10px; }
+      .ab-market-card { padding: 18px 14px; border-radius: 16px; min-width: 0; max-width: 100%; box-sizing: border-box; }
+      .market-badge-row { flex-wrap: wrap; gap: 6px; }
+      .ab-support-card { padding: 18px 14px; border-radius: 16px; min-width: 0; max-width: 100%; box-sizing: border-box; }
+      .ab-step, .ab-process-step { padding: 16px 14px; border-radius: 14px; min-width: 0; box-sizing: border-box; }
+      .ab-guarantee-banner { flex-direction: column; text-align: left; align-items: flex-start; padding: 16px 14px; border-radius: 14px; gap: 10px; box-sizing: border-box; }
 
 
       .ab-footer { padding: 24px 12px 28px; }
@@ -993,16 +1010,35 @@
       .ab-footer-links a { font-size: 0.78rem; }
     }
 
-    @keyframes abFadeUp {
-      from { opacity: 0; transform: translateY(18px); }
-      to { opacity: 1; transform: translateY(0); }
+    html, body {
+      overflow-x: clip;
+      max-width: 100%;
     }
-    .ab-hero, .ab-stat, .ab-market-card, .ab-process-step {
-      animation: abFadeUp 0.48s cubic-bezier(0.22, 1, 0.36, 1) both;
+    @keyframes abFadeUp {
+      from { opacity: 0; transform: translateY(20px) scale(0.985); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .ab-hero {
+      animation: abFadeUp 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+    .ab-reveal {
+      opacity: 0;
+      transform: translateY(22px) scale(0.985);
+      transition: opacity 0.55s cubic-bezier(0.22, 1, 0.36, 1) var(--ab-delay, 0ms),
+                  transform 0.55s cubic-bezier(0.22, 1, 0.36, 1) var(--ab-delay, 0ms);
+      will-change: opacity, transform;
+    }
+    .ab-reveal.ab-revealed {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .ab-hero { animation: none; }
+      .ab-reveal { opacity: 1; transform: none; transition: none; }
     }
     .ab-stat {
       border-top: 2px solid rgba(225, 29, 72, 0.35);
-      transition: transform 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease;
+      transition: transform 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease, opacity 0.55s cubic-bezier(0.22, 1, 0.36, 1) var(--ab-delay, 0ms);
     }
     .ab-stat:hover {
       transform: translateY(-4px);
@@ -1011,11 +1047,24 @@
     }
     .ab-market-card {
       border-top: 3px solid var(--ab-pink);
-      transition: transform 0.24s ease, box-shadow 0.24s ease;
+      min-width: 0;
+      box-sizing: border-box;
+      transition: transform 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease, opacity 0.55s cubic-bezier(0.22, 1, 0.36, 1) var(--ab-delay, 0ms);
+    }
+    .ab-market-card.creator {
+      border-top-color: #10b981;
     }
     .ab-market-card:hover {
       transform: translateY(-3px);
       box-shadow: var(--ab-shadow-lg);
+    }
+    .ab-step {
+      transition: transform 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease, opacity 0.55s cubic-bezier(0.22, 1, 0.36, 1) var(--ab-delay, 0ms);
+    }
+    .ab-step:hover {
+      transform: translateY(-3px);
+      border-color: var(--ab-border-glow);
+      box-shadow: var(--ab-shadow);
     }
   </style>
 </head>
@@ -1117,10 +1166,10 @@
         <p class="market-lead">Hand-curated, verified, and hosted directly on LinkAdda's high-speed private cloud servers since 2022.</p>
         
         <ul class="market-features-list">
-          <li><i class="fa-solid fa-circle-check"></i> <strong>3,00,000+ Master 4K Files</strong> across VIP, Snap, Desi, and Telegram archives.</li>
-          <li><i class="fa-solid fa-circle-check"></i> <strong>5–15 Mins Cloud Delivery</strong> direct to Telegram via Mega.nz & Google Drive.</li>
-          <li><i class="fa-solid fa-circle-check"></i> <strong>Free Lifetime Link Warranty</strong> — dead links replaced within minutes at zero cost.</li>
-          <li><i class="fa-solid fa-circle-check"></i> <strong>All-Collection Mega Bundle</strong> pass for full lifetime access across 40+ categories.</li>
+          <li><i class="fa-solid fa-circle-check"></i><span><strong>3,00,000+ Master 4K Files</strong> across VIP, Snap, Desi, and Telegram archives.</span></li>
+          <li><i class="fa-solid fa-circle-check"></i><span><strong>5–15 Mins Cloud Delivery</strong> direct to Telegram via Mega.nz &amp; Google Drive.</span></li>
+          <li><i class="fa-solid fa-circle-check"></i><span><strong>Free Lifetime Link Warranty</strong> — dead links replaced within minutes at zero cost.</span></li>
+          <li><i class="fa-solid fa-circle-check"></i><span><strong>All-Collection Mega Bundle</strong> pass for full lifetime access across 40+ categories.</span></li>
         </ul>
 
         <div style="margin-top: auto; padding-top: 10px;">
@@ -1141,10 +1190,10 @@
         <p class="market-lead">Verified channel admins and private vault collectors bring exclusive, rare digital drops directly to buyers.</p>
         
         <ul class="market-features-list">
-          <li><i class="fa-solid fa-circle-check"></i> <strong>Strict Quality Verification</strong> before any creator pack is approved and published.</li>
-          <li><i class="fa-solid fa-circle-check"></i> <strong>Authentic 4K Source Files</strong> with high-speed streaming on Mega & Google Drive.</li>
-          <li><i class="fa-solid fa-circle-check"></i> <strong>Clean & Malware-Free</strong> private cloud folders tested on dedicated servers.</li>
-          <li><i class="fa-solid fa-circle-check"></i> <strong>Permanent Cloud Mirrors</strong> backed by LinkAdda's lifetime replacement warranty.</li>
+          <li><i class="fa-solid fa-circle-check"></i><span><strong>Strict Quality Verification</strong> before any creator pack is approved and published.</span></li>
+          <li><i class="fa-solid fa-circle-check"></i><span><strong>Authentic 4K Source Files</strong> with high-speed streaming on Mega &amp; Google Drive.</span></li>
+          <li><i class="fa-solid fa-circle-check"></i><span><strong>Clean &amp; Malware-Free</strong> private cloud folders tested on dedicated servers.</span></li>
+          <li><i class="fa-solid fa-circle-check"></i><span><strong>Permanent Cloud Mirrors</strong> backed by LinkAdda's lifetime replacement warranty.</span></li>
         </ul>
 
         <div style="margin-top: auto; padding-top: 10px;">
@@ -1393,6 +1442,49 @@
           item.classList.add('open');
         }
       });
+    })();
+
+    /* Smooth Staggered Scroll-Reveal Animations */
+    (function() {
+      var selector = '.ab-stat, .ab-section-head, .ab-market-card, .ab-step, .ab-support-card, .ab-guarantee-banner, .ab-faq-item';
+      var nodes = document.querySelectorAll(selector);
+      if (!nodes.length) return;
+
+      nodes.forEach(function(el) {
+        el.classList.add('ab-reveal');
+        var siblings = el.parentElement ? Array.prototype.slice.call(el.parentElement.children) : [];
+        var idx = siblings.indexOf(el);
+        if (idx > 0) {
+          el.style.setProperty('--ab-delay', Math.min(idx * 75, 300) + 'ms');
+        }
+      });
+
+      if (!('IntersectionObserver' in window)) {
+        nodes.forEach(function(el) { el.classList.add('ab-revealed'); });
+        return;
+      }
+
+      var io = new IntersectionObserver(function(entries) {
+        entries.forEach(function(entry) {
+          if (entry.isIntersecting) {
+            entry.target.classList.add('ab-revealed');
+            io.unobserve(entry.target);
+          }
+        });
+      }, { threshold: 0.08, rootMargin: '0px 0px -24px 0px' });
+
+      nodes.forEach(function(el) { io.observe(el); });
+
+      // Safety fallback in case any element stays below/above observer threshold
+      setTimeout(function() {
+        document.querySelectorAll('.ab-reveal:not(.ab-revealed)').forEach(function(el) {
+          var rect = el.getBoundingClientRect();
+          if (rect.top < window.innerHeight + 60) {
+            el.classList.add('ab-revealed');
+            io.unobserve(el);
+          }
+        });
+      }, 600);
     })();
 
     /* Quick-Jump ScrollSpy & Smooth Scrolling */
