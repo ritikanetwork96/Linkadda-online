@@ -4459,7 +4459,8 @@ window.applyCheckoutCoupon = async function() {
   }
 
   captureBaseOrderSnapshot();
-  const baseINR = _baseOrderSnapshot?.inr || 0;
+  const fallbackDomInr = parseFloat(String(document.getElementById('detailAmount')?.textContent || document.getElementById('orderPriceINR')?.textContent || '').replace(/[^0-9.]/g, '')) || 0;
+  const baseINR = _baseOrderSnapshot?.inr || Number(orderData.amountINRValue ?? orderData.rawINR ?? parseFloat(String(orderData.inr || '').replace(/[^0-9.]/g, ''))) || fallbackDomInr || 0;
   const orderId = (window.orderData && (orderData.orderId || orderData.id)) || '';
   const visitorId = localStorage.getItem('linkadda_visitor_id') || '';
 

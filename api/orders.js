@@ -172,7 +172,7 @@ export default async function handler(req, res) {
 
         const amountINR = Number(payload.amountINR || 0) || 0;
         const minAmount = Number(coupon.minAmount || 0) || 0;
-        if (minAmount > 0 && amountINR > 0 && amountINR < minAmount) {
+        if (minAmount > 0 && amountINR < minAmount) {
           return res.status(400).json({
             ok: false,
             reason: 'MIN_AMOUNT',
