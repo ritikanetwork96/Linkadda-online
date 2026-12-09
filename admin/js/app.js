@@ -13605,6 +13605,10 @@ function renderGrowthManagementView(rawGrowth = {}, fullData = {}) {
             <input type="number" id="grCouponMin" class="input" min="0" value="0" />
           </div>
           <div>
+            <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">Max Users Limit (0=∞)</label>
+            <input type="number" id="grCouponMaxUses" class="input" min="0" value="10" placeholder="10" />
+          </div>
+          <div>
             <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">Expiry (Optional)</label>
             <input type="date" id="grCouponExp" class="input" />
           </div>
@@ -13618,13 +13622,19 @@ function renderGrowthManagementView(rawGrowth = {}, fullData = {}) {
         </div>
 
         <div style="display:flex;flex-direction:column;gap:8px;">
-          ${g.coupons.length ? g.coupons.map((c, idx) => `
+          ${g.coupons.length ? g.coupons.map((c, idx) => {
+            const maxU = Number(c.maxUses || 0);
+            const usedU = Number(c.usedCount || 0);
+            const isLimitHit = maxU > 0 && usedU >= maxU;
+            const isExpired = c.expiresAt && (new Date(String(c.expiresAt) + 'T23:59:59').getTime() < Date.now());
+            return `
             <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;padding:10px 12px;border-radius:10px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);">
               <div>
                 <strong style="color:#f472b6;font-size:14px;">${escapeHtml(c.code)}</strong>
                 <span style="margin-left:8px;font-size:12px;color:#34d399;font-weight:700;">${c.type === 'flat' ? '₹' + c.value + ' OFF' : c.value + '% OFF'}</span>
                 ${c.minAmount ? `<span style="margin-left:8px;font-size:11px;color:var(--muted);">Min ₹${c.minAmount}</span>` : ''}
-                ${c.expiresAt ? `<span style="margin-left:8px;font-size:11px;color:var(--muted);">Exp: ${escapeHtml(c.expiresAt)}</span>` : ''}
+                ${maxU > 0 ? `<span style="margin-left:8px;font-size:11px;padding:2px 6px;border-radius:5px;background:${isLimitHit ? 'rgba(239,68,68,0.18);color:#fca5a5;' : 'rgba(99,102,241,0.16);color:#a5b4fc;'}">${usedU}/${maxU} used${isLimitHit ? ' · Limit Reached' : ''}</span>` : `<span style="margin-left:8px;font-size:11px;color:var(--muted);">Used: ${usedU} (∞)</span>`}
+                ${c.expiresAt ? `<span style="margin-left:8px;font-size:11px;color:${isExpired ? '#fca5a5' : 'var(--muted)'};">${isExpired ? 'Expired: ' : 'Exp: '}${escapeHtml(c.expiresAt)}</span>` : ''}
                 ${c.shareInWelcome ? `<span style="margin-left:8px;font-size:10px;padding:2px 6px;border-radius:5px;background:rgba(56,189,248,0.15);color:#38bdf8;">Bot /start</span>` : ''}
               </div>
               <div style="display:flex;gap:8px;">
@@ -13632,7 +13642,8 @@ function renderGrowthManagementView(rawGrowth = {}, fullData = {}) {
                 <button type="button" class="btn btn-danger" onclick="window.deleteGrowthCoupon(${idx})">Delete</button>
               </div>
             </div>
-          `).join('') : '<div style="font-size:13px;color:var(--muted);">No promo coupons created yet. Create one like VIP15 or FIRST20 above!</div>'}
+          `;
+          }).join('') : '<div style="font-size:13px;color:var(--muted);">No promo coupons created yet. Create one like VIP15 or FIRST20 above!</div>'}
         </div>
       </section>
     </div>
@@ -13680,6 +13691,9 @@ window.addGrowthCoupon = async function() {
     type: document.getElementById('grCouponType')?.value === 'flat' ? 'flat' : 'percent',
     value: Math.max(1, Number(document.getElementById('grCouponValue')?.value || 15)),
     minAmount: Math.max(0, Number(document.getElementById('grCouponMin')?.value || 0)),
+    maxUses: Math.max(0, parseInt(document.getElementById('grCouponMaxUses')?.value || 0, 10) || 0),
+    usedCount: 0,
+    usedKeys: [],
     expiresAt: String(document.getElementById('grCouponExp')?.value || '').trim(),
     shareInWelcome: Boolean(document.getElementById('grCouponWelcome')?.checked),
     active: true,

@@ -4450,40 +4450,54 @@ window.toggleCheckoutUpsell = function(checked) {
 
 window.applyCheckoutCoupon = async function() {
   const input = document.getElementById('checkoutCouponInput');
+  const btn = document.getElementById('applyCouponBtn');
   const fb = document.getElementById('couponFeedback');
   const code = String(input?.value || '').trim().toUpperCase();
   if (!code) {
-    if (fb) { fb.style.display = 'block'; fb.style.color = '#fda4af'; fb.textContent = 'Please enter a coupon code.'; }
+    if (fb) { fb.style.display = 'block'; fb.style.color = '#fda4af'; fb.textContent = 'Please enter a promo code.'; }
     return;
   }
-  if (!_payGrowthConfig) await initCheckoutGrowthWidgets();
+
   captureBaseOrderSnapshot();
-  const list = Array.isArray(_payGrowthConfig?.coupons) ? _payGrowthConfig.coupons : [];
-  const found = list.find(c => String(c.code || '').toUpperCase() === code && c.active !== false);
-  if (!found) {
-    _appliedCoupon = null;
-    recalcCheckoutGrowthTotals();
-    if (fb) { fb.style.display = 'block'; fb.style.color = '#fda4af'; fb.textContent = 'Invalid or inactive coupon code.'; }
-    return;
-  }
-  if (found.expiresAt) {
-    const expEnd = new Date(found.expiresAt + 'T23:59:59').getTime();
-    if (expEnd && Date.now() > expEnd) {
-      if (fb) { fb.style.display = 'block'; fb.style.color = '#fda4af'; fb.textContent = 'This coupon has expired.'; }
+  const baseINR = _baseOrderSnapshot?.inr || 0;
+  const orderId = (window.orderData && (orderData.orderId || orderData.id)) || '';
+  const visitorId = localStorage.getItem('linkadda_visitor_id') || '';
+
+  if (btn) { btn.disabled = true; btn.textContent = 'Checking...'; }
+  try {
+    const apiBase = (typeof getCheckoutApiBase === 'function') ? getCheckoutApiBase() : '';
+    const res = await fetch(`${apiBase}/api/orders`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'apply-coupon',
+        code,
+        orderId,
+        visitorId,
+        amountINR: baseINR
+      })
+    });
+    const out = await res.json().catch(() => null);
+    if (!res.ok || !out || !out.ok || !out.coupon) {
+      _appliedCoupon = null;
+      recalcCheckoutGrowthTotals();
+      const errMsg = out?.error || 'Invalid or expired promo code.';
+      if (fb) { fb.style.display = 'block'; fb.style.color = '#fda4af'; fb.textContent = errMsg; }
       return;
     }
-  }
-  const baseINR = _baseOrderSnapshot?.inr || 0;
-  if (found.minAmount && baseINR < Number(found.minAmount)) {
-    if (fb) { fb.style.display = 'block'; fb.style.color = '#fda4af'; fb.textContent = `Minimum order ₹${found.minAmount} required for ${code}.`; }
-    return;
-  }
-  _appliedCoupon = found;
-  recalcCheckoutGrowthTotals();
-  if (fb) {
-    fb.style.display = 'block';
-    fb.style.color = '#34d399';
-    fb.innerHTML = `<i class="fa-solid fa-circle-check"></i> Coupon <strong>${code}</strong> applied! Saved ${found.type === 'flat' ? '₹' + found.value : found.value + '%'}.`;
+
+    _appliedCoupon = out.coupon;
+    recalcCheckoutGrowthTotals();
+    if (fb) {
+      const remTxt = out.coupon.maxUses > 0 ? ` (${out.coupon.usedCount}/${out.coupon.maxUses} claimed)` : '';
+      fb.style.display = 'block';
+      fb.style.color = '#34d399';
+      fb.innerHTML = `<i class="fa-solid fa-circle-check"></i> Coupon <strong>${out.coupon.code}</strong> applied! Saved ${out.coupon.type === 'flat' ? '₹' + out.coupon.value : out.coupon.value + '%'}${remTxt}.`;
+    }
+  } catch (err) {
+    if (fb) { fb.style.display = 'block'; fb.style.color = '#fda4af'; fb.textContent = 'Could not verify promo code. Please try again.'; }
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = 'Apply'; }
   }
 };
 

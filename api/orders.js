@@ -1,5 +1,5 @@
 import { handleCors } from './_utils.js';
-import { d1All, d1First, d1Run, syncStoreCacheToR2 } from './_d1.js';
+import { d1All, d1First, d1Run, d1GetSetting, d1SetSetting, syncStoreCacheToR2 } from './_d1.js';
 
 export default async function handler(req, res) {
   if (handleCors(req, res, 'GET, POST, OPTIONS')) return;
@@ -141,11 +141,86 @@ export default async function handler(req, res) {
     }
   }
 
-  // POST: Securely persist / upsert order in D1
+  // POST: Securely persist / upsert order in D1 OR validate & consume promo coupon
   if (req.method === 'POST') {
     let payload = req.body || {};
     if (typeof payload === 'string') {
       try { payload = JSON.parse(payload); } catch (_) {}
+    }
+
+    const action = String(payload.action || req.query?.action || '').trim();
+    if (action === 'apply-coupon') {
+      try {
+        const code = String(payload.code || '').trim().toUpperCase();
+        if (!code) {
+          return res.status(400).json({ ok: false, reason: 'INVALID', error: 'Please enter a promo code.' });
+        }
+        const growth = (await d1GetSetting('growth_config')) || {};
+        const coupons = Array.isArray(growth.coupons) ? growth.coupons : [];
+        const idx = coupons.findIndex((c) => c && String(c.code || '').trim().toUpperCase() === code && c.active !== false);
+        if (idx < 0) {
+          return res.status(400).json({ ok: false, reason: 'INVALID', error: 'Invalid or inactive promo code.' });
+        }
+
+        const coupon = { ...coupons[idx] };
+        if (coupon.expiresAt) {
+          const expEnd = new Date(String(coupon.expiresAt).trim() + 'T23:59:59').getTime();
+          if (expEnd && Date.now() > expEnd) {
+            return res.status(400).json({ ok: false, reason: 'EXPIRED', error: '⏰ This promo code has expired.' });
+          }
+        }
+
+        const amountINR = Number(payload.amountINR || 0) || 0;
+        const minAmount = Number(coupon.minAmount || 0) || 0;
+        if (minAmount > 0 && amountINR > 0 && amountINR < minAmount) {
+          return res.status(400).json({
+            ok: false,
+            reason: 'MIN_AMOUNT',
+            error: `Minimum order ₹${minAmount} required for ${code}.`
+          });
+        }
+
+        const claimKey = String(payload.orderId || payload.visitorId || '').trim();
+        const usedKeys = Array.isArray(coupon.usedKeys) ? coupon.usedKeys : [];
+        const alreadyClaimed = Boolean(claimKey && usedKeys.includes(claimKey));
+        const maxUses = Math.max(0, parseInt(coupon.maxUses || 0, 10) || 0);
+        const usedCount = Math.max(0, parseInt(coupon.usedCount || 0, 10) || 0);
+
+        if (maxUses > 0 && !alreadyClaimed && usedCount >= maxUses) {
+          return res.status(400).json({
+            ok: false,
+            reason: 'LIMIT_REACHED',
+            error: `🚫 Promo code limit reached (${usedCount}/${maxUses} used).`
+          });
+        }
+
+        if (!alreadyClaimed) {
+          coupon.usedCount = usedCount + 1;
+          if (claimKey) {
+            coupon.usedKeys = [...usedKeys.slice(-499), claimKey];
+          }
+          coupons[idx] = coupon;
+          growth.coupons = coupons;
+          growth.updatedAt = Date.now();
+          await d1SetSetting('growth_config', growth);
+          syncStoreCacheToR2().catch(() => {});
+        }
+
+        return res.status(200).json({
+          ok: true,
+          coupon: {
+            code: coupon.code,
+            type: coupon.type === 'flat' ? 'flat' : 'percent',
+            value: Number(coupon.value || 0),
+            minAmount,
+            expiresAt: coupon.expiresAt || '',
+            maxUses,
+            usedCount: coupon.usedCount || 0,
+          },
+        });
+      } catch (err) {
+        return res.status(500).json({ ok: false, error: err.message });
+      }
     }
 
     const orderId = String(payload.orderId || payload.order_id || payload.id || '').trim();
