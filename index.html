@@ -941,55 +941,81 @@
     .contact-lux-wrap {
       display: flex;
       justify-content: center;
-      padding: 0 16px;
+      padding: 0;
     }
     .contact-lux-card {
       width: 100%;
-      max-width: 620px;
-      background: linear-gradient(145deg, rgba(24, 22, 40, 0.88) 0%, rgba(13, 11, 24, 0.96) 100%);
-      border: 1px solid rgba(255, 255, 255, 0.1);
-      border-radius: 28px;
-      padding: 42px 32px 36px;
+      max-width: 640px;
+      background: linear-gradient(155deg, rgba(24, 22, 42, 0.92) 0%, rgba(12, 11, 24, 0.98) 100%);
+      border: 1px solid rgba(0, 162, 237, 0.24);
+      border-radius: 26px;
+      padding: 36px 28px 30px;
       text-align: center;
       position: relative;
-      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.45);
+      overflow: hidden;
+      box-sizing: border-box;
+      box-shadow: 0 20px 56px rgba(0, 0, 0, 0.45);
       backdrop-filter: blur(20px);
       -webkit-backdrop-filter: blur(20px);
-      transition: transform 0.3s ease, box-shadow 0.3s ease, border-color 0.3s ease;
+      transition: transform 0.28s ease, box-shadow 0.28s ease, border-color 0.28s ease;
+    }
+    .contact-lux-card::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 3px;
+      background: linear-gradient(90deg, #0088cc, #00c6ff, #e11d48);
+    }
+    .contact-lux-card::after {
+      content: "";
+      position: absolute;
+      top: -80px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 260px;
+      height: 160px;
+      background: radial-gradient(circle, rgba(0, 136, 204, 0.18) 0%, transparent 70%);
+      pointer-events: none;
     }
     .contact-lux-card:hover {
-      transform: translateY(-4px);
-      border-color: rgba(0, 136, 204, 0.4);
-      box-shadow: 0 24px 70px rgba(0, 136, 204, 0.2);
+      transform: translateY(-3px);
+      border-color: rgba(0, 162, 237, 0.5);
+      box-shadow: 0 24px 66px rgba(0, 136, 204, 0.2);
     }
     [data-theme="light"] .contact-lux-card {
-      background: #ffffff;
-      border: 1.5px solid rgba(0, 136, 204, 0.2);
-      box-shadow: 0 18px 50px rgba(15, 23, 42, 0.07);
+      background: linear-gradient(180deg, #ffffff 0%, #f8fbff 100%);
+      border: 1.5px solid rgba(0, 136, 204, 0.22);
+      box-shadow: 0 16px 44px rgba(15, 23, 42, 0.08);
     }
     [data-theme="light"] .contact-lux-card:hover {
       border-color: #0088cc;
-      box-shadow: 0 24px 60px rgba(0, 136, 204, 0.15);
+      box-shadow: 0 22px 54px rgba(0, 136, 204, 0.16);
     }
 
     /* Live status badge */
     .contact-lux-badge {
       display: inline-flex;
       align-items: center;
-      gap: 8px;
-      padding: 6px 16px;
+      justify-content: center;
+      gap: 7px;
+      padding: 6px 14px;
       border-radius: 9999px;
       background: rgba(16, 185, 129, 0.12);
-      border: 1px solid rgba(16, 185, 129, 0.28);
+      border: 1px solid rgba(16, 185, 129, 0.3);
       color: #10b981;
-      font-size: 0.82rem;
+      font-size: 0.78rem;
       font-weight: 700;
-      margin-bottom: 22px;
-      letter-spacing: 0.2px;
+      margin-bottom: 18px;
+      letter-spacing: 0.15px;
+      white-space: nowrap;
+      max-width: 100%;
     }
     .contact-lux-pulse {
       width: 8px;
       height: 8px;
+      flex-shrink: 0;
       border-radius: 50%;
       background: #10b981;
       box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7);
@@ -1004,51 +1030,52 @@
     /* Avatar with Verified check */
     .contact-lux-avatar {
       position: relative;
-      width: 76px;
-      height: 76px;
-      margin: 0 auto 16px;
+      width: 68px;
+      height: 68px;
+      margin: 0 auto 14px;
     }
     .contact-lux-icon-box {
-      width: 76px;
-      height: 76px;
-      border-radius: 24px;
+      width: 68px;
+      height: 68px;
+      border-radius: 20px;
       background: linear-gradient(135deg, #0088cc 0%, #00b4d8 100%);
       display: flex;
       align-items: center;
       justify-content: center;
       color: #ffffff;
-      font-size: 2.3rem;
-      box-shadow: 0 10px 28px rgba(0, 136, 204, 0.45);
-      transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+      font-size: 2.1rem;
+      box-shadow: 0 10px 26px rgba(0, 136, 204, 0.38), 0 0 0 5px rgba(0, 136, 204, 0.12);
+      transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1);
     }
     .contact-lux-card:hover .contact-lux-icon-box {
-      transform: scale(1.06) rotate(-4deg);
+      transform: scale(1.05);
     }
     .contact-lux-check {
       position: absolute;
-      bottom: -2px;
-      right: -2px;
-      width: 24px;
-      height: 24px;
+      bottom: -3px;
+      right: -3px;
+      width: 22px;
+      height: 22px;
       border-radius: 50%;
       background: #10b981;
       color: #ffffff;
-      font-size: 0.72rem;
+      font-size: 0.68rem;
       display: flex;
       align-items: center;
       justify-content: center;
-      border: 2px solid var(--bg, #0b0a16);
+      border: 2.5px solid var(--bg, #0b0a16);
     }
     [data-theme="light"] .contact-lux-check {
       border-color: #ffffff;
     }
 
     .contact-lux-title {
-      font-size: 1.4rem;
-      font-weight: 800;
+      font-size: 1.38rem;
+      font-weight: 850;
       color: var(--text, #ffffff);
-      margin-bottom: 6px;
-      letter-spacing: -0.3px;
+      margin-bottom: 8px;
+      letter-spacing: -0.35px;
+      line-height: 1.25;
     }
     [data-theme="light"] .contact-lux-title {
       color: #0f172a;
@@ -1058,56 +1085,61 @@
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      padding: 4px 14px;
+      padding: 5px 14px;
       border-radius: 9999px;
       font-family: 'JetBrains Mono', monospace;
-      font-size: 0.88rem;
+      font-size: 0.84rem;
       font-weight: 700;
       color: #0088cc;
       background: rgba(0, 136, 204, 0.1);
       border: 1px solid rgba(0, 136, 204, 0.25);
-      margin-bottom: 14px;
+      margin-bottom: 12px;
+      text-decoration: none;
     }
 
     .contact-lux-desc {
-      font-size: 0.92rem;
+      font-size: 0.88rem;
       color: var(--text-muted, #94a3b8);
       line-height: 1.6;
-      max-width: 480px;
-      margin: 0 auto 24px;
+      max-width: 470px;
+      margin: 0 auto 20px;
     }
     [data-theme="light"] .contact-lux-desc {
-      color: #64748b;
+      color: #475569;
     }
 
-    /* Features 3-item list */
+    /* Features 3-item compact grid */
     .contact-lux-features {
-      display: flex;
-      justify-content: center;
-      gap: 12px;
-      flex-wrap: wrap;
-      margin-bottom: 28px;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin-bottom: 22px;
     }
     .contact-lux-feat {
-      display: inline-flex;
+      display: flex;
+      flex-direction: column;
       align-items: center;
-      gap: 7px;
-      padding: 8px 14px;
-      border-radius: 12px;
+      justify-content: center;
+      gap: 6px;
+      padding: 12px 8px;
+      border-radius: 14px;
       background: rgba(255, 255, 255, 0.04);
       border: 1px solid rgba(255, 255, 255, 0.08);
-      font-size: 0.82rem;
-      font-weight: 650;
+      font-size: 0.76rem;
+      font-weight: 700;
+      line-height: 1.25;
       color: var(--text, #e2e8f0);
+      text-align: center;
     }
     .contact-lux-feat i {
       color: #0088cc;
-      font-size: 0.85rem;
+      font-size: 1rem;
     }
     [data-theme="light"] .contact-lux-feat {
       background: #f8fafc;
       border-color: #e2e8f0;
-      color: #334155;
+      color: #1e293b;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.03);
     }
 
     /* Big Action Button */
@@ -1330,10 +1362,16 @@
     }
 
     @media (max-width: 650px) {
-      .contact-lux-card { padding: 32px 20px; border-radius: 20px; }
-      .contact-lux-features { flex-direction: column; gap: 8px; }
-      .contact-lux-feat { justify-content: center; width: 100%; }
-      .btn-contact-telegram { width: 100%; }
+      .contact-lux-card { padding: 26px 16px 22px; border-radius: 20px; }
+      .contact-lux-badge { font-size: 0.72rem; padding: 5px 12px; margin-bottom: 14px; }
+      .contact-lux-avatar, .contact-lux-icon-box { width: 58px; height: 58px; border-radius: 18px; font-size: 1.85rem; }
+      .contact-lux-title { font-size: 1.24rem; }
+      .contact-lux-handle { font-size: 0.78rem; padding: 4px 12px; }
+      .contact-lux-desc { font-size: 0.83rem; margin-bottom: 16px; }
+      .contact-lux-features { grid-template-columns: repeat(3, 1fr); gap: 7px; margin-bottom: 18px; }
+      .contact-lux-feat { padding: 10px 5px; border-radius: 12px; font-size: 0.68rem; gap: 5px; }
+      .contact-lux-feat i { font-size: 0.88rem; }
+      .btn-contact-telegram { width: 100%; padding: 13px 18px; font-size: 0.94rem; }
       .about-teaser-card { padding: 26px 16px; border-radius: 20px; }
       .about-teaser-title { font-size: 1.48rem; }
       .about-teaser-desc { font-size: 0.84rem; margin-bottom: 18px; }
