@@ -988,6 +988,31 @@
       .ab-footer-links { gap: 12px; }
       .ab-footer-links a { font-size: 0.78rem; }
     }
+
+    @keyframes abFadeUp {
+      from { opacity: 0; transform: translateY(18px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .ab-hero, .ab-stat, .ab-market-card, .ab-process-step {
+      animation: abFadeUp 0.48s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+    .ab-stat {
+      border-top: 2px solid rgba(225, 29, 72, 0.35);
+      transition: transform 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease;
+    }
+    .ab-stat:hover {
+      transform: translateY(-4px);
+      border-top-color: #e11d48;
+      box-shadow: var(--ab-shadow-lg);
+    }
+    .ab-market-card {
+      border-top: 3px solid var(--ab-pink);
+      transition: transform 0.24s ease, box-shadow 0.24s ease;
+    }
+    .ab-market-card:hover {
+      transform: translateY(-3px);
+      box-shadow: var(--ab-shadow-lg);
+    }
   </style>
 </head>
 <body>
