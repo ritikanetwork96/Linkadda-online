@@ -2529,6 +2529,7 @@ async function processOrderRejection(orderId, adminUser, triggerMessage = null, 
       headers: { ...headers, 'Prefer': 'return=minimal' },
       body: JSON.stringify({
         status: 'rejected',
+        rejection_reason: rejectionReason,
         updated_at: new Date().toISOString(),
         data: rejectedData
       }),
@@ -2540,6 +2541,7 @@ async function processOrderRejection(orderId, adminUser, triggerMessage = null, 
         headers: { ...headers, 'Prefer': 'return=minimal' },
         body: JSON.stringify({
           status: 'rejected',
+          rejection_reason: rejectionReason,
           updated_at: new Date().toISOString(),
           data: rejectedData
         }),

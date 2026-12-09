@@ -850,13 +850,20 @@ export async function updateRecord(node, id, data) {
   upsertToSupabase(node, next);
 
   if (node === 'orders') {
+    const patchBody = {
+      status: data.status || next.status || 'approved',
+      updated_at: new Date().toISOString(),
+      data: next
+    };
+    if (data.rejectionReason || data.rejection_reason || next.rejectionReason || next.rejection_reason) {
+      patchBody.rejection_reason = data.rejectionReason || data.rejection_reason || next.rejectionReason || next.rejection_reason;
+    }
+    if (data.channelLink || data.downloadLink) {
+      patchBody.channel_link = data.channelLink || data.downloadLink;
+    }
     adminD1RestFetch(`/rest/v1/orders?or=(id.eq.${encodeURIComponent(targetId)},order_id.eq.${encodeURIComponent(targetId)})`, {
       method: 'PATCH',
-      body: JSON.stringify({
-        status: data.status || next.status || 'approved',
-        updated_at: new Date().toISOString(),
-        data: next
-      })
+      body: JSON.stringify(patchBody)
     }).catch(() => {});
   }
   return next;
@@ -940,12 +947,15 @@ export async function deleteRecord(node, id, forcePermanent = false) {
     }
 
     try {
+      const existingOrder = STORE.orders?.[matchedKey] || {};
+      const mergedTrashData = { ...existingOrder, status: 'trash', orderStatus: 'trash', paymentStatus: 'trash', deletedAt: Date.now() };
+      delete mergedTrashData.data;
       await adminD1RestFetch(`/rest/v1/orders?or=(id.eq.${encodeURIComponent(id)},order_id.eq.${encodeURIComponent(id)})`, {
         method: 'PATCH',
         body: JSON.stringify({
           status: 'trash',
           updated_at: new Date().toISOString(),
-          data: { status: 'trash', orderStatus: 'trash', paymentStatus: 'trash', deletedAt: Date.now() }
+          data: mergedTrashData
         })
       });
     } catch (_) {}
@@ -1088,12 +1098,24 @@ export async function restoreOrder(id) {
   }
 
   try {
+    let restoredItem = STORE.orders?.[id];
+    if (!restoredItem && STORE.orders) {
+      for (const k of Object.keys(STORE.orders)) {
+        const o = STORE.orders[k];
+        if (o && (String(o.id) === String(id) || String(o.orderId) === String(id))) {
+          restoredItem = o;
+          break;
+        }
+      }
+    }
+    const mergedRestoredData = { ...(restoredItem || {}), status: 'pending', orderStatus: 'pending', paymentStatus: 'pending', restoredAt: Date.now() };
+    delete mergedRestoredData.data;
     await adminD1RestFetch(`/rest/v1/orders?or=(id.eq.${encodeURIComponent(id)},order_id.eq.${encodeURIComponent(id)})`, {
       method: 'PATCH',
       body: JSON.stringify({
         status: 'pending',
         updated_at: new Date().toISOString(),
-        data: { status: 'pending', orderStatus: 'pending', paymentStatus: 'pending', restoredAt: Date.now() }
+        data: mergedRestoredData
       })
     });
   } catch (err) {

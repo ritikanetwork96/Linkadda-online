@@ -11410,22 +11410,6 @@ async function executeRejectOrder(targetOrderId, reason) {
 
     await updateRecord('orders', targetOrderId, rejectPayload);
 
-    try {
-      await adminD1RestFetch(`/rest/v1/orders?or=(id.eq.${encodeURIComponent(targetOrderId)},order_id.eq.${encodeURIComponent(targetOrderId)})`, {
-        method: 'PATCH',
-        body: JSON.stringify({
-          status: 'rejected',
-          rejection_reason: reason,
-          updated_at: new Date().toISOString(),
-          data: {
-            ...rejectPayload,
-            rejectionReason: reason,
-            rejection_reason: reason
-          }
-        })
-      });
-    } catch (_) {}
-
     // Notify customer on Telegram Bot if customer ordered via Telegram
     try {
       telegramApiFetch('/api/telegram/bot?action=reject-order', {
