@@ -156,6 +156,15 @@ export default async function handler(req, res) {
           return res.status(400).json({ ok: false, reason: 'INVALID', error: 'Please enter a promo code.' });
         }
         const growth = (await d1GetSetting('growth_config')) || {};
+        if (growth.couponsEnabled === false) {
+          return res.status(400).json({ ok: false, reason: 'DISABLED', error: 'Promo codes are currently paused by admin.' });
+        }
+        if (payload.hasFlashDeal) {
+          return res.status(400).json({ ok: false, reason: 'FLASH_EXCLUDED', error: '⚡ Flash Deal items are already at lowest price — promo codes cannot be applied.' });
+        }
+        if (Number(payload.bundleDiscountPct || 0) > 0) {
+          return res.status(400).json({ ok: false, reason: 'BUNDLE_EXCLUDED', error: '🎁 Bundle discount is already active — promo codes cannot be combined.' });
+        }
         const coupons = Array.isArray(growth.coupons) ? growth.coupons : [];
         const idx = coupons.findIndex((c) => c && String(c.code || '').trim().toUpperCase() === code && c.active !== false);
         if (idx < 0) {

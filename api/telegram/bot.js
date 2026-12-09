@@ -1583,6 +1583,45 @@ async function checkAndExecuteSingleDeletion(key) {
 /**
  * Periodic cleanup worker (runs every 15s) to guarantee no deletion is missed even across restarts
  */
+export async function readFlashHistoryFromD1() {
+  try {
+    const { url, key } = getSupabaseConfig();
+    if (url && key) {
+      const r = await fetch(`${url}/rest/v1/site_settings?key=eq.flash_deal_history&select=value`, {
+        headers: { apikey: key, Authorization: `Bearer ${key}` }
+      });
+      if (r.ok) {
+        const rows = await r.json();
+        const val = rows?.[0]?.value;
+        if (Array.isArray(val)) return val;
+        if (val && Array.isArray(val.items)) return val.items;
+      }
+    }
+  } catch (_) {}
+  const store = readBotStore();
+  return Array.isArray(store.flashDealHistory) ? store.flashDealHistory : [];
+}
+
+export async function saveFlashHistoryToD1(list) {
+  const clean = (Array.isArray(list) ? list : []).slice(0, 50);
+  try {
+    const store = readBotStore();
+    store.flashDealHistory = clean;
+    writeBotStore(store);
+  } catch (_) {}
+  try {
+    const { url, key } = getSupabaseConfig();
+    if (url && key) {
+      await fetch(`${url}/rest/v1/site_settings`, {
+        method: 'POST',
+        headers: { apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates' },
+        body: JSON.stringify([{ key: 'flash_deal_history', value: { items: clean }, updated_at: new Date().toISOString() }])
+      });
+    }
+  } catch (_) {}
+  return clean;
+}
+
 export async function processPendingDeletions() {
   try {
     const store = readBotStore();
@@ -1590,6 +1629,7 @@ export async function processPendingDeletions() {
 
     const now = Date.now();
     let changed = false;
+    const touchedCampaignIds = new Set();
 
     for (const [key, item] of Object.entries(store.pendingDeletions)) {
       if (now >= item.deleteAt) {
@@ -1602,6 +1642,7 @@ export async function processPendingDeletions() {
         } catch (err) {
           console.warn(`[Auto-Delete Worker] Failed deleting #${item.messageId}:`, err.message);
         }
+        if (item.campaignId) touchedCampaignIds.add(item.campaignId);
         delete store.pendingDeletions[key];
         changed = true;
       }
@@ -1609,6 +1650,21 @@ export async function processPendingDeletions() {
 
     if (changed) {
       writeBotStore(store);
+      if (touchedCampaignIds.size > 0) {
+        const remainingCampaignIds = new Set(Object.values(store.pendingDeletions || {}).map(x => x?.campaignId).filter(Boolean));
+        const hist = await readFlashHistoryFromD1();
+        let histChanged = false;
+        hist.forEach(c => {
+          if (c && touchedCampaignIds.has(c.id) && !remainingCampaignIds.has(c.id) && c.status === 'active') {
+            c.status = 'expired_deleted';
+            c.deletedAt = now;
+            histChanged = true;
+          }
+        });
+        if (histChanged) {
+          await saveFlashHistoryToD1(hist);
+        }
+      }
     }
   } catch (err) {
     console.warn('processPendingDeletions error:', err.message);
@@ -1647,7 +1703,7 @@ export function scheduleMessageDeletion(chatId, messageId, delaySeconds = 120) {
 /**
  * Schedule broadcast message deletion from Telegram chat (Pack remains permanent on website)
  */
-export function scheduleBroadcastMessageDeletion(chatId, messageId, delaySeconds = 86400, token = null) {
+export function scheduleBroadcastMessageDeletion(chatId, messageId, delaySeconds = 86400, token = null, campaignId = null) {
   if (!chatId || !messageId || !delaySeconds || delaySeconds <= 0) return;
   try {
     const store = readBotStore();
@@ -1658,6 +1714,7 @@ export function scheduleBroadcastMessageDeletion(chatId, messageId, delaySeconds
       messageId: Number(messageId),
       deleteAt: Date.now() + (Number(delaySeconds) * 1000),
       botToken: token || null,
+      campaignId: campaignId || null,
       type: 'broadcast_auto_delete'
     };
     writeBotStore(store);
@@ -3044,13 +3101,16 @@ export async function broadcastNewProduct(rawProduct, targetBotIds = ['all'], op
 /**
  * Generic Custom Announcement / Promotion Broadcast to all bot users
  */
-export async function broadcastCustomMessage({ message, photo, buttonText, buttonUrl, targetBotIds = ['all'] }) {
+export async function broadcastCustomMessage({ message, photo, buttonText, buttonUrl, targetBotIds = ['all'], autoDeleteSeconds = 0, flashCampaign = null }) {
   if (!message || typeof message !== 'string' || !message.trim()) {
     return { ok: false, error: 'Broadcast message content cannot be empty.' };
   }
   const cleanMsg = message.trim();
   const botUsers = await getAllBotUsers();
   const adminIds = getAdminChatIds();
+  const campaignId = flashCampaign ? (flashCampaign.id || `flash_${Date.now()}`) : null;
+  const cleanAutoDelete = Math.max(0, Number(autoDeleteSeconds || 0) || 0);
+  const sentMessages = [];
 
   // Multi-Bot Target Fleet Resolution
   const allActiveBots = getConnectedBots().filter(b => b.status === 'active');
@@ -3131,6 +3191,7 @@ export async function broadcastCustomMessage({ message, photo, buttonText, butto
           return;
         }
         let delivered = false;
+        let deliveredMessageId = null;
 
         if (cleanPhoto) {
           try {
@@ -3141,7 +3202,10 @@ export async function broadcastCustomMessage({ message, photo, buttonText, butto
               parse_mode: 'HTML',
               ...(replyMarkup ? { reply_markup: replyMarkup } : {})
             }, currentBot.token);
-            if (photoRes && photoRes.ok) delivered = true;
+            if (photoRes && photoRes.ok) {
+              delivered = true;
+              deliveredMessageId = photoRes.result?.message_id || null;
+            }
           } catch (_) {}
         }
 
@@ -3155,6 +3219,7 @@ export async function broadcastCustomMessage({ message, photo, buttonText, butto
             }, currentBot.token);
             if (msgRes && msgRes.ok) {
               delivered = true;
+              deliveredMessageId = msgRes.result?.message_id || null;
             } else if (sampleErrors.length < 5) {
               sampleErrors.push(`${chatId} (@${currentBot.username}): ${msgRes?.description || 'failed'}`);
             }
@@ -3169,6 +3234,17 @@ export async function broadcastCustomMessage({ message, photo, buttonText, butto
           sentCount++;
           deliveredChatIds.add(chatId);
           botBreakdown[botKey].sent++;
+          if (deliveredMessageId) {
+            sentMessages.push({
+              chatId: String(chatId),
+              messageId: Number(deliveredMessageId),
+              botId: currentBot.botId || currentBot.id || '',
+              botUsername: currentBot.username || ''
+            });
+            if (cleanAutoDelete > 0) {
+              scheduleBroadcastMessageDeletion(chatId, deliveredMessageId, cleanAutoDelete, currentBot.token, campaignId);
+            }
+          }
         } else {
           failCount++;
           botBreakdown[botKey].failed++;
@@ -3181,6 +3257,31 @@ export async function broadcastCustomMessage({ message, photo, buttonText, butto
     }
   }
 
+  let savedCampaign = null;
+  if (flashCampaign && sentCount > 0) {
+    savedCampaign = {
+      id: campaignId,
+      products: Array.isArray(flashCampaign.products) ? flashCampaign.products : [],
+      discountPct: Number(flashCampaign.discountPct || 0),
+      durationHours: Number(flashCampaign.durationHours || 24),
+      expiresAt: cleanAutoDelete > 0 ? (Date.now() + cleanAutoDelete * 1000) : Number(flashCampaign.expiresAt || 0),
+      autoDeleteSeconds: cleanAutoDelete,
+      buttonText: cleanBtnText || '',
+      buttonUrl: cleanBtnUrl || '',
+      targetBotIds: isAll ? ['all'] : targetList,
+      botNames: fleet.map(b => b.username ? `@${b.username}` : (b.name || b.botId)),
+      sentCount,
+      failCount,
+      totalRecipients,
+      messages: sentMessages,
+      status: 'active',
+      createdAt: Date.now(),
+      deletedAt: null
+    };
+    const prevHist = await readFlashHistoryFromD1();
+    await saveFlashHistoryToD1([savedCampaign, ...prevHist]);
+  }
+
   return {
     ok: sentCount > 0,
     sentCount,
@@ -3188,6 +3289,8 @@ export async function broadcastCustomMessage({ message, photo, buttonText, butto
     totalRecipients,
     botsCount: fleet.length,
     botBreakdown,
+    autoDeleteSeconds: cleanAutoDelete > 0 ? cleanAutoDelete : null,
+    campaign: savedCampaign,
     error: sentCount === 0 ? (sampleErrors[0] || 'Broadcast failed to deliver') : null
   };
 }
@@ -3611,6 +3714,67 @@ export default async function handler(req, res) {
       const payload = req.body || {};
       const bcRes = await broadcastCustomMessage(payload);
       return res.status(bcRes.ok ? 200 : 400).json(bcRes);
+    } catch (e) {
+      return res.status(500).json({ ok: false, error: e.message });
+    }
+  }
+
+  // Get Flash Deal Broadcast History & sweep expired messages (Admin only)
+  if (action === 'flash-history' || (req.body && req.body.action === 'flash-history')) {
+    if (!await verifyAdminRequest(req)) {
+      return res.status(401).json({ ok: false, error: 'Unauthorized: Admin authentication required.' });
+    }
+    try {
+      await processPendingDeletions().catch(() => {});
+      const history = await readFlashHistoryFromD1();
+      return res.status(200).json({ ok: true, history });
+    } catch (e) {
+      return res.status(500).json({ ok: false, error: e.message });
+    }
+  }
+
+  // Manually delete all Telegram bot messages of a Flash Deal campaign or clear history (Admin only)
+  if (req.method === 'POST' && (action === 'delete-flash-campaign' || (req.body && req.body.action === 'delete-flash-campaign'))) {
+    if (!await verifyAdminRequest(req)) {
+      return res.status(401).json({ ok: false, error: 'Unauthorized: Admin authentication required.' });
+    }
+    try {
+      const { campaignId, clearHistory } = req.body || {};
+      if (clearHistory) {
+        await saveFlashHistoryToD1([]);
+        return res.status(200).json({ ok: true, history: [] });
+      }
+      const history = await readFlashHistoryFromD1();
+      const target = history.find(c => c && c.id === campaignId);
+      if (!target) return res.status(404).json({ ok: false, error: 'Flash campaign not found' });
+
+      const bots = getConnectedBots();
+      let deletedCount = 0;
+      const msgs = Array.isArray(target.messages) ? target.messages : [];
+      for (const m of msgs) {
+        if (!m?.chatId || !m?.messageId) continue;
+        const botObj = bots.find(b => b.botId === m.botId || b.id === m.botId || b.username === m.botUsername) || getBotByIdOrToken();
+        try {
+          const delRes = await callTelegram('deleteMessage', { chat_id: m.chatId, message_id: m.messageId }, botObj?.token || null);
+          if (delRes && delRes.ok) deletedCount++;
+        } catch (_) {}
+      }
+
+      // Remove from pendingDeletions queue too
+      try {
+        const store = readBotStore();
+        if (store.pendingDeletions) {
+          for (const [k, item] of Object.entries(store.pendingDeletions)) {
+            if (item && item.campaignId === campaignId) delete store.pendingDeletions[k];
+          }
+          writeBotStore(store);
+        }
+      } catch (_) {}
+
+      target.status = 'manual_deleted';
+      target.deletedAt = Date.now();
+      const updated = await saveFlashHistoryToD1(history);
+      return res.status(200).json({ ok: true, deletedCount, history: updated });
     } catch (e) {
       return res.status(500).json({ ok: false, error: e.message });
     }

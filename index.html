@@ -8437,9 +8437,10 @@
       const priceHtml = activeCurr === 'USD'
         ? `<span style="font-size:15px;font-weight:900;color:#34d399;">$${discUSD}</span> <s style="font-size:11px;color:#94a3b8;">$${usd}</s>`
         : `<span style="font-size:15px;font-weight:900;color:#34d399;">₹${discINR}</span> <s style="font-size:11px;color:#94a3b8;">₹${inr}</s>`;
-      const payHref = (typeof normalizeCheckoutUrl === 'function')
+      const payHrefBase = (typeof normalizeCheckoutUrl === 'function')
         ? normalizeCheckoutUrl('payment.html', { id: p.id, title: p.title || p.name, inr: discINR, usd: discUSD })
         : `payment.html?productId=${encodeURIComponent(p.id)}&name=${encodeURIComponent(p.title || p.name)}&inr=${discINR}&usd=${discUSD}`;
+      const payHref = payHrefBase + (payHrefBase.includes('?') ? '&' : '?') + 'flash=1';
 
       return `
         <div class="flash-deal-card" style="animation-delay:${i * 70}ms;">
@@ -8453,7 +8454,7 @@
               <span style="font-size:10px;font-weight:800;padding:1px 6px;border-radius:6px;background:rgba(244,63,94,0.2);color:#fda4af;">-${flashPct}%</span>
             </div>
             <div style="margin-top:6px;display:flex;gap:6px;">
-              <button type="button" onclick="window.addToCart && window.addToCart({id:'${esc(p.id)}',name:'${esc(p.title || p.name)}',tier:'',inr:${discINR},usd:${discUSD},img:'${esc(imgUrl)}'})" style="flex:1;padding:5px 8px;border-radius:8px;border:1px solid rgba(99,102,241,0.4);background:rgba(99,102,241,0.16);color:#c7d2fe;font-size:11px;font-weight:700;cursor:pointer;"><i class="fa-solid fa-cart-plus"></i> Add</button>
+              <button type="button" onclick="window.addToCart && window.addToCart({id:'${esc(p.id)}',name:'${esc(p.title || p.name)}',tier:'',inr:${discINR},usd:${discUSD},img:'${esc(imgUrl)}',isFlashDeal:true})" style="flex:1;padding:5px 8px;border-radius:8px;border:1px solid rgba(99,102,241,0.4);background:rgba(99,102,241,0.16);color:#c7d2fe;font-size:11px;font-weight:700;cursor:pointer;"><i class="fa-solid fa-cart-plus"></i> Add</button>
               <a href="${payHref}" onclick="window.handleCardBuyNow && window.handleCardBuyNow(event, this, '${payHref}')" style="flex:1;text-align:center;padding:5px 8px;border-radius:8px;background:linear-gradient(135deg,#f59e0b,#ef4444);color:#fff;font-size:11px;font-weight:800;text-decoration:none;"><i class="fa-solid fa-bolt"></i> Grab</a>
             </div>
           </div>
@@ -8508,15 +8509,18 @@
       rawUSD += (item.usd || 0);
     });
     const g = getGrowthConfig();
+    const flashActive = Boolean(g.flashEnabled && Array.isArray(g.flashProductIds) && g.flashProductIds.length && (!g.flashEndsAt || Number(g.flashEndsAt) > Date.now()));
+    const flashIdSet = new Set((g.flashProductIds || []).map(x => String(x).trim().toLowerCase()));
+    const hasFlashItem = cart.some(item => Boolean(item.isFlashDeal) || (flashActive && flashIdSet.has(String(item.id || '').trim().toLowerCase())));
     const bundleEnabled = g.bundleEnabled !== false;
     const pct2 = Number(g.bundle2Pct || 10);
     const pct3 = Number(g.bundle3Pct || 20);
-    const bundlePct = !bundleEnabled ? 0 : (cart.length >= 3 ? pct3 : (cart.length === 2 ? pct2 : 0));
+    const bundlePct = (!bundleEnabled || hasFlashItem) ? 0 : (cart.length >= 3 ? pct3 : (cart.length === 2 ? pct2 : 0));
     const discountINR = bundlePct > 0 ? Math.round(rawINR * (bundlePct / 100)) : 0;
     const discountUSD = bundlePct > 0 ? Number((rawUSD * (bundlePct / 100)).toFixed(2)) : 0;
     const totalINR = Math.max(0, rawINR - discountINR);
     const totalUSD = Math.max(0, Number((rawUSD - discountUSD).toFixed(2)));
-    return { rawINR, rawUSD, bundlePct, discountINR, discountUSD, totalINR, totalUSD, totalCount: cart.length, pct2, pct3, bundleEnabled };
+    return { rawINR, rawUSD, bundlePct, discountINR, discountUSD, totalINR, totalUSD, totalCount: cart.length, pct2, pct3, bundleEnabled, hasFlashItem };
   }
 
   function updateCartBadges() {
@@ -8607,7 +8611,7 @@
     if (!body) return;
     
     const cart = getCart();
-    const { rawINR, rawUSD, bundlePct, discountINR, discountUSD, totalINR, totalUSD, pct2, pct3, bundleEnabled } = getCartTotals();
+    const { rawINR, rawUSD, bundlePct, discountINR, discountUSD, totalINR, totalUSD, pct2, pct3, bundleEnabled, hasFlashItem } = getCartTotals();
     
     const activeCurr = (typeof window.getStoreCurrency === 'function') ? window.getStoreCurrency() : 'INR';
     if (activeCurr === 'USD') {
@@ -8688,13 +8692,15 @@
       `;
     }).join('');
 
-    const bundleFillPct = Math.min(100, Math.round((cart.length / 3) * 100));
-    const bundleMsg = cart.length >= 3
-      ? `<i class="fa-solid fa-fire" style="color:#10b981;"></i> <strong>${pct3}% Bundle Discount Unlocked!</strong> You save ${activeCurr === 'USD' ? '$' + discountUSD : '₹' + discountINR}`
-      : (cart.length === 2
-          ? `<i class="fa-solid fa-tags" style="color:#d97706;"></i> <strong>${pct2}% OFF Unlocked!</strong> Add 1 more pack for <strong>${pct3}% OFF</strong>`
-          : `<i class="fa-solid fa-bolt" style="color:#6366f1;"></i> Add <strong>1 more pack</strong> to unlock <strong>${pct2}% OFF</strong> (${pct3}% on 3+)`);
-    const bundleBarHtml = bundleEnabled ? `
+    const bundleFillPct = hasFlashItem ? 100 : Math.min(100, Math.round((cart.length / 3) * 100));
+    const bundleMsg = hasFlashItem
+      ? `<i class="fa-solid fa-bolt" style="color:#f59e0b;"></i> <strong>Flash Deal Price Applied!</strong> Extra bundle/promo discounts are disabled.`
+      : (cart.length >= 3
+          ? `<i class="fa-solid fa-fire" style="color:#10b981;"></i> <strong>${pct3}% Bundle Discount Unlocked!</strong> You save ${activeCurr === 'USD' ? '$' + discountUSD : '₹' + discountINR}`
+          : (cart.length === 2
+              ? `<i class="fa-solid fa-tags" style="color:#d97706;"></i> <strong>${pct2}% OFF Unlocked!</strong> Add 1 more pack for <strong>${pct3}% OFF</strong>`
+              : `<i class="fa-solid fa-bolt" style="color:#6366f1;"></i> Add <strong>1 more pack</strong> to unlock <strong>${pct2}% OFF</strong> (${pct3}% on 3+)`));
+    const bundleBarHtml = (bundleEnabled || hasFlashItem) ? `
       <div class="bundle-progress-card">
         <div class="bundle-progress-msg">${bundleMsg}</div>
         <div class="bundle-progress-track"><div class="bundle-progress-fill" style="width:${bundleFillPct}%;"></div></div>
@@ -8760,7 +8766,7 @@
       checkoutBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Preparing Checkout...';
     }
     
-    const { rawINR, rawUSD, bundlePct, discountINR, totalINR, totalUSD, totalCount } = getCartTotals();
+    const { rawINR, rawUSD, bundlePct, discountINR, totalINR, totalUSD, totalCount, hasFlashItem } = getCartTotals();
     const orderRef = push(ref(db, 'orders'));
     const checkoutToken = createCheckoutToken();
     const activeCurr = (typeof window.getStoreCurrency === 'function') ? window.getStoreCurrency() : (localStorage.getItem('linkadda_store_currency') || 'INR');
@@ -8779,6 +8785,7 @@
       productName: productName,
       rawAmountINR: rawINR,
       rawAmountUSD: rawUSD,
+      hasFlashDeal: Boolean(hasFlashItem),
       bundleDiscountPct: bundlePct,
       bundleDiscountINR: discountINR,
       amount: totalINR,
@@ -8800,7 +8807,7 @@
     
     const isLocal = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1' || window.location.protocol === 'file:';
     const ext = isLocal ? '.html' : '';
-    const targetUrl = `payment${ext}?orderId=${encodeURIComponent(orderRef.key)}&cart=1&token=${encodeURIComponent(checkoutToken)}&inr=${encodeURIComponent(totalINR)}&usd=${encodeURIComponent(totalUSD)}&currency=${encodeURIComponent(activeCurr)}`;
+    const targetUrl = `payment${ext}?orderId=${encodeURIComponent(orderRef.key)}&cart=1&token=${encodeURIComponent(checkoutToken)}&inr=${encodeURIComponent(totalINR)}&usd=${encodeURIComponent(totalUSD)}&currency=${encodeURIComponent(activeCurr)}${hasFlashItem ? '&flash=1' : ''}${bundlePct > 0 ? '&bundle=' + encodeURIComponent(bundlePct) : ''}`;
 
     try {
       await Promise.race([

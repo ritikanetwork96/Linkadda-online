@@ -13424,6 +13424,9 @@ function renderAnalyticsView(data) {
   `;
 }
 
+let _growthSubTab = 'controls';
+let _flashHistoryState = { loading: false, loaded: false, items: [] };
+
 function getDefaultGrowthConfig(raw = {}) {
   return {
     bundleEnabled: raw.bundleEnabled !== false,
@@ -13434,6 +13437,11 @@ function getDefaultGrowthConfig(raw = {}) {
     flashDiscountPct: Number(raw.flashDiscountPct ?? 30) || 30,
     flashDurationHours: Number(raw.flashDurationHours ?? 24) || 24,
     flashEndsAt: Number(raw.flashEndsAt || 0),
+    flashTargetBotIds: Array.isArray(raw.flashTargetBotIds) && raw.flashTargetBotIds.length ? raw.flashTargetBotIds : ['all'],
+    flashBtnText: String(raw.flashBtnText || '⚡ Grab Flash Deal'),
+    flashBtnUrl: String(raw.flashBtnUrl || ''),
+    flashAutoDeleteBot: raw.flashAutoDeleteBot !== false,
+    couponsEnabled: raw.couponsEnabled !== false,
     coupons: Array.isArray(raw.coupons) ? raw.coupons : [],
     upsellEnabled: Boolean(raw.upsellEnabled),
     upsellProductId: String(raw.upsellProductId || ''),
@@ -13442,6 +13450,23 @@ function getDefaultGrowthConfig(raw = {}) {
     upsellTagline: String(raw.upsellTagline || 'Sirf ₹29 extra me yeh bonus pack bhi add karein!'),
     updatedAt: Number(raw.updatedAt || 0),
   };
+}
+
+function getKnownFleetBotsForGrowth() {
+  if (Array.isArray(_tgBotData?.bots) && _tgBotData.bots.length) return _tgBotData.bots;
+  try {
+    const cached = JSON.parse(localStorage.getItem('linkadda_tg_fleet_bots') || '[]');
+    if (Array.isArray(cached) && cached.length) return cached;
+  } catch (_) {}
+  return [];
+}
+
+function formatGrowthTimeRemaining(expiresAt) {
+  const diff = Number(expiresAt || 0) - Date.now();
+  if (diff <= 0) return 'Expired';
+  const hrs = Math.floor(diff / 3600000);
+  const mins = Math.floor((diff % 3600000) / 60000);
+  return hrs > 0 ? `${hrs}h ${mins}m left` : `${Math.max(1, mins)}m left`;
 }
 
 async function persistGrowthConfig(nextCfg, toastMsg = 'Growth settings saved & synced to Store CDN!') {
@@ -13457,30 +13482,149 @@ async function persistGrowthConfig(nextCfg, toastMsg = 'Growth settings saved & 
   showToast(toastMsg, 'success');
 }
 
+function renderGrowthToggleSwitch(id, checked, label, onchangeExpr = '') {
+  return `
+    <label class="gr-switch-row" style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;border-radius:11px;background:rgba(255,255,255,0.035);border:1px solid rgba(255,255,255,0.08);margin-bottom:12px;cursor:pointer;">
+      <span style="font-size:13px;font-weight:700;color:var(--text);">${label}</span>
+      <span style="display:inline-flex;align-items:center;gap:8px;flex-shrink:0;">
+        <span style="font-size:11px;font-weight:800;padding:2px 8px;border-radius:999px;background:${checked ? 'rgba(16,185,129,0.16);color:#34d399;' : 'rgba(148,163,184,0.14);color:#94a3b8;'}">${checked ? 'ON' : 'OFF'}</span>
+        <input type="checkbox" id="${id}" ${checked ? 'checked' : ''} ${onchangeExpr ? `onchange="${onchangeExpr}"` : ''} style="width:18px;height:18px;accent-color:#10b981;cursor:pointer;" />
+      </span>
+    </label>
+  `;
+}
+
+function renderFlashDealHistoryTab() {
+  const items = Array.isArray(_flashHistoryState.items) ? _flashHistoryState.items : [];
+  if (_flashHistoryState.loading && !items.length) {
+    return `
+      <div class="panel glass gr-anim-in" style="padding:36px;text-align:center;">
+        <i data-lucide="loader-2" class="spin" style="width:28px;height:28px;color:#fbbf24;margin-bottom:10px;"></i>
+        <div style="font-size:14px;font-weight:700;">Loading Flash Deal History &amp; syncing auto-delete status...</div>
+      </div>
+    `;
+  }
+  return `
+    <section class="panel glass gr-anim-in" style="padding:18px;border:1px solid rgba(251,191,36,0.28);">
+      <div class="panel-head" style="margin-bottom:14px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">
+        <div>
+          <h3 class="section-title" style="display:flex;align-items:center;gap:8px;margin:0;"><i data-lucide="history" style="color:#fbbf24;"></i> Flash Deal Broadcast History</h3>
+          <p class="section-subtitle" style="margin:4px 0 0;">Har Flash Deal campaign, target bots, button text, sent stats, aur auto-delete countdown/status yahan track hota hai.</p>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-ghost" onclick="window.loadFlashDealHistory(true)"><i data-lucide="refresh-cw"></i> Refresh</button>
+          ${items.length ? `<button type="button" class="btn btn-danger" onclick="window.clearFlashDealHistory()"><i data-lucide="trash-2"></i> Clear History</button>` : ''}
+        </div>
+      </div>
+
+      ${items.length ? `
+        <div style="display:flex;flex-direction:column;gap:12px;">
+          ${items.map((c, idx) => {
+            const isExpired = c.expiresAt > 0 && Date.now() >= Number(c.expiresAt);
+            const status = c.status || (isExpired ? 'expired_deleted' : 'active');
+            const badgeHtml = status === 'active'
+              ? `<span style="font-size:11px;font-weight:800;padding:3px 9px;border-radius:999px;background:rgba(16,185,129,0.16);color:#34d399;border:1px solid rgba(16,185,129,0.32);">🟢 Active · ${escapeHtml(formatGrowthTimeRemaining(c.expiresAt))}</span>`
+              : (status === 'expired_deleted'
+                  ? `<span style="font-size:11px;font-weight:800;padding:3px 9px;border-radius:999px;background:rgba(99,102,241,0.16);color:#a5b4fc;border:1px solid rgba(99,102,241,0.32);">✅ Expired &amp; Auto-Deleted</span>`
+                  : `<span style="font-size:11px;font-weight:800;padding:3px 9px;border-radius:999px;background:rgba(239,68,68,0.16);color:#fca5a5;border:1px solid rgba(239,68,68,0.32);">🗑️ Manually Deleted</span>`);
+            const prodNames = (Array.isArray(c.products) ? c.products : []).map(p => escapeHtml(p.title || p.name || p)).join(', ') || 'Flash Packs';
+            const botsLabel = (Array.isArray(c.botNames) && c.botNames.length) ? c.botNames.map(b => escapeHtml(b)).join(', ') : 'All Active Bots';
+            const createdStr = c.createdAt ? new Date(c.createdAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : '—';
+            const expStr = c.expiresAt ? new Date(c.expiresAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : 'No auto-delete';
+            return `
+              <div class="gr-history-card" style="animation-delay:${Math.min(idx * 45, 250)}ms;padding:14px 16px;border-radius:14px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.09);display:flex;flex-direction:column;gap:10px;">
+                <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+                  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                    <strong style="font-size:14.5px;color:var(--text);">⚡ ${prodNames}</strong>
+                    <span style="font-size:11px;font-weight:800;padding:2px 8px;border-radius:6px;background:rgba(245,158,11,0.18);color:#fbbf24;">${Number(c.discountPct || 0)}% OFF · ${Number(c.durationHours || 24)}h</span>
+                  </div>
+                  ${badgeHtml}
+                </div>
+                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:8px;font-size:12px;color:var(--muted);">
+                  <div><strong style="color:var(--text);">Bots:</strong> ${botsLabel}</div>
+                  <div><strong style="color:var(--text);">Button:</strong> ${escapeHtml(c.buttonText || 'Default Store')}</div>
+                  <div><strong style="color:var(--text);">Delivered:</strong> <span style="color:#34d399;font-weight:700;">${Number(c.sentCount || 0)}</span>${c.failCount ? ` · <span style="color:#fda4af;">${Number(c.failCount)} failed</span>` : ''}</div>
+                  <div><strong style="color:var(--text);">Auto-Delete:</strong> ${c.autoDeleteSeconds > 0 ? `${Math.round(c.autoDeleteSeconds / 3600)}h (${escapeHtml(expStr)})` : 'Off'}</div>
+                </div>
+                <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding-top:6px;border-top:1px solid rgba(255,255,255,0.06);">
+                  <span style="font-size:11.5px;color:var(--muted);">Sent on ${escapeHtml(createdStr)}</span>
+                  ${status === 'active' ? `
+                    <button type="button" class="btn btn-danger" style="padding:6px 12px;font-size:12px;" onclick="window.deleteFlashDealCampaign('${escapeHtml(c.id)}')">
+                      <i data-lucide="trash-2"></i> Delete Bot Messages Now
+                    </button>
+                  ` : ''}
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      ` : `
+        <div style="padding:36px 20px;text-align:center;color:var(--muted);">
+          <i data-lucide="inbox" style="width:36px;height:36px;opacity:0.4;margin-bottom:8px;"></i>
+          <div style="font-size:14px;font-weight:700;color:var(--text);">No Flash Deal Broadcast History Yet</div>
+          <div style="font-size:12.5px;margin-top:4px;">Jab bhi aap "Send Flash Broadcast" click karoge, uski poori history aur auto-delete status yahan dikhega.</div>
+        </div>
+      `}
+    </section>
+  `;
+}
+
 function renderGrowthManagementView(rawGrowth = {}, fullData = {}) {
   const g = getDefaultGrowthConfig(rawGrowth);
   const allProds = Object.values(fullData.products || {}).filter(p => p && (!p.status || p.status === 'active'));
-  const prodOpts = allProds.map(p => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.title || p.name || p.id)} (₹${Number(p.priceINR ?? p.price_inr ?? 0)})</option>`).join('');
-  const flashRemaining = g.flashEndsAt > Date.now() ? `${Math.max(1, Math.round((g.flashEndsAt - Date.now()) / 3600000))}h left` : 'Not running';
+  const flashRemaining = g.flashEndsAt > Date.now() ? formatGrowthTimeRemaining(g.flashEndsAt) : 'Not running';
+  const fleetBots = getKnownFleetBotsForGrowth().filter(b => b && b.status !== 'disabled');
+  const selectedBots = Array.isArray(g.flashTargetBotIds) && g.flashTargetBotIds.length ? g.flashTargetBotIds : ['all'];
+  const isAllBots = selectedBots.includes('all');
+
+  if (!_flashHistoryState.loaded && !_flashHistoryState.loading) {
+    setTimeout(() => window.loadFlashDealHistory && window.loadFlashDealHistory(false), 60);
+  }
 
   return `
+    <style>
+      @keyframes grPanelEnter { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+      .gr-anim-in { animation: grPanelEnter 0.34s cubic-bezier(0.22, 1, 0.36, 1) both; }
+      .gr-history-card { animation: grPanelEnter 0.32s cubic-bezier(0.22, 1, 0.36, 1) both; transition: transform 0.2s ease, border-color 0.2s ease; }
+      .gr-history-card:hover { transform: translateY(-2px); border-color: rgba(251, 191, 36, 0.4) !important; }
+      .gr-tab-btn { padding: 8px 16px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.04); color: var(--muted); font-weight: 750; font-size: 13px; cursor: pointer; display: inline-flex; align-items: center; gap: 7px; transition: all 0.2s ease; }
+      .gr-tab-btn.active { background: linear-gradient(135deg, rgba(244,63,94,0.22), rgba(245,158,11,0.18)); border-color: rgba(244,63,94,0.5); color: #ffffff; box-shadow: 0 4px 14px rgba(244,63,94,0.2); }
+    </style>
     <div style="display:flex;flex-direction:column;gap:18px;">
-      <section class="panel glass" style="padding:18px;">
-        <div class="panel-head" style="margin-bottom:14px;">
+      <!-- Top Header & Discount Priority Banner + Sub-Tabs -->
+      <section class="panel glass gr-anim-in" style="padding:18px;">
+        <div class="panel-head" style="margin-bottom:12px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;">
           <div>
-            <h2 class="section-title" style="display:flex;align-items:center;gap:8px;"><i data-lucide="flame" style="color:#f43f5e;"></i> Growth & Conversion Engine</h2>
-            <p class="section-subtitle">Manage Cart Bundle Discounts, 24h Flash Deals + Bot Broadcast, Coupons, and Checkout Upsell Add-On (syncs instantly to R2 CDN).</p>
+            <h2 class="section-title" style="display:flex;align-items:center;gap:8px;margin:0;"><i data-lucide="flame" style="color:#f43f5e;"></i> Growth &amp; Conversion Engine</h2>
+            <p class="section-subtitle" style="margin:4px 0 0;">Flash Deals, Bundle Bar, Promo Coupons &amp; Bot Auto-Delete — sab kuch ek jagah se ON/OFF aur track karein.</p>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="gr-tab-btn ${_growthSubTab === 'controls' ? 'active' : ''}" onclick="window.setGrowthSubTab('controls')">
+              <i data-lucide="sliders-horizontal" style="width:15px;"></i> Controls &amp; Offers
+            </button>
+            <button type="button" class="gr-tab-btn ${_growthSubTab === 'history' ? 'active' : ''}" onclick="window.setGrowthSubTab('history')">
+              <i data-lucide="history" style="width:15px;"></i> Flash Deal History
+              <span style="font-size:11px;padding:1px 7px;border-radius:999px;background:rgba(251,191,36,0.2);color:#fbbf24;">${_flashHistoryState.items.length}</span>
+            </button>
           </div>
         </div>
 
-        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px;">
+        <div style="padding:10px 14px;border-radius:12px;background:linear-gradient(90deg,rgba(245,158,11,0.12),rgba(99,102,241,0.10),rgba(236,72,153,0.10));border:1px solid rgba(251,191,36,0.25);font-size:12.5px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+          <strong style="color:#fbbf24;"><i data-lucide="shield-check" style="width:14px;vertical-align:-2px;"></i> Auto Priority Rule (No Double Loss):</strong>
+          <span><strong>1. Flash Deal</strong> (no bundle/promo)</span>
+          <span style="opacity:0.5;">→</span>
+          <span><strong>2. Bundle 10%/15%</strong> (no promo)</span>
+          <span style="opacity:0.5;">→</span>
+          <span><strong>3. Promo Code</strong> (when neither is active)</span>
+        </div>
+      </section>
+
+      ${_growthSubTab === 'history' ? renderFlashDealHistoryTab() : `
+        <div class="gr-anim-in" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px;">
           <!-- 1. SMART BUNDLE DISCOUNT -->
-          <div class="glass" style="padding:16px;border-radius:14px;border:1px solid rgba(99,102,241,0.28);">
-            <h3 style="margin:0 0 10px;font-size:15px;display:flex;align-items:center;gap:8px;"><i data-lucide="layers" style="color:#818cf8;width:18px;"></i> 1. Smart Combo & Bundle Bar</h3>
-            <label style="display:flex;align-items:center;gap:8px;margin-bottom:12px;font-size:13px;cursor:pointer;">
-              <input type="checkbox" id="grBundleEnabled" ${g.bundleEnabled ? 'checked' : ''} />
-              <span>Enable Cart Progress Bar ("Buy 2 → OFF | Buy 3+ → OFF")</span>
-            </label>
+          <div class="panel glass" style="padding:16px;border-radius:14px;border:1px solid rgba(99,102,241,0.28);">
+            <h3 style="margin:0 0 10px;font-size:15px;display:flex;align-items:center;gap:8px;"><i data-lucide="layers" style="color:#818cf8;width:18px;"></i> 1. Smart Combo &amp; Bundle Bar</h3>
+            ${renderGrowthToggleSwitch('grBundleEnabled', g.bundleEnabled, 'Enable Bundle Bar (Normal Packs Only)', 'window.saveGrowthBundle()')}
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px;">
               <div>
                 <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">2 Packs Discount (%)</label>
@@ -13494,13 +13638,10 @@ function renderGrowthManagementView(rawGrowth = {}, fullData = {}) {
             <button type="button" class="btn btn-primary" onclick="window.saveGrowthBundle()"><i data-lucide="save"></i> Save Bundle Rules</button>
           </div>
 
-          <!-- 4. ONE-CLICK CHECKOUT UPSELL -->
-          <div class="glass" style="padding:16px;border-radius:14px;border:1px solid rgba(16,185,129,0.28);">
+          <!-- 2. ONE-CLICK CHECKOUT UPSELL -->
+          <div class="panel glass" style="padding:16px;border-radius:14px;border:1px solid rgba(16,185,129,0.28);">
             <h3 style="margin:0 0 10px;font-size:15px;display:flex;align-items:center;gap:8px;"><i data-lucide="sparkles" style="color:#34d399;width:18px;"></i> 2. Checkout 1-Click Upsell Add-On</h3>
-            <label style="display:flex;align-items:center;gap:8px;margin-bottom:10px;font-size:13px;cursor:pointer;">
-              <input type="checkbox" id="grUpsellEnabled" ${g.upsellEnabled ? 'checked' : ''} />
-              <span>Show 1-Click Add-On Checkbox on Payment Screen</span>
-            </label>
+            ${renderGrowthToggleSwitch('grUpsellEnabled', g.upsellEnabled, 'Show 1-Click Bonus Add-On on Payment', 'window.saveGrowthUpsell()')}
             <div style="margin-bottom:10px;">
               <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">Upsell Pack</label>
               <select id="grUpsellProdId" class="input">
@@ -13525,121 +13666,240 @@ function renderGrowthManagementView(rawGrowth = {}, fullData = {}) {
             <button type="button" class="btn btn-primary" onclick="window.saveGrowthUpsell()"><i data-lucide="save"></i> Save Upsell Add-On</button>
           </div>
         </div>
-      </section>
 
-      <!-- 3. 24-HOUR FLASH DEAL + 1-CLICK TELEGRAM BROADCAST -->
-      <section class="panel glass" style="padding:18px;border:1px solid rgba(251,191,36,0.28);">
-        <div class="panel-head" style="margin-bottom:12px;">
-          <div>
-            <h3 class="section-title" style="display:flex;align-items:center;gap:8px;"><i data-lucide="zap" style="color:#fbbf24;"></i> 3. 24-Hour Flash Deal & 1-Click Bot Broadcast</h3>
-            <p class="section-subtitle">Status: <strong>${g.flashEnabled ? 'ACTIVE (' + flashRemaining + ')' : 'Paused'}</strong> · Shows live countdown strip on Storefront.</p>
+        <!-- 3. FLASH DEAL + TARGET BOT + BUTTON + AUTO-DELETE -->
+        <section class="panel glass gr-anim-in" style="padding:18px;border:1px solid rgba(251,191,36,0.28);">
+          <div class="panel-head" style="margin-bottom:12px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">
+            <div>
+              <h3 class="section-title" style="display:flex;align-items:center;gap:8px;margin:0;"><i data-lucide="zap" style="color:#fbbf24;"></i> 3. Flash Deal &amp; Smart Bot Broadcast</h3>
+              <p class="section-subtitle" style="margin:4px 0 0;">Status: <strong style="color:${g.flashEnabled ? '#34d399' : '#94a3b8'};">${g.flashEnabled ? 'ACTIVE (' + escapeHtml(flashRemaining) + ')' : 'Paused'}</strong> · Flash Deal active hone par Bundle &amp; Promo auto-band rahte hain.</p>
+            </div>
+            <button type="button" class="btn btn-primary" style="background:linear-gradient(135deg,#f59e0b,#ef4444);" onclick="window.sendFlashDealBroadcast()"><i data-lucide="send"></i> Send Flash Broadcast</button>
           </div>
-          <button type="button" class="btn btn-primary" style="background:linear-gradient(135deg,#f59e0b,#ef4444);" onclick="window.sendFlashDealBroadcast()"><i data-lucide="send"></i> Notify All Subscribers</button>
-        </div>
-        <label style="display:flex;align-items:center;gap:8px;margin-bottom:12px;font-size:13px;cursor:pointer;">
-          <input type="checkbox" id="grFlashEnabled" ${g.flashEnabled ? 'checked' : ''} />
-          <span>Enable Flash Deal Countdown Strip on Home Page</span>
-        </label>
-        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-bottom:12px;">
-          <div>
-            <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">Flash Pack #1</label>
-            <select id="grFlashP1" class="input"><option value="">-- Select Pack 1 --</option>${allProds.map(p => `<option value="${escapeHtml(p.id)}" ${p.id === g.flashProductIds[0] ? 'selected' : ''}>${escapeHtml(p.title || p.name || p.id)}</option>`).join('')}</select>
-          </div>
-          <div>
-            <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">Flash Pack #2</label>
-            <select id="grFlashP2" class="input"><option value="">-- Select Pack 2 --</option>${allProds.map(p => `<option value="${escapeHtml(p.id)}" ${p.id === g.flashProductIds[1] ? 'selected' : ''}>${escapeHtml(p.title || p.name || p.id)}</option>`).join('')}</select>
-          </div>
-          <div>
-            <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">Flash Pack #3</label>
-            <select id="grFlashP3" class="input"><option value="">-- Select Pack 3 --</option>${allProds.map(p => `<option value="${escapeHtml(p.id)}" ${p.id === g.flashProductIds[2] ? 'selected' : ''}>${escapeHtml(p.title || p.name || p.id)}</option>`).join('')}</select>
-          </div>
-          <div>
-            <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">Flash Discount (%)</label>
-            <input type="number" id="grFlashPct" class="input" min="5" max="90" value="${g.flashDiscountPct}" />
-          </div>
-          <div>
-            <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">Duration (Hours)</label>
-            <input type="number" id="grFlashHours" class="input" min="1" max="168" value="${g.flashDurationHours}" />
-          </div>
-        </div>
-        <button type="button" class="btn btn-primary" onclick="window.saveGrowthFlashDeal()"><i data-lucide="clock"></i> Save & Start Flash Timer</button>
-      </section>
 
-      <!-- 4. PROMO / COUPON CODE MANAGER -->
-      <section class="panel glass" style="padding:18px;border:1px solid rgba(236,72,153,0.28);">
-        <h3 style="margin:0 0 12px;font-size:15px;display:flex;align-items:center;gap:8px;"><i data-lucide="ticket" style="color:#f472b6;"></i> 4. Promo & Coupon Code Engine</h3>
-        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:12px;">
-          <div>
-            <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">Code (e.g. VIP20)</label>
-            <input type="text" id="grCouponCode" class="input" placeholder="VIP20" style="text-transform:uppercase;" />
-          </div>
-          <div>
-            <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">Discount Type</label>
-            <select id="grCouponType" class="input">
-              <option value="percent">Percent (%)</option>
-              <option value="flat">Flat (₹)</option>
-            </select>
-          </div>
-          <div>
-            <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">Value</label>
-            <input type="number" id="grCouponValue" class="input" min="1" value="15" />
-          </div>
-          <div>
-            <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">Min Order (₹)</label>
-            <input type="number" id="grCouponMin" class="input" min="0" value="0" />
-          </div>
-          <div>
-            <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">Max Users Limit (0=∞)</label>
-            <input type="number" id="grCouponMaxUses" class="input" min="0" value="10" placeholder="10" />
-          </div>
-          <div>
-            <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">Expiry (Optional)</label>
-            <input type="date" id="grCouponExp" class="input" />
-          </div>
-        </div>
-        <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
-          <label style="display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer;">
-            <input type="checkbox" id="grCouponWelcome" checked />
-            <span>Auto-share this coupon in Telegram Bot <code>/start</code> welcome message</span>
-          </label>
-          <button type="button" class="btn btn-primary" onclick="window.addGrowthCoupon()"><i data-lucide="plus"></i> Create Coupon</button>
-        </div>
+          ${renderGrowthToggleSwitch('grFlashEnabled', g.flashEnabled, 'Enable Flash Deal Countdown Strip on Storefront', 'window.saveGrowthFlashDeal()')}
 
-        <div style="display:flex;flex-direction:column;gap:8px;">
-          ${g.coupons.length ? g.coupons.map((c, idx) => {
-            const maxU = Number(c.maxUses || 0);
-            const usedU = Number(c.usedCount || 0);
-            const isLimitHit = maxU > 0 && usedU >= maxU;
-            const isExpired = c.expiresAt && (new Date(String(c.expiresAt) + 'T23:59:59').getTime() < Date.now());
-            return `
-            <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;padding:10px 12px;border-radius:10px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);">
-              <div>
-                <strong style="color:#f472b6;font-size:14px;">${escapeHtml(c.code)}</strong>
-                <span style="margin-left:8px;font-size:12px;color:#34d399;font-weight:700;">${c.type === 'flat' ? '₹' + c.value + ' OFF' : c.value + '% OFF'}</span>
-                ${c.minAmount ? `<span style="margin-left:8px;font-size:11px;color:var(--muted);">Min ₹${c.minAmount}</span>` : ''}
-                ${maxU > 0 ? `<span style="margin-left:8px;font-size:11px;padding:2px 6px;border-radius:5px;background:${isLimitHit ? 'rgba(239,68,68,0.18);color:#fca5a5;' : 'rgba(99,102,241,0.16);color:#a5b4fc;'}">${usedU}/${maxU} used${isLimitHit ? ' · Limit Reached' : ''}</span>` : `<span style="margin-left:8px;font-size:11px;color:var(--muted);">Used: ${usedU} (∞)</span>`}
-                ${c.expiresAt ? `<span style="margin-left:8px;font-size:11px;color:${isExpired ? '#fca5a5' : 'var(--muted)'};">${isExpired ? 'Expired: ' : 'Exp: '}${escapeHtml(c.expiresAt)}</span>` : ''}
-                ${c.shareInWelcome ? `<span style="margin-left:8px;font-size:10px;padding:2px 6px;border-radius:5px;background:rgba(56,189,248,0.15);color:#38bdf8;">Bot /start</span>` : ''}
-              </div>
-              <div style="display:flex;gap:8px;">
-                <button type="button" class="btn btn-ghost" onclick="window.toggleGrowthCoupon(${idx})">${c.active !== false ? 'Pause' : 'Activate'}</button>
-                <button type="button" class="btn btn-danger" onclick="window.deleteGrowthCoupon(${idx})">Delete</button>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin-bottom:12px;">
+            <div>
+              <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">Flash Pack #1</label>
+              <select id="grFlashP1" class="input"><option value="">-- Select Pack 1 --</option>${allProds.map(p => `<option value="${escapeHtml(p.id)}" ${p.id === g.flashProductIds[0] ? 'selected' : ''}>${escapeHtml(p.title || p.name || p.id)}</option>`).join('')}</select>
+            </div>
+            <div>
+              <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">Flash Pack #2</label>
+              <select id="grFlashP2" class="input"><option value="">-- Select Pack 2 --</option>${allProds.map(p => `<option value="${escapeHtml(p.id)}" ${p.id === g.flashProductIds[1] ? 'selected' : ''}>${escapeHtml(p.title || p.name || p.id)}</option>`).join('')}</select>
+            </div>
+            <div>
+              <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">Flash Pack #3</label>
+              <select id="grFlashP3" class="input"><option value="">-- Select Pack 3 --</option>${allProds.map(p => `<option value="${escapeHtml(p.id)}" ${p.id === g.flashProductIds[2] ? 'selected' : ''}>${escapeHtml(p.title || p.name || p.id)}</option>`).join('')}</select>
+            </div>
+            <div>
+              <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">Flash Discount (%)</label>
+              <input type="number" id="grFlashPct" class="input" min="5" max="90" value="${g.flashDiscountPct}" />
+            </div>
+            <div>
+              <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">Duration (Hours)</label>
+              <input type="number" id="grFlashHours" class="input" min="1" max="168" value="${g.flashDurationHours}" />
+            </div>
+          </div>
+
+          <!-- Bot Selector + Custom Button + Auto-Delete Config -->
+          <div style="padding:12px 14px;border-radius:12px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);margin-bottom:12px;">
+            <div style="font-size:12px;font-weight:800;color:#fbbf24;margin-bottom:8px;text-transform:uppercase;letter-spacing:0.4px;">Telegram Broadcast Settings</div>
+            <div style="margin-bottom:10px;">
+              <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:6px;">Select Target Bot(s):</label>
+              <div style="display:flex;flex-wrap:wrap;gap:8px;" id="grFlashBotPicker">
+                <label style="display:inline-flex;align-items:center;gap:6px;padding:6px 11px;border-radius:9px;background:rgba(99,102,241,0.14);border:1px solid rgba(99,102,241,0.32);font-size:12px;font-weight:700;cursor:pointer;">
+                  <input type="checkbox" class="gr-flash-bot-cb" value="all" ${isAllBots ? 'checked' : ''} onchange="if(this.checked){document.querySelectorAll('.gr-flash-bot-cb:not([value=all])').forEach(x=>x.checked=false);}" />
+                  <span>All Active Bots (${fleetBots.length || 1})</span>
+                </label>
+                ${fleetBots.map(b => {
+                  const bid = String(b.botId || b.id || b.username || '');
+                  const checked = !isAllBots && (selectedBots.includes(bid) || selectedBots.includes(String(b.id || '')) || selectedBots.includes(String(b.username || '')));
+                  return `
+                    <label style="display:inline-flex;align-items:center;gap:6px;padding:6px 11px;border-radius:9px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.12);font-size:12px;font-weight:700;cursor:pointer;">
+                      <input type="checkbox" class="gr-flash-bot-cb" value="${escapeHtml(bid)}" ${checked ? 'checked' : ''} onchange="if(this.checked){const a=document.querySelector('.gr-flash-bot-cb[value=all]');if(a)a.checked=false;}" />
+                      <span>@${escapeHtml(b.username || b.name || bid)}</span>
+                    </label>
+                  `;
+                }).join('')}
               </div>
             </div>
-          `;
-          }).join('') : '<div style="font-size:13px;color:var(--muted);">No promo coupons created yet. Create one like VIP15 or FIRST20 above!</div>'}
-        </div>
-      </section>
+
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-bottom:10px;">
+              <div>
+                <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">Telegram Button Text</label>
+                <input type="text" id="grFlashBtnText" class="input" value="${escapeHtml(g.flashBtnText)}" placeholder="⚡ Grab Flash Deal" />
+              </div>
+              <div>
+                <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">Button Link (Optional — blank = Open Store)</label>
+                <input type="text" id="grFlashBtnUrl" class="input" value="${escapeHtml(g.flashBtnUrl)}" placeholder="https://linkadda-online.onrender.com" />
+              </div>
+            </div>
+
+            <label style="display:flex;align-items:center;gap:8px;font-size:12.5px;cursor:pointer;color:var(--text);">
+              <input type="checkbox" id="grFlashAutoDelete" ${g.flashAutoDeleteBot ? 'checked' : ''} style="width:16px;height:16px;accent-color:#fbbf24;" />
+              <span><strong>Auto-Delete Bot Messages</strong> jab deal duration (${g.flashDurationHours}h) khatam ho jaye</span>
+            </label>
+          </div>
+
+          <button type="button" class="btn btn-primary" onclick="window.saveGrowthFlashDeal()"><i data-lucide="clock"></i> Save &amp; Start Flash Timer</button>
+        </section>
+
+        <!-- 4. PROMO / COUPON CODE MANAGER -->
+        <section class="panel glass gr-anim-in" style="padding:18px;border:1px solid rgba(236,72,153,0.28);">
+          <h3 style="margin:0 0 10px;font-size:15px;display:flex;align-items:center;gap:8px;"><i data-lucide="ticket" style="color:#f472b6;"></i> 4. Promo &amp; Coupon Code Engine</h3>
+          ${renderGrowthToggleSwitch('grCouponsEnabled', g.couponsEnabled, 'Enable Promo / Coupon Codes on Checkout (When no Flash/Bundle active)', 'window.toggleCouponsMasterEnabled(this.checked)')}
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:12px;">
+            <div>
+              <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">Code (e.g. VIP20)</label>
+              <input type="text" id="grCouponCode" class="input" placeholder="VIP20" style="text-transform:uppercase;" />
+            </div>
+            <div>
+              <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">Discount Type</label>
+              <select id="grCouponType" class="input">
+                <option value="percent">Percent (%)</option>
+                <option value="flat">Flat (₹)</option>
+              </select>
+            </div>
+            <div>
+              <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">Value</label>
+              <input type="number" id="grCouponValue" class="input" min="1" value="15" />
+            </div>
+            <div>
+              <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">Min Order (₹)</label>
+              <input type="number" id="grCouponMin" class="input" min="0" value="0" />
+            </div>
+            <div>
+              <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">Max Users Limit (0=∞)</label>
+              <input type="number" id="grCouponMaxUses" class="input" min="0" value="10" placeholder="10" />
+            </div>
+            <div>
+              <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">Expiry (Optional)</label>
+              <input type="date" id="grCouponExp" class="input" />
+            </div>
+          </div>
+          <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
+            <label style="display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer;">
+              <input type="checkbox" id="grCouponWelcome" checked />
+              <span>Auto-share this coupon in Telegram Bot <code>/start</code> welcome message</span>
+            </label>
+            <button type="button" class="btn btn-primary" onclick="window.addGrowthCoupon()"><i data-lucide="plus"></i> Create Coupon</button>
+          </div>
+
+          <div style="display:flex;flex-direction:column;gap:8px;">
+            ${g.coupons.length ? g.coupons.map((c, idx) => {
+              const maxU = Number(c.maxUses || 0);
+              const usedU = Number(c.usedCount || 0);
+              const isLimitHit = maxU > 0 && usedU >= maxU;
+              const isExpired = c.expiresAt && (new Date(String(c.expiresAt) + 'T23:59:59').getTime() < Date.now());
+              return `
+              <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;padding:10px 12px;border-radius:10px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);">
+                <div>
+                  <strong style="color:#f472b6;font-size:14px;">${escapeHtml(c.code)}</strong>
+                  <span style="margin-left:8px;font-size:12px;color:#34d399;font-weight:700;">${c.type === 'flat' ? '₹' + c.value + ' OFF' : c.value + '% OFF'}</span>
+                  ${c.minAmount ? `<span style="margin-left:8px;font-size:11px;color:var(--muted);">Min ₹${c.minAmount}</span>` : ''}
+                  ${maxU > 0 ? `<span style="margin-left:8px;font-size:11px;padding:2px 6px;border-radius:5px;background:${isLimitHit ? 'rgba(239,68,68,0.18);color:#fca5a5;' : 'rgba(99,102,241,0.16);color:#a5b4fc;'}">${usedU}/${maxU} used${isLimitHit ? ' · Limit Reached' : ''}</span>` : `<span style="margin-left:8px;font-size:11px;color:var(--muted);">Used: ${usedU} (∞)</span>`}
+                  ${c.expiresAt ? `<span style="margin-left:8px;font-size:11px;color:${isExpired ? '#fca5a5' : 'var(--muted)'};">${isExpired ? 'Expired: ' : 'Exp: '}${escapeHtml(c.expiresAt)}</span>` : ''}
+                  ${c.shareInWelcome ? `<span style="margin-left:8px;font-size:10px;padding:2px 6px;border-radius:5px;background:rgba(56,189,248,0.15);color:#38bdf8;">Bot /start</span>` : ''}
+                </div>
+                <div style="display:flex;gap:8px;">
+                  <button type="button" class="btn btn-ghost" onclick="window.toggleGrowthCoupon(${idx})">${c.active !== false ? 'Pause' : 'Activate'}</button>
+                  <button type="button" class="btn btn-danger" onclick="window.deleteGrowthCoupon(${idx})">Delete</button>
+                </div>
+              </div>
+            `;
+            }).join('') : '<div style="font-size:13px;color:var(--muted);">No promo coupons created yet. Create one like VIP15 or FIRST20 above!</div>'}
+          </div>
+        </section>
+      `}
     </div>
   `;
 }
+
+function readSelectedFlashBotIdsFromDom() {
+  const checked = Array.from(document.querySelectorAll('.gr-flash-bot-cb:checked')).map(el => el.value).filter(Boolean);
+  if (!checked.length || checked.includes('all')) return ['all'];
+  return checked;
+}
+
+window.setGrowthSubTab = function(tab) {
+  _growthSubTab = tab === 'history' ? 'history' : 'controls';
+  if (_growthSubTab === 'history') window.loadFlashDealHistory(true);
+  else renderView(ui.data || {});
+};
+
+window.loadFlashDealHistory = async function(forceRender = true) {
+  if (_flashHistoryState.loading) return;
+  _flashHistoryState.loading = true;
+  if (forceRender && _growthSubTab === 'history') renderView(ui.data || {});
+  try {
+    const headers = { ...(await getAdminAuthHeaders()) };
+    const res = await telegramApiFetch('/api/telegram/bot?action=flash-history', { headers });
+    const out = await res.json().catch(() => ({}));
+    if (res.ok && out.ok && Array.isArray(out.history)) {
+      _flashHistoryState.items = out.history;
+    }
+  } catch (_) {}
+  _flashHistoryState.loading = false;
+  _flashHistoryState.loaded = true;
+  if (ui.route === 'growth') renderView(ui.data || {});
+};
+
+window.deleteFlashDealCampaign = async function(campaignId) {
+  if (!campaignId) return;
+  if (!confirm('Is Flash Deal ke saare Telegram bot messages ko abhi delete karein?')) return;
+  try {
+    const headers = { 'Content-Type': 'application/json', ...(await getAdminAuthHeaders()) };
+    const res = await telegramApiFetch('/api/telegram/bot?action=delete-flash-campaign', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ campaignId })
+    });
+    const out = await res.json().catch(() => ({}));
+    if (res.ok && out.ok) {
+      if (Array.isArray(out.history)) _flashHistoryState.items = out.history;
+      showToast(`Deleted ${out.deletedCount || 0} bot message(s)!`, 'success');
+      renderView(ui.data || {});
+    } else {
+      showToast(out.error || 'Failed to delete bot messages', 'error');
+    }
+  } catch (err) {
+    showToast('Error: ' + err.message, 'error');
+  }
+};
+
+window.clearFlashDealHistory = async function() {
+  if (!confirm('Clear Flash Deal broadcast history log?')) return;
+  try {
+    const headers = { 'Content-Type': 'application/json', ...(await getAdminAuthHeaders()) };
+    const res = await telegramApiFetch('/api/telegram/bot?action=delete-flash-campaign', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ clearHistory: true })
+    });
+    const out = await res.json().catch(() => ({}));
+    if (res.ok && out.ok) {
+      _flashHistoryState.items = [];
+      showToast('Flash Deal history cleared!', 'info');
+      renderView(ui.data || {});
+    }
+  } catch (err) {
+    showToast('Error: ' + err.message, 'error');
+  }
+};
+
+window.toggleCouponsMasterEnabled = async function(enabled) {
+  const g = getDefaultGrowthConfig(ui.data?.growth_config || {});
+  g.couponsEnabled = Boolean(enabled);
+  await persistGrowthConfig(g, `Promo / Coupon Engine turned ${g.couponsEnabled ? 'ON' : 'OFF'}!`);
+};
 
 window.saveGrowthBundle = async function() {
   const g = getDefaultGrowthConfig(ui.data?.growth_config || {});
   g.bundleEnabled = Boolean(document.getElementById('grBundleEnabled')?.checked);
   g.bundle2Pct = Math.max(1, Math.min(80, Number(document.getElementById('grBundle2Pct')?.value || 10)));
   g.bundle3Pct = Math.max(1, Math.min(80, Number(document.getElementById('grBundle3Pct')?.value || 20)));
-  await persistGrowthConfig(g, 'Bundle discount rules saved!');
+  await persistGrowthConfig(g, `Bundle rules saved (${g.bundleEnabled ? 'ON' : 'OFF'})!`);
 };
 
 window.saveGrowthUpsell = async function() {
@@ -13649,7 +13909,7 @@ window.saveGrowthUpsell = async function() {
   g.upsellPriceINR = Math.max(1, Number(document.getElementById('grUpsellINR')?.value || 29));
   g.upsellPriceUSD = Math.max(0.5, Number(document.getElementById('grUpsellUSD')?.value || 1));
   g.upsellTagline = String(document.getElementById('grUpsellTagline')?.value || '').trim() || 'Add bonus pack at special price!';
-  await persistGrowthConfig(g, 'Checkout Upsell Add-On saved!');
+  await persistGrowthConfig(g, `Checkout Upsell saved (${g.upsellEnabled ? 'ON' : 'OFF'})!`);
 };
 
 window.saveGrowthFlashDeal = async function() {
@@ -13662,8 +13922,12 @@ window.saveGrowthFlashDeal = async function() {
   ].filter(Boolean);
   g.flashDiscountPct = Math.max(5, Math.min(90, Number(document.getElementById('grFlashPct')?.value || 30)));
   g.flashDurationHours = Math.max(1, Math.min(168, Number(document.getElementById('grFlashHours')?.value || 24)));
-  g.flashEndsAt = Date.now() + g.flashDurationHours * 3600000;
-  await persistGrowthConfig(g, '24h Flash Deal started & synced!');
+  g.flashTargetBotIds = readSelectedFlashBotIdsFromDom();
+  g.flashBtnText = String(document.getElementById('grFlashBtnText')?.value || '').trim() || '⚡ Grab Flash Deal';
+  g.flashBtnUrl = String(document.getElementById('grFlashBtnUrl')?.value || '').trim();
+  g.flashAutoDeleteBot = Boolean(document.getElementById('grFlashAutoDelete')?.checked);
+  g.flashEndsAt = g.flashEnabled ? (Date.now() + g.flashDurationHours * 3600000) : 0;
+  await persistGrowthConfig(g, g.flashEnabled ? `${g.flashDurationHours}h Flash Deal started & synced!` : 'Flash Deal paused!');
 };
 
 window.addGrowthCoupon = async function() {
@@ -13702,29 +13966,64 @@ window.deleteGrowthCoupon = async function(idx) {
 
 window.sendFlashDealBroadcast = async function() {
   const g = getDefaultGrowthConfig(ui.data?.growth_config || {});
+  const domIds = [
+    document.getElementById('grFlashP1')?.value || '',
+    document.getElementById('grFlashP2')?.value || '',
+    document.getElementById('grFlashP3')?.value || '',
+  ].filter(Boolean);
+  const flashIds = domIds.length ? domIds : g.flashProductIds;
+  const flashPct = Math.max(5, Math.min(90, Number(document.getElementById('grFlashPct')?.value || g.flashDiscountPct || 30)));
+  const flashHours = Math.max(1, Math.min(168, Number(document.getElementById('grFlashHours')?.value || g.flashDurationHours || 24)));
+  const targetBotIds = readSelectedFlashBotIdsFromDom();
+  const buttonText = String(document.getElementById('grFlashBtnText')?.value || g.flashBtnText || '').trim() || '⚡ Grab Flash Deal';
+  const buttonUrl = String(document.getElementById('grFlashBtnUrl')?.value || g.flashBtnUrl || '').trim();
+  const autoDelete = document.getElementById('grFlashAutoDelete') ? Boolean(document.getElementById('grFlashAutoDelete').checked) : g.flashAutoDeleteBot;
+  const autoDeleteSeconds = autoDelete ? flashHours * 3600 : 0;
+
   const prods = ui.data?.products || {};
-  const lines = g.flashProductIds.map(id => {
+  const flashProductsMeta = [];
+  const lines = flashIds.map(id => {
     const p = prods[id];
     if (!p) return null;
     const orig = Number(p.priceINR ?? p.price_inr ?? 0);
-    const disc = Math.max(1, Math.round(orig * (1 - g.flashDiscountPct / 100)));
-    return `🔥 <b>${escapeHtml(p.title || p.name)}</b> — <s>₹${orig}</s> <b>₹${disc}</b> (${g.flashDiscountPct}% OFF)`;
+    const disc = Math.max(1, Math.round(orig * (1 - flashPct / 100)));
+    flashProductsMeta.push({ id: p.id, title: p.title || p.name, orig, disc });
+    return `🔥 <b>${escapeHtml(p.title || p.name)}</b> — <s>₹${orig}</s> <b>₹${disc}</b> (${flashPct}% OFF)`;
   }).filter(Boolean);
+
   if (!lines.length) {
-    showToast('Select at least 1 Flash Deal pack & save first!', 'error');
+    showToast('Select at least 1 Flash Deal pack first!', 'error');
     return;
   }
-  const msg = `⚡ <b>FLASH DEAL LIVE (${g.flashDurationHours}H ONLY!)</b> ⚡\n\n${lines.join('\n')}\n\n⏳ Offer ends soon — tap Open Store below to grab yours!`;
+
+  const msg = `⚡ <b>FLASH DEAL LIVE (${flashHours}H ONLY!)</b> ⚡\n\n${lines.join('\n')}\n\n⏳ Offer ${autoDelete ? `auto-expires in ${flashHours}h` : 'ends soon'} — tap below to grab yours!`;
   try {
     const headers = { 'Content-Type': 'application/json', ...(await getAdminAuthHeaders()) };
     const res = await telegramApiFetch('/api/telegram/bot?action=broadcast-message', {
       method: 'POST',
       headers,
-      body: JSON.stringify({ message: msg, parseMode: 'HTML', targetBotId: 'all' })
+      body: JSON.stringify({
+        message: msg,
+        parseMode: 'HTML',
+        targetBotIds,
+        buttonText,
+        buttonUrl: buttonUrl || undefined,
+        autoDeleteSeconds,
+        flashCampaign: {
+          id: `flash_${Date.now()}`,
+          products: flashProductsMeta,
+          discountPct: flashPct,
+          durationHours: flashHours
+        }
+      })
     });
     const out = await res.json().catch(() => ({}));
     if (res.ok && out.ok !== false) {
-      showToast('Flash Deal alert broadcast sent to subscribers!', 'success');
+      if (out.campaign) {
+        _flashHistoryState.items = [out.campaign, ...(_flashHistoryState.items || [])].slice(0, 50);
+      }
+      showToast(`Flash Deal sent to ${out.sentCount || 0} subscriber(s)${autoDelete ? ` · Auto-deletes in ${flashHours}h` : ''}!`, 'success');
+      renderView(ui.data || {});
     } else {
       showToast(out.error || 'Broadcast failed', 'error');
     }

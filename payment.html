@@ -4351,6 +4351,12 @@ function captureBaseOrderSnapshot() {
 }
 
 function recalcCheckoutGrowthTotals() {
+  const { isFlashDeal, isBundleActive, bundlePct, couponsEnabled } = getCheckoutDiscountContext();
+  if (!couponsEnabled || isFlashDeal || isBundleActive) {
+    updateCheckoutCouponEligibilityUI();
+    return;
+  }
+
   captureBaseOrderSnapshot();
   if (!_baseOrderSnapshot) return;
   let inr = _baseOrderSnapshot.inr;
@@ -4407,6 +4413,55 @@ function recalcCheckoutGrowthTotals() {
   if (typeof renderUpiQr === 'function') renderUpiQr();
 }
 
+function getCheckoutDiscountContext() {
+  const params = new URLSearchParams(window.location.search || '');
+  const g = _payGrowthConfig || {};
+  const flashActive = Boolean(g.flashEnabled && Array.isArray(g.flashProductIds) && g.flashProductIds.length && (!g.flashEndsAt || Number(g.flashEndsAt) > Date.now()));
+  const flashSet = new Set((g.flashProductIds || []).map(x => String(x).trim().toLowerCase()));
+  const orderItems = Array.isArray(orderData?.items) ? orderData.items : [];
+  const hasFlashUrl = params.get('flash') === '1';
+  const hasFlashOrder = Boolean(orderData?.hasFlashDeal) || orderItems.some(it => Boolean(it?.isFlashDeal) || (flashActive && flashSet.has(String(it?.id || '').trim().toLowerCase())));
+  const singlePid = String(orderData?.productId || params.get('productId') || '').trim().toLowerCase();
+  const hasFlashSingle = Boolean(flashActive && singlePid && flashSet.has(singlePid));
+  const isFlashDeal = hasFlashUrl || hasFlashOrder || hasFlashSingle;
+  const bundlePct = Number(orderData?.bundleDiscountPct || params.get('bundle') || 0) || 0;
+  const isBundleActive = !isFlashDeal && bundlePct > 0;
+  const couponsEnabled = g.couponsEnabled !== false;
+  return { isFlashDeal, isBundleActive, bundlePct, couponsEnabled };
+}
+
+function updateCheckoutCouponEligibilityUI() {
+  const wrap = document.getElementById('couponWrap');
+  if (!wrap) return;
+  const { isFlashDeal, isBundleActive, bundlePct, couponsEnabled } = getCheckoutDiscountContext();
+  if (!couponsEnabled) {
+    wrap.style.display = 'none';
+    return;
+  }
+  wrap.style.display = 'block';
+  const inputRow = wrap.querySelector('#checkoutCouponInput')?.parentElement;
+  const fb = document.getElementById('couponFeedback');
+  if (isFlashDeal) {
+    _appliedCoupon = null;
+    if (inputRow) inputRow.style.display = 'none';
+    if (fb) {
+      fb.style.display = 'block';
+      fb.style.color = '#fbbf24';
+      fb.innerHTML = '<i class="fa-solid fa-bolt"></i> <strong>Flash Deal Price Active!</strong> Extra promo codes &amp; bundle discounts are not applicable on Flash Deals.';
+    }
+  } else if (isBundleActive) {
+    _appliedCoupon = null;
+    if (inputRow) inputRow.style.display = 'none';
+    if (fb) {
+      fb.style.display = 'block';
+      fb.style.color = '#34d399';
+      fb.innerHTML = `<i class="fa-solid fa-tags"></i> <strong>${bundlePct}% Bundle Discount Active!</strong> Promo codes cannot be combined with Bundle Deals.`;
+    }
+  } else {
+    if (inputRow) inputRow.style.display = 'flex';
+  }
+}
+
 async function initCheckoutGrowthWidgets() {
   try {
     const cached = localStorage.getItem('linkadda_growth_config_v1');
@@ -4428,6 +4483,8 @@ async function initCheckoutGrowthWidgets() {
       }
     }
   } catch (_) {}
+
+  updateCheckoutCouponEligibilityUI();
 
   const upsellCard = document.getElementById('upsellAddonCard');
   if (upsellCard && _payGrowthConfig?.upsellEnabled) {
@@ -4458,6 +4515,12 @@ window.applyCheckoutCoupon = async function() {
     return;
   }
 
+  const { isFlashDeal, isBundleActive, bundlePct, couponsEnabled } = getCheckoutDiscountContext();
+  if (!couponsEnabled || isFlashDeal || isBundleActive) {
+    updateCheckoutCouponEligibilityUI();
+    return;
+  }
+
   captureBaseOrderSnapshot();
   const fallbackDomInr = parseFloat(String(document.getElementById('detailAmount')?.textContent || document.getElementById('orderPriceINR')?.textContent || '').replace(/[^0-9.]/g, '')) || 0;
   const baseINR = _baseOrderSnapshot?.inr || Number(orderData.amountINRValue ?? orderData.rawINR ?? parseFloat(String(orderData.inr || '').replace(/[^0-9.]/g, ''))) || fallbackDomInr || 0;
@@ -4475,7 +4538,9 @@ window.applyCheckoutCoupon = async function() {
         code,
         orderId,
         visitorId,
-        amountINR: baseINR
+        amountINR: baseINR,
+        hasFlashDeal: isFlashDeal,
+        bundleDiscountPct: bundlePct
       })
     });
     const out = await res.json().catch(() => null);
