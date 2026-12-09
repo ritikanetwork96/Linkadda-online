@@ -117,9 +117,9 @@ export default async function handler(req, res) {
         d1RestFetch('/rest/v1/products?select=id,slug,title,price_inr,price_usd,original_price_inr,original_price_usd,rating,badge,image,images,gallery_images,status,category,display_order,created_at,updated_at,data&order=display_order.asc&limit=1000'),
         d1RestFetch('/rest/v1/categories?select=id,slug,name,image,badge,display_order,updated_at,data&order=display_order.asc&limit=500'),
         d1RestFetch('/rest/v1/orders?select=id,order_id,customer_name,customer_email,customer_phone,product_id,product_title,amount,currency,payment_method,payment_proof,utr,status,created_at,updated_at,data&order=created_at.desc&limit=500'),
-        d1RestFetch('/rest/v1/visitors?select=id,visitor_id,page,referrer,created_at,data&order=created_at.desc&limit=1000', { headers: { Prefer: 'count=exact' } }),
-        d1RestFetch('/rest/v1/events?select=id,event_type,product_id,product_title,visitor_id,created_at,data&event_type=neq.product_view&order=created_at.desc&limit=1000', { headers: { Prefer: 'count=exact' } }),
-        d1RestFetch('/rest/v1/events?select=id,event_type,product_id,product_title,visitor_id,created_at,data&event_type=eq.product_view&order=created_at.desc&limit=300'),
+        d1RestFetch('/rest/v1/visitors?select=id,visitor_id,page,referrer,created_at,data&order=created_at.desc&limit=500', { headers: { Prefer: 'count=exact' } }),
+        d1RestFetch('/rest/v1/events?select=id,event_type,product_id,product_title,visitor_id,created_at,data&event_type=neq.product_view&order=created_at.desc&limit=500', { headers: { Prefer: 'count=exact' } }),
+        d1RestFetch('/rest/v1/events?select=id,event_type,product_id,product_title,visitor_id,created_at,data&event_type=eq.product_view&order=created_at.desc&limit=150'),
         d1RestFetch('/rest/v1/site_settings?select=key,value,updated_at'),
       ]);
 

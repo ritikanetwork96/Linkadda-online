@@ -1281,10 +1281,15 @@ export async function recordBotUser(fromUser, source = 'bot_interaction', source
  * Fetch all real registered bot subscribers (Admins strictly filtered out)
  * Unifies local cache, Supabase site_settings, and all Telegram customers from Orders!
  */
-export async function getAllBotUsers() {
+let _botUsersMemCache = { ts: 0, list: null };
+
+export async function getAllBotUsers(force = false) {
   try {
-    // 1. Force sync bot fleet from Supabase so allBots is 100% up to date
-    await syncBotsFromSupabase(true).catch(() => {});
+    if (!force && _botUsersMemCache.list && (Date.now() - _botUsersMemCache.ts) < 120000) {
+      return _botUsersMemCache.list;
+    }
+    // 1. Sync bot fleet from Supabase (cached internally)
+    await syncBotsFromSupabase(false).catch(() => {});
 
     const store = readBotStore();
     const adminIds = new Set(getAdminChatIds());
@@ -1301,7 +1306,7 @@ export async function getAllBotUsers() {
       // 2. Discover all customers from orders table who provided Telegram User ID / Username (only query existing columns: id, order_id, created_at, status, data)
       const [settingsRes, ordersRes] = await Promise.all([
         fetch(`${url}/rest/v1/site_settings?key=eq.tg_bot_users&select=*`, { headers, signal: AbortSignal.timeout(4500) }).catch(() => null),
-        fetch(`${url}/rest/v1/orders?select=id,order_id,created_at,status,data&order=created_at.desc&limit=500`, { headers, signal: AbortSignal.timeout(4500) }).catch(() => null)
+        fetch(`${url}/rest/v1/orders?select=id,order_id,created_at,status,data&status=in.(approved,paid,completed)&order=created_at.desc&limit=200`, { headers, signal: AbortSignal.timeout(4500) }).catch(() => null)
       ]);
 
       let loadedRemoteCount = 0;
@@ -1335,6 +1340,8 @@ export async function getAllBotUsers() {
           for (const ord of orders) {
             const data = ord.data || {};
             const rawId = data.telegramUserId || data.telegram_user_id || data.telegramId || ord.telegram_user_id || '';
+            const ordStatus = String(ord.status || data.status || data.orderStatus || '').toLowerCase();
+            if (!['approved', 'paid', 'completed'].includes(ordStatus)) continue;
             const tgId = String(rawId).trim();
             const tgUser = (data.telegramUsername || data.telegram || '').replace('@', '').trim();
             const rawEmail = ord.customer_email || data.customerEmail || data.email || '';
@@ -1460,7 +1467,9 @@ export async function getAllBotUsers() {
         sourceBotIds: Object.keys(enrichedBots)
       };
     });
-    return users.sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0));
+    const sortedUsers = users.sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0));
+    _botUsersMemCache = { ts: Date.now(), list: sortedUsers };
+    return sortedUsers;
   } catch (err) {
     console.error('getAllBotUsers error:', err);
     return [];
@@ -4423,7 +4432,7 @@ export default async function handler(req, res) {
           username: order.telegramUsername || (order.data && (order.data.telegramUsername || order.data.telegram)) || '',
           first_name: order.customerName || order.name || (order.data && (order.data.customerName || order.data.name)) || 'Telegram Buyer',
           botId: orderBotId
-        }, 'order_checkout', orderBotId).catch(() => {});
+        }, 'mini_app', orderBotId).catch(() => {});
       }
       const notifyRes = await notifyAdminsNewOrder(order);
       return res.status(200).json(notifyRes);

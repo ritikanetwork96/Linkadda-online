@@ -1,6 +1,8 @@
 import { handleCors } from '../_utils.js';
 import { d1Run, d1GetSetting, d1SetSetting } from '../_d1.js';
 
+const _recentVisitorLogCache = new Map();
+
 export default async function handler(req, res) {
   if (handleCors(req, res, 'POST, GET, OPTIONS')) return;
 
@@ -12,6 +14,16 @@ export default async function handler(req, res) {
   const visitorId = String(data.visitorId || data.visitor_id || `vis_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`);
   const page = String(data.page || 'index');
   const source = String(data.source || (data.isTg ? 'mini_app' : 'website'));
+
+  // Deduplicate rapid repeat visitor logs for the same visitorId+page within 10 minutes
+  const visKey = `${visitorId}:${page}`;
+  const now = Date.now();
+  const prevVisTs = _recentVisitorLogCache.get(visKey) || 0;
+  if (now - prevVisTs < 600000) {
+    return res.status(200).json({ ok: true, deduplicated: true, visitorId, source });
+  }
+  if (_recentVisitorLogCache.size > 2000) _recentVisitorLogCache.clear();
+  _recentVisitorLogCache.set(visKey, now);
   const name = String(data.name || data.tgName || '').trim();
   const username = String(data.username || data.tgUsername || '').trim().replace(/^@/, '');
   const tgUserId = data.tgUserId ? String(data.tgUserId) : null;

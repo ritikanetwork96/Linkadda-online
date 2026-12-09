@@ -129,12 +129,12 @@ export function hydrateRow(table, row) {
 
 const SNAPSHOT_R2_KEY = '_internal/d1_snapshot.enc';
 const TABLE_CACHE_TTL_MS = {
-  products: 120000,
-  categories: 120000,
-  site_settings: 45000,
-  orders: 30000,
-  visitors: 60000,
-  events: 60000,
+  products: 600000,
+  categories: 600000,
+  site_settings: 300000,
+  orders: 120000,
+  visitors: 600000,
+  events: 600000,
 };
 
 const _readCache = new Map();
@@ -276,8 +276,10 @@ function ensureD1Indexes() {
   _indexesEnsured = true;
   const stmts = [
     'CREATE INDEX IF NOT EXISTS idx_events_type_created ON events(event_type, created_at DESC)',
+    'CREATE INDEX IF NOT EXISTS idx_events_created ON events(created_at DESC)',
     'CREATE INDEX IF NOT EXISTS idx_visitors_created ON visitors(created_at DESC)',
     'CREATE INDEX IF NOT EXISTS idx_orders_created ON orders(created_at DESC)',
+    'CREATE INDEX IF NOT EXISTS idx_orders_status_prod ON orders(status, product_id)',
     'CREATE INDEX IF NOT EXISTS idx_orders_utr ON orders(utr)',
     'CREATE INDEX IF NOT EXISTS idx_products_order ON products(display_order ASC)',
   ];
@@ -463,7 +465,11 @@ export async function d1Query(sql, params = [], opts = {}) {
   });
 
   const mutatedTable = detectMutatedTable(sql);
-  if (mutatedTable) invalidateD1Cache(mutatedTable);
+  // Append-only analytics inserts into events/visitors should NOT wipe read/count caches on every hit
+  const isAppendInsert = /^\s*INSERT\b/i.test(String(sql || ''));
+  if (mutatedTable && !(isAppendInsert && (mutatedTable === 'events' || mutatedTable === 'visitors'))) {
+    invalidateD1Cache(mutatedTable);
+  }
 
   if (Date.now() < _d1QuotaBlockedUntil && !opts.skipSnapshotFallback) {
     return await fallbackSnapshotQuery(sql, normalizedParams);
@@ -539,7 +545,8 @@ export async function syncStoreCacheToR2() {
   if (_syncInFlight) return _syncInFlight;
   _syncInFlight = (async () => {
     try {
-      const needMetricsRefresh = (Date.now() - _lastMetricsAt) > 600000;
+      const needMetricsRefresh = (Date.now() - _lastMetricsAt) > 3600000;
+      const metricsSinceIso = new Date(Date.now() - 30 * 86400000).toISOString();
       const [products, categories, settingRows, orderCounts, eventCounts] = await Promise.all([
         d1All('SELECT * FROM products ORDER BY display_order ASC, created_at ASC', [], 'products'),
         d1All('SELECT * FROM categories ORDER BY display_order ASC, created_at ASC', [], 'categories'),
@@ -548,7 +555,7 @@ export async function syncStoreCacheToR2() {
           PUBLIC_SETTING_KEYS
         ),
         needMetricsRefresh ? d1All(`SELECT product_id, COUNT(*) AS cnt FROM orders WHERE status IN ('approved','completed','paid') GROUP BY product_id`) : Promise.resolve(null),
-        needMetricsRefresh ? d1All(`SELECT product_id, event_type, COUNT(*) AS cnt FROM events GROUP BY product_id, event_type`) : Promise.resolve(null),
+        needMetricsRefresh ? d1All(`SELECT product_id, event_type, COUNT(*) AS cnt FROM events WHERE created_at >= ? GROUP BY product_id, event_type`, [metricsSinceIso]) : Promise.resolve(null),
       ]);
 
       const activeProducts = products.filter((p) => !p.status || p.status === 'active');
@@ -614,7 +621,7 @@ export async function syncStoreCacheToR2() {
       ]);
 
       const cfg = getR2Config();
-      if (Date.now() >= _d1QuotaBlockedUntil && (Date.now() - (_snapshotMem?.generatedAt || 0)) > 600000) {
+      if (Date.now() >= _d1QuotaBlockedUntil && (Date.now() - (_snapshotMem?.generatedAt || 0)) > 7200000) {
         refreshEncryptedSnapshotFromD1(products, categories).catch(() => {});
       }
       return {
@@ -636,24 +643,21 @@ export async function syncStoreCacheToR2() {
 async function refreshEncryptedSnapshotFromD1(preloadedProducts = null, preloadedCategories = null) {
   if (Date.now() < _d1QuotaBlockedUntil) return false;
   try {
-    const [products, categories, orders, siteSettings, visitors, nonViewEvents, viewEvents, visCntRow, evCntRow, nonViewCntRow] = await Promise.all([
+    const [products, categories, orders, siteSettings, visitors, nonViewEvents, viewEvents] = await Promise.all([
       preloadedProducts ? Promise.resolve(preloadedProducts) : d1All('SELECT * FROM products ORDER BY display_order ASC', [], 'products', { skipSnapshotFallback: true }),
       preloadedCategories ? Promise.resolve(preloadedCategories) : d1All('SELECT * FROM categories ORDER BY display_order ASC', [], 'categories', { skipSnapshotFallback: true }),
-      d1All('SELECT * FROM orders ORDER BY created_at DESC LIMIT 500', [], 'orders', { skipSnapshotFallback: true }),
+      d1All('SELECT * FROM orders ORDER BY created_at DESC LIMIT 300', [], 'orders', { skipSnapshotFallback: true }),
       d1All('SELECT key, value, updated_at FROM site_settings', [], null, { skipSnapshotFallback: true }),
-      d1All('SELECT * FROM visitors ORDER BY created_at DESC LIMIT 1500', [], 'visitors', { skipSnapshotFallback: true }),
-      d1All("SELECT * FROM events WHERE event_type != 'product_view' ORDER BY created_at DESC LIMIT 1000", [], 'events', { skipSnapshotFallback: true }),
-      d1All("SELECT * FROM events WHERE event_type = 'product_view' ORDER BY created_at DESC LIMIT 500", [], 'events', { skipSnapshotFallback: true }),
-      d1First('SELECT COUNT(*) AS cnt FROM visitors', [], null, { skipSnapshotFallback: true }),
-      d1First('SELECT COUNT(*) AS cnt FROM events', [], null, { skipSnapshotFallback: true }),
-      d1First("SELECT COUNT(*) AS cnt FROM events WHERE event_type != 'product_view'", [], null, { skipSnapshotFallback: true }),
+      d1All('SELECT * FROM visitors ORDER BY created_at DESC LIMIT 500', [], 'visitors', { skipSnapshotFallback: true }),
+      d1All("SELECT * FROM events WHERE event_type != 'product_view' ORDER BY created_at DESC LIMIT 500", [], 'events', { skipSnapshotFallback: true }),
+      d1All("SELECT * FROM events WHERE event_type = 'product_view' ORDER BY created_at DESC LIMIT 200", [], 'events', { skipSnapshotFallback: true }),
     ]);
     const snap = {
       generatedAt: Date.now(),
       totals: {
-        visitors: Number(visCntRow?.cnt) || visitors.length,
-        events: Number(evCntRow?.cnt) || (nonViewEvents.length + viewEvents.length),
-        nonViewEvents: Number(nonViewCntRow?.cnt) || nonViewEvents.length,
+        visitors: visitors.length,
+        events: nonViewEvents.length + viewEvents.length,
+        nonViewEvents: nonViewEvents.length,
       },
       tables: {
         products: products.map((r) => rawRowForSnapshot('products', r)),
@@ -993,7 +997,7 @@ export async function d1RestFetch(urlOrPath, options = {}) {
             const cntRow = await d1First(`SELECT COUNT(*) AS cnt FROM ${table} ${whereSql}`, params);
             totalCnt = Number(cntRow?.cnt) || rows.length;
           }
-          setCachedValue(_countCache, cntKey, totalCnt, 120000, table);
+          setCachedValue(_countCache, cntKey, totalCnt, 900000, table);
         }
         respHeaders['Content-Range'] = `0-${Math.max(0, rows.length - 1)}/${totalCnt}`;
       }

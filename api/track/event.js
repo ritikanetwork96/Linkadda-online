@@ -1,6 +1,8 @@
 import { handleCors } from '../_utils.js';
 import { d1Run } from '../_d1.js';
 
+const _recentProductViewCache = new Map();
+
 export default async function handler(req, res) {
   if (handleCors(req, res, 'POST, GET, OPTIONS')) return;
 
@@ -13,6 +15,18 @@ export default async function handler(req, res) {
   const productId = data.product_id || data.productId || '';
   const productTitle = data.product_title || data.productTitle || data.name || data.title || '';
   const visitorId = data.visitor_id || data.visitorId || '';
+
+  // Deduplicate high-volume product_view writes per visitor+product for 5 minutes to protect D1 quota
+  if (eventType === 'product_view' && visitorId && productId) {
+    const dedupKey = `${visitorId}:${productId}`;
+    const lastTs = _recentProductViewCache.get(dedupKey) || 0;
+    const now = Date.now();
+    if (now - lastTs < 300000) {
+      return res.status(200).json({ ok: true, success: true, deduplicated: true, eventType, productId });
+    }
+    if (_recentProductViewCache.size > 2000) _recentProductViewCache.clear();
+    _recentProductViewCache.set(dedupKey, now);
+  }
   const source = String(data.source || (data.isTg ? 'mini_app' : 'website'));
   const name = String(data.name || data.tgName || '').trim();
   const username = String(data.username || data.tgUsername || '').trim().replace(/^@/, '');
