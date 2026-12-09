@@ -40,13 +40,10 @@ export function unmarkOrderDeleted(id) {
 
 function loadCachedStore() {
   const initial = {
-    hero: {},
     categories: {},
     products: {},
     events: {},
     banner: {},
-    faq: {},
-    testimonials: {},
     settings: {},
     payment: {},
     orders: {},
@@ -61,7 +58,7 @@ function loadCachedStore() {
   try {
     const preCatalog = (typeof window !== 'undefined' && window.__preloadedCatalog) ? window.__preloadedCatalog : null;
     if (preCatalog && typeof preCatalog === 'object') {
-      ['products', 'categories', 'banner', 'hero', 'faq', 'testimonials'].forEach((k) => {
+      ['products', 'categories', 'banner'].forEach((k) => {
         if (preCatalog[k] && typeof preCatalog[k] === 'object' && Object.keys(preCatalog[k]).length > 0) {
           initial[k] = { ...preCatalog[k] };
         }
@@ -186,9 +183,6 @@ function syncWebsiteCache() {
     if (STORE.settings) {
       try { localStorage.setItem('linkadda_payment_settings', JSON.stringify(STORE.settings)); } catch (_) {}
     }
-    if (STORE.faq) {
-      try { localStorage.setItem('linkadda_cached_faq', JSON.stringify(STORE.faq)); } catch (_) {}
-    }
   } catch (_) {}
 }
 
@@ -218,10 +212,7 @@ function saveStoreCache() {
       const updatedCache = {
         settings: STORE.settings || {},
         payment: STORE.payment || {},
-        hero: STORE.hero || {},
         banner: STORE.banner || {},
-        faq: STORE.faq || {},
-        testimonials: STORE.testimonials || {},
         categories: cachedCategories,
         products: cachedProducts,
         orders: STORE.orders || {},
@@ -521,14 +512,14 @@ export async function bootstrapAdminStore(force = false) {
         STORE.visitors = nextVis;
       }
 
-      // Site settings (hero, banner, settings, payment, customers, media + Telegram settings cache)
+      // Site settings (banner, settings, payment, customers, media + Telegram settings cache)
       if (Array.isArray(boot.siteSettings)) {
         if (typeof window !== 'undefined') {
           window.__adminBootSiteSettings = boot.siteSettings;
           window.dispatchEvent(new CustomEvent('linkadda:boot-settings', { detail: boot.siteSettings }));
         }
         boot.siteSettings.forEach((row) => {
-          if (['hero', 'banner', 'settings', 'payment', 'customers', 'media', 'faq', 'testimonials', 'reviews', 'growth_config'].includes(row.key) && row.value && typeof row.value === 'object') {
+          if (['banner', 'settings', 'payment', 'customers', 'media', 'reviews', 'growth_config'].includes(row.key) && row.value && typeof row.value === 'object') {
             STORE[row.key] = row.value;
           }
         });
@@ -570,7 +561,7 @@ export async function syncAllFromFirebase(force = false) {
   lastSyncFirebaseTime = now;
 
   try {
-    const targets = ['products', 'categories', 'customers', 'payment', 'settings', 'media', 'hero', 'banner', 'growth_config'];
+    const targets = ['products', 'categories', 'customers', 'payment', 'settings', 'media', 'banner', 'growth_config'];
 
     // Direct D1 REST Hydration (orders, visitors, events are handled exclusively by syncOrdersEventsVisitors)
     let token = null;
