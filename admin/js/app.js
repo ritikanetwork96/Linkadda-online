@@ -13981,14 +13981,28 @@ window.sendFlashDealBroadcast = async function() {
   const autoDeleteSeconds = autoDelete ? flashHours * 3600 : 0;
 
   const prods = ui.data?.products || {};
+  const resolveAdminProdINR = (p) => {
+    if (!p) return 0;
+    const candidates = [p.priceINR, p.price_inr, p.data?.priceINR, p.data?.price_inr, p.price, p.tiers?.[0]?.priceINR, p.tiers?.[0]?.price_inr, p.tiers?.[0]?.price];
+    for (const raw of candidates) {
+      if (raw !== undefined && raw !== null && raw !== '') {
+        const num = parseFloat(String(raw).replace(/[^0-9.]/g, ''));
+        if (Number.isFinite(num) && num > 0) return Math.round(num);
+      }
+    }
+    return 0;
+  };
   const flashProductsMeta = [];
   const lines = flashIds.map(id => {
     const p = prods[id];
     if (!p) return null;
-    const orig = Number(p.priceINR ?? p.price_inr ?? 0);
-    const disc = Math.max(1, Math.round(orig * (1 - flashPct / 100)));
+    const orig = resolveAdminProdINR(p);
+    const disc = orig > 0 ? Math.max(1, Math.round(orig * (1 - flashPct / 100))) : 0;
     flashProductsMeta.push({ id: p.id, title: p.title || p.name, orig, disc });
-    return `🔥 <b>${escapeHtml(p.title || p.name)}</b> — <s>₹${orig}</s> <b>₹${disc}</b> (${flashPct}% OFF)`;
+    if (orig > 0) {
+      return `🔥 <b>${escapeHtml(p.title || p.name)}</b> — <s>₹${orig}</s> <b>₹${disc}</b> (${flashPct}% OFF)`;
+    }
+    return `🔥 <b>${escapeHtml(p.title || p.name)}</b> — <b>Special Flash Offer (${flashPct}% OFF)</b>`;
   }).filter(Boolean);
 
   if (!lines.length) {

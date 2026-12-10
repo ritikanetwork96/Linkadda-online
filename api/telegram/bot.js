@@ -3229,6 +3229,21 @@ export async function broadcastCustomMessage({ message, photo, buttonText, butto
             if (msgRes && msgRes.ok) {
               delivered = true;
               deliveredMessageId = msgRes.result?.message_id || null;
+            } else if (replyMarkup && cleanBtnText && cleanBtnUrl) {
+              // Fallback to standard URL button if web_app button is rejected by Telegram (e.g. group/channel chat)
+              const urlFallbackMarkup = { inline_keyboard: [[{ text: cleanBtnText, url: cleanBtnUrl }]] };
+              const retryRes = await callTelegram('sendMessage', {
+                chat_id: chatId,
+                text: cleanMsg,
+                parse_mode: 'HTML',
+                reply_markup: urlFallbackMarkup
+              }, currentBot.token).catch(() => null);
+              if (retryRes && retryRes.ok) {
+                delivered = true;
+                deliveredMessageId = retryRes.result?.message_id || null;
+              } else if (sampleErrors.length < 5) {
+                sampleErrors.push(`${chatId} (@${currentBot.username}): ${msgRes?.description || 'failed'}`);
+              }
             } else if (sampleErrors.length < 5) {
               sampleErrors.push(`${chatId} (@${currentBot.username}): ${msgRes?.description || 'failed'}`);
             }

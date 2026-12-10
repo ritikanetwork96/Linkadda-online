@@ -2413,29 +2413,97 @@
         .flash-deal-wrap {
           border-radius: 20px;
           padding: 14px;
-          background: linear-gradient(135deg, rgba(245, 158, 11, 0.12) 0%, rgba(244, 63, 94, 0.10) 55%, rgba(124, 58, 237, 0.12) 100%);
-          border: 1px solid rgba(251, 191, 36, 0.3);
+          background: linear-gradient(135deg, rgba(245, 158, 11, 0.14) 0%, rgba(244, 63, 94, 0.11) 55%, rgba(124, 58, 237, 0.12) 100%);
+          border: 1px solid rgba(251, 191, 36, 0.34);
           animation: flashBorderPulse 3.2s ease-in-out infinite;
+          box-sizing: border-box;
+        }
+        [data-theme="light"] .flash-deal-wrap {
+          background: linear-gradient(145deg, #fffbeb 0%, #fff1f2 55%, #f5f3ff 100%);
+          border: 1.5px solid rgba(245, 158, 11, 0.38);
+          box-shadow: 0 12px 30px rgba(245, 158, 11, 0.12);
         }
         .flash-deal-head {
           display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-bottom: 12px;
         }
         .flash-deal-timer {
-          display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: 999px;
-          background: rgba(244, 63, 94, 0.18); border: 1px solid rgba(244, 63, 94, 0.4);
+          display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 999px;
+          background: rgba(244, 63, 94, 0.18); border: 1px solid rgba(244, 63, 94, 0.42);
           color: #fda4af; font-size: 12px; font-weight: 800; letter-spacing: 0.4px;
+          font-variant-numeric: tabular-nums;
+        }
+        [data-theme="light"] .flash-deal-timer {
+          background: rgba(225, 29, 72, 0.12);
+          border-color: rgba(225, 29, 72, 0.34);
+          color: #be123c;
         }
         .flash-deal-grid {
           display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px;
         }
         .flash-deal-card {
           display: flex; align-items: center; gap: 11px; padding: 10px; border-radius: 14px;
-          background: rgba(15, 14, 28, 0.85); border: 1px solid rgba(255, 255, 255, 0.1);
+          background: rgba(15, 14, 28, 0.88); border: 1px solid rgba(255, 255, 255, 0.1);
           animation: flashCardIn 0.35s cubic-bezier(0.22,1,0.36,1) both;
-          transition: transform 0.2s ease, border-color 0.2s ease;
+          transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
         }
         .flash-deal-card:hover { transform: translateY(-2px); border-color: rgba(251, 191, 36, 0.45); }
-        [data-theme="light"] .flash-deal-card { background: rgba(255, 255, 255, 0.94); border-color: rgba(245, 158, 11, 0.28); }
+        [data-theme="light"] .flash-deal-card {
+          background: #ffffff;
+          border-color: rgba(245, 158, 11, 0.28);
+          box-shadow: 0 4px 14px rgba(15, 23, 42, 0.05);
+        }
+        .flash-deal-price { font-size: 15px; font-weight: 900; color: #34d399; }
+        [data-theme="light"] .flash-deal-price { color: #059669; }
+        .flash-deal-orig { font-size: 11px; color: #94a3b8; }
+        [data-theme="light"] .flash-deal-orig { color: #64748b; }
+        .flash-deal-pct-badge {
+          font-size: 10px; font-weight: 800; padding: 2px 7px; border-radius: 6px;
+          background: rgba(244, 63, 94, 0.2); color: #fda4af; border: 1px solid rgba(244, 63, 94, 0.3);
+        }
+        [data-theme="light"] .flash-deal-pct-badge {
+          background: rgba(225, 29, 72, 0.11); color: #be123c; border-color: rgba(225, 29, 72, 0.26);
+        }
+        .flash-deal-add-btn {
+          flex: 1; padding: 6px 8px; border-radius: 9px;
+          border: 1px solid rgba(99, 102, 241, 0.45); background: rgba(99, 102, 241, 0.16);
+          color: #c7d2fe; font-size: 11.5px; font-weight: 800; cursor: pointer;
+          display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+          transition: transform 0.15s ease, background 0.15s ease;
+        }
+        .flash-deal-add-btn:active { transform: scale(0.96); }
+        [data-theme="light"] .flash-deal-add-btn {
+          border-color: rgba(79, 70, 229, 0.32); background: rgba(79, 70, 229, 0.10); color: #4338ca;
+        }
+        .flash-deal-grab-btn {
+          flex: 1; text-align: center; padding: 6px 8px; border-radius: 9px;
+          background: linear-gradient(135deg, #f59e0b, #ef4444);
+          color: #ffffff !important; font-size: 11.5px; font-weight: 800; text-decoration: none;
+          display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+          box-shadow: 0 4px 12px rgba(239, 68, 68, 0.28);
+          transition: transform 0.15s ease, filter 0.15s ease;
+        }
+        .flash-deal-grab-btn:active { transform: scale(0.96); }
+        .flash-deal-bundle-bar {
+          margin-top: 12px; padding: 11px 12px; border-radius: 14px;
+          background: rgba(15, 14, 28, 0.72); border: 1px solid rgba(251, 191, 36, 0.34);
+          display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;
+        }
+        [data-theme="light"] .flash-deal-bundle-bar {
+          background: #ffffff; border-color: rgba(245, 158, 11, 0.36);
+          box-shadow: 0 6px 18px rgba(245, 158, 11, 0.1);
+        }
+        .flash-deal-bundle-actions {
+          display: flex; align-items: center; gap: 8px; flex: 1; justify-content: flex-end; min-width: 210px;
+        }
+        .flash-deal-buyall-btn {
+          padding: 8px 14px; border-radius: 10px; border: none;
+          background: linear-gradient(135deg, #e11d48 0%, #f59e0b 100%);
+          color: #ffffff; font-size: 12px; font-weight: 850; cursor: pointer;
+          display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+          box-shadow: 0 6px 16px rgba(225, 29, 72, 0.3);
+          white-space: nowrap;
+        }
+        .flash-deal-buyall-btn:active { transform: scale(0.97); }
         .bundle-progress-card {
           padding: 11px 12px; border-radius: 14px; margin-bottom: 12px;
           background: linear-gradient(135deg, rgba(99, 102, 241, 0.14), rgba(236, 72, 153, 0.12));
@@ -8428,15 +8496,24 @@
     }
 
     const activeCurr = (typeof window.getStoreCurrency === 'function') ? window.getStoreCurrency() : 'INR';
+    let bundleOrigINR = 0, bundleDiscINR = 0, bundleOrigUSD = 0, bundleDiscUSD = 0;
+    const flashCartItems = [];
+
     const cardsHtml = flashProds.map((p, i) => {
       const media = (typeof resolveMediaList === 'function') ? resolveMediaList(p) : { images: [] };
       const imgUrl = (media && media.images && media.images[0]) || p.image || p.thumbnail || '';
       const { inr, usd } = resolveProductPrice(p);
       const discINR = Math.max(1, Math.round(inr * (1 - flashPct / 100)));
       const discUSD = Math.max(1, Number((usd * (1 - flashPct / 100)).toFixed(2)));
+      bundleOrigINR += inr;
+      bundleDiscINR += discINR;
+      bundleOrigUSD = Number((bundleOrigUSD + usd).toFixed(2));
+      bundleDiscUSD = Number((bundleDiscUSD + discUSD).toFixed(2));
+      flashCartItems.push({ id: p.id, name: p.title || p.name, tier: '', inr: discINR, usd: discUSD, img: imgUrl, isFlashDeal: true });
+
       const priceHtml = activeCurr === 'USD'
-        ? `<span style="font-size:15px;font-weight:900;color:#34d399;">$${discUSD}</span> <s style="font-size:11px;color:#94a3b8;">$${usd}</s>`
-        : `<span style="font-size:15px;font-weight:900;color:#34d399;">₹${discINR}</span> <s style="font-size:11px;color:#94a3b8;">₹${inr}</s>`;
+        ? `<span class="flash-deal-price">$${discUSD}</span> <s class="flash-deal-orig">$${usd}</s>`
+        : `<span class="flash-deal-price">₹${discINR}</span> <s class="flash-deal-orig">₹${inr}</s>`;
       const payHrefBase = (typeof normalizeCheckoutUrl === 'function')
         ? normalizeCheckoutUrl('payment.html', { id: p.id, title: p.title || p.name, inr: discINR, usd: discUSD })
         : `payment.html?productId=${encodeURIComponent(p.id)}&name=${encodeURIComponent(p.title || p.name)}&inr=${discINR}&usd=${discUSD}`;
@@ -8451,16 +8528,44 @@
             <div onclick="window.openFkProductPage && window.openFkProductPage('${esc(p.id)}')" style="font-size:13px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;">${esc(p.title || p.name)}</div>
             <div style="margin-top:3px;display:flex;align-items:center;gap:6px;">
               ${priceHtml}
-              <span style="font-size:10px;font-weight:800;padding:1px 6px;border-radius:6px;background:rgba(244,63,94,0.2);color:#fda4af;">-${flashPct}%</span>
+              <span class="flash-deal-pct-badge">-${flashPct}%</span>
             </div>
-            <div style="margin-top:6px;display:flex;gap:6px;">
-              <button type="button" onclick="window.addToCart && window.addToCart({id:'${esc(p.id)}',name:'${esc(p.title || p.name)}',tier:'',inr:${discINR},usd:${discUSD},img:'${esc(imgUrl)}',isFlashDeal:true})" style="flex:1;padding:5px 8px;border-radius:8px;border:1px solid rgba(99,102,241,0.4);background:rgba(99,102,241,0.16);color:#c7d2fe;font-size:11px;font-weight:700;cursor:pointer;"><i class="fa-solid fa-cart-plus"></i> Add</button>
-              <a href="${payHref}" onclick="window.handleCardBuyNow && window.handleCardBuyNow(event, this, '${payHref}')" style="flex:1;text-align:center;padding:5px 8px;border-radius:8px;background:linear-gradient(135deg,#f59e0b,#ef4444);color:#fff;font-size:11px;font-weight:800;text-decoration:none;"><i class="fa-solid fa-bolt"></i> Grab</a>
+            <div style="margin-top:7px;display:flex;gap:6px;">
+              <button type="button" class="flash-deal-add-btn" onclick="window.addToCart && window.addToCart({id:'${esc(p.id)}',name:'${esc(p.title || p.name)}',tier:'',inr:${discINR},usd:${discUSD},img:'${esc(imgUrl)}',isFlashDeal:true})"><i class="fa-solid fa-cart-plus"></i> Add</button>
+              <a href="${payHref}" class="flash-deal-grab-btn" onclick="window.handleCardBuyNow && window.handleCardBuyNow(event, this, '${payHref}')"><i class="fa-solid fa-bolt"></i> Grab</a>
             </div>
           </div>
         </div>
       `;
     }).join('');
+
+    window.__currentFlashPackItems = flashCartItems;
+    window.addAllFlashPacksToCart = function(goCheckout = false) {
+      const items = window.__currentFlashPackItems || [];
+      if (!items.length || typeof window.addToCart !== 'function') return;
+      items.forEach(it => window.addToCart(it));
+      if (goCheckout && typeof checkoutCart === 'function') {
+        checkoutCart();
+      } else if (typeof window.openCartDrawer === 'function') {
+        window.openCartDrawer();
+      }
+    };
+
+    const allPriceHtml = activeCurr === 'USD'
+      ? `<span class="flash-deal-price">$${bundleDiscUSD}</span> <s class="flash-deal-orig">$${bundleOrigUSD}</s>`
+      : `<span class="flash-deal-price">₹${bundleDiscINR}</span> <s class="flash-deal-orig">₹${bundleOrigINR}</s>`;
+    const bundleBarHtml = flashProds.length > 1 ? `
+      <div class="flash-deal-bundle-bar">
+        <div>
+          <div style="font-size:12px;font-weight:800;">⚡ Buy All ${flashProds.length} Flash Packs Together</div>
+          <div style="display:flex;align-items:center;gap:6px;margin-top:2px;">${allPriceHtml} <span class="flash-deal-pct-badge">Save ${flashPct}%</span></div>
+        </div>
+        <div class="flash-deal-bundle-actions">
+          <button type="button" class="flash-deal-add-btn" style="flex:0 0 auto;padding:8px 12px;" onclick="window.addAllFlashPacksToCart(false)"><i class="fa-solid fa-cart-plus"></i> Add All</button>
+          <button type="button" class="flash-deal-buyall-btn" onclick="window.addAllFlashPacksToCart(true)"><i class="fa-solid fa-bolt"></i> Buy All ${flashProds.length}</button>
+        </div>
+      </div>
+    ` : '';
 
     el.innerHTML = `
       <div class="flash-deal-wrap">
@@ -8475,6 +8580,7 @@
           <div class="flash-deal-timer" id="flashDealTimerPill"><i class="fa-regular fa-clock"></i> <span id="flashDealCountdown">--:--:--</span></div>
         </div>
         <div class="flash-deal-grid">${cardsHtml}</div>
+        ${bundleBarHtml}
       </div>
     `;
     el.style.display = 'block';
