@@ -1262,28 +1262,81 @@ export function recentActivity(limit = 12) {
     if (value.includes('payment')) return 'Checkout / Payment';
     return page || 'Visit';
   };
-  const orders = recentOrders(limit).map((item) => ({
-    type: 'order',
-    title: item.package || item.title || item.product_title || 'Order',
-    meta: item.status || 'pending',
-    timestamp: Number(item.timestamp) || (item.created_at ? new Date(item.created_at).getTime() : Date.now()),
-  }));
-  const events = listCollection('events')
-    .map((item) => ({
-      type: item.type || item.eventType || item.event_type || 'event',
-      title: item.product_title || item.productTitle || item.package || item.title || item.label || 'Order Click',
-      meta: item.page || item.source || item.path || 'index',
+  const allVisitors = listCollection('visitors') || [];
+  const visMap = new Map();
+  allVisitors.forEach((v) => {
+    if (!v) return;
+    const vd = v.data || {};
+    const vid = String(v.visitor_id || v.visitorId || '').trim();
+    if (!vid) return;
+    const name = String(v.name || vd.name || vd.tgName || '').trim();
+    const username = String(v.username || vd.username || vd.tgUsername || '').replace(/^@/, '').trim();
+    const tgUserId = String(v.tgUserId || vd.tgUserId || '').trim();
+    const source = String(v.source || vd.source || '').trim();
+    const prev = visMap.get(vid);
+    if (!prev || (!prev.username && username) || (!prev.name && name)) {
+      visMap.set(vid, { name, username, tgUserId, source });
+    }
+  });
+
+  const resolveActor = (item, fallbackData = {}) => {
+    const d = item.data || fallbackData || {};
+    const vid = String(item.visitor_id || item.visitorId || d.visitorId || d.visitor_id || '').trim();
+    const visInfo = vid ? (visMap.get(vid) || {}) : {};
+    const userName = String(item.customer_name || item.customerName || item.name || d.customerName || d.name || d.tgName || visInfo.name || '').trim();
+    const userHandle = String(item.telegramUsername || item.username || d.telegramUsername || d.username || d.tgUsername || visInfo.username || '').replace(/^@/, '').trim();
+    const tgUserId = String(item.telegramUserId || item.tgUserId || d.telegramUserId || d.tgUserId || visInfo.tgUserId || '').trim();
+    const source = String(item.source || d.source || visInfo.source || (tgUserId ? 'mini_app' : '')).trim();
+    return { userName, userHandle, tgUserId, visitorId: vid, source };
+  };
+
+  const orders = recentOrders(limit).map((item) => {
+    const actor = resolveActor(item);
+    return {
+      type: 'order',
+      title: item.package || item.title || item.product_title || item.productName || 'Order',
+      meta: item.status || 'pending',
+      status: item.status || 'pending',
+      amount: item.amount || item.amountINR || '',
+      ...actor,
       timestamp: Number(item.timestamp) || (item.created_at ? new Date(item.created_at).getTime() : Date.now()),
-    }))
+    };
+  });
+
+  const events = listCollection('events')
+    .map((item) => {
+      const d = item.data || {};
+      const evType = String(item.type || item.eventType || item.event_type || d.eventType || 'event').trim();
+      const rawTitle = String(item.product_title || item.productTitle || d.productTitle || item.package || item.title || item.label || '').trim();
+      const fallbackTitle = evType === 'product_view' ? 'Viewed Product'
+        : (evType === 'product_like' ? 'Liked Pack'
+          : (evType === 'cart_add' ? 'Added to Cart'
+            : (evType === 'order_click' ? 'Clicked Buy / Order' : 'Store Event')));
+      const actor = resolveActor(item, d);
+      return {
+        type: evType,
+        title: rawTitle || fallbackTitle,
+        page: item.page || d.page || 'index',
+        meta: item.page || d.page || actor.source || 'index',
+        ...actor,
+        timestamp: Number(item.timestamp) || (item.created_at ? new Date(item.created_at).getTime() : Date.now()),
+      };
+    })
     .sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0))
     .slice(0, limit);
-  const visitors = listCollection('visitors')
-    .map((item) => ({
-      type: 'visitor',
-      title: prettyPage(item.page),
-      meta: item.date || (item.created_at ? String(item.created_at).slice(0, 10) : ''),
-      timestamp: Number(item.timestamp) || (item.created_at ? new Date(item.created_at).getTime() : Date.now()),
-    }))
+
+  const visitors = allVisitors
+    .map((item) => {
+      const actor = resolveActor(item);
+      return {
+        type: 'visitor',
+        title: prettyPage(item.page),
+        page: item.page || 'index',
+        meta: item.date || (item.created_at ? String(item.created_at).slice(0, 10) : ''),
+        ...actor,
+        timestamp: Number(item.timestamp) || (item.created_at ? new Date(item.created_at).getTime() : Date.now()),
+      };
+    })
     .sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0))
     .slice(0, limit);
   return [...orders, ...events, ...visitors]

@@ -5145,42 +5145,178 @@ function renderCompactStatCard(label, value, note, icon, tone = 'primary') {
   `;
 }
 
-function renderNotificationsPanel(summary = summarizeDashboard()) {
-  const activity = recentActivity(12);
-  return `
-    <div class="panel-head">
-      <div>
-        <h2 class="section-title">Live Alerts</h2>
-        <p class="section-subtitle">Recent visitors, click events, and order updates from the site.</p>
-      </div>
-      <button class="btn btn-ghost" data-close-modal type="button"><i data-lucide="x"></i></button>
-    </div>
-    <div class="notification-summary">
-      <div class="summary-card">
-        <span>${escapeHtml(summary.range)} Visitors</span>
-        <strong>${escapeHtml(String(summary.visitors))}</strong>
-      </div>
-      <div class="summary-card">
-        <span>Order Clicks</span>
-        <strong>${escapeHtml(String(summary.clicks))}</strong>
-      </div>
-      <div class="summary-card">
-        <span>Orders</span>
-        <strong>${escapeHtml(String(summary.orders))}</strong>
-      </div>
-    </div>
-    <div class="timeline-list notification-list">
-      ${activity.length ? activity.map((item) => `
-        <div class="timeline-item">
-          <div class="timeline-dot"><i data-lucide="${escapeHtml(getActivityIcon(item.type))}"></i></div>
-          <div>
-            <strong>${escapeHtml(item.title)}</strong>
-            <div class="meta">${escapeHtml(item.type)} - ${escapeHtml(item.meta || 'live')} - ${escapeHtml(formatDateTime(item.timestamp))}</div>
+let _alertsFilter = 'all';
+let _alertsSearch = '';
+
+window.setAlertsFilter = function(f) {
+  _alertsFilter = f || 'all';
+  renderView(ui.data || {});
+};
+
+window.setAlertsSearch = function(val) {
+  _alertsSearch = String(val || '');
+  const listEl = document.getElementById('alertsFullFeedList');
+  if (!listEl) { renderView(ui.data || {}); return; }
+  listEl.innerHTML = buildAlertsFeedRowsHtml();
+  if (window.lucide) try { lucide.createIcons({ root: listEl }); } catch (_) {}
+};
+
+function formatAlertActorHtml(item = {}) {
+  const name = String(item.userName || '').trim();
+  const handle = String(item.userHandle || '').replace(/^@/, '').trim();
+  const tgId = String(item.tgUserId || '').trim();
+  const vid = String(item.visitorId || '').trim();
+  const isMini = item.source === 'mini_app' || Boolean(tgId);
+  const srcBadge = `<span style="font-size:10.5px;font-weight:750;padding:2px 8px;border-radius:999px;background:${isMini ? 'rgba(56,189,248,0.14);color:#38bdf8;border:1px solid rgba(56,189,248,0.28)' : 'rgba(148,163,184,0.14);color:#94a3b8;border:1px solid rgba(148,163,184,0.24)'};">${isMini ? '📱 Mini App' : '🌐 Website'}</span>`;
+
+  let whoHtml = '';
+  if (handle) {
+    whoHtml = `<a href="https://t.me/${escapeHtml(handle)}" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:800;color:#f472b6;text-decoration:none;background:rgba(244,114,182,0.12);border:1px solid rgba(244,114,182,0.28);padding:2px 9px;border-radius:999px;">@${escapeHtml(handle)}</a>`;
+    if (name && name.toLowerCase() !== handle.toLowerCase()) {
+      whoHtml = `<span style="font-size:12.5px;font-weight:750;color:var(--text);">${escapeHtml(name)}</span> ${whoHtml}`;
+    }
+  } else if (name) {
+    whoHtml = `<span style="display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:800;color:#a5b4fc;background:rgba(99,102,241,0.14);border:1px solid rgba(99,102,241,0.28);padding:2px 9px;border-radius:999px;">👤 ${escapeHtml(name)}</span>`;
+  } else if (tgId) {
+    whoHtml = `<span style="font-size:12px;font-weight:750;color:#38bdf8;background:rgba(56,189,248,0.12);padding:2px 8px;border-radius:999px;">TG #${escapeHtml(tgId)}</span>`;
+  } else if (vid) {
+    whoHtml = `<span style="font-size:11.5px;font-weight:700;color:var(--muted);background:rgba(255,255,255,0.05);padding:2px 8px;border-radius:999px;">Guest #${escapeHtml(vid.slice(-7))}</span>`;
+  } else {
+    whoHtml = `<span style="font-size:11.5px;color:var(--muted);">Guest Visitor</span>`;
+  }
+  return `${whoHtml} ${srcBadge}`;
+}
+
+function getAlertTypeBadge(type) {
+  const t = String(type || '').toLowerCase();
+  if (t === 'order') return { label: 'New Order', bg: 'rgba(16,185,129,0.16)', color: '#34d399', border: 'rgba(16,185,129,0.32)', icon: 'receipt-text' };
+  if (t === 'order_click') return { label: 'Order Click', bg: 'rgba(244,63,94,0.16)', color: '#fb7185', border: 'rgba(244,63,94,0.32)', icon: 'zap' };
+  if (t === 'product_like') return { label: 'Liked Pack', bg: 'rgba(236,72,153,0.16)', color: '#f472b6', border: 'rgba(236,72,153,0.32)', icon: 'heart' };
+  if (t === 'cart_add') return { label: 'Added to Cart', bg: 'rgba(99,102,241,0.16)', color: '#818cf8', border: 'rgba(99,102,241,0.32)', icon: 'shopping-cart' };
+  if (t === 'product_view') return { label: 'Product View', bg: 'rgba(245,158,11,0.15)', color: '#fbbf24', border: 'rgba(245,158,11,0.3)', icon: 'eye' };
+  return { label: 'Page Visit', bg: 'rgba(56,189,248,0.14)', color: '#38bdf8', border: 'rgba(56,189,248,0.28)', icon: 'globe' };
+}
+
+function buildAlertsFeedRowsHtml() {
+  const all = recentActivity(80);
+  const q = _alertsSearch.trim().toLowerCase();
+  const filtered = all.filter((item) => {
+    const t = String(item.type || '').toLowerCase();
+    if (_alertsFilter === 'order_click' && t !== 'order_click') return false;
+    if (_alertsFilter === 'order' && t !== 'order') return false;
+    if (_alertsFilter === 'product_view' && t !== 'product_view') return false;
+    if (_alertsFilter === 'engagement' && t !== 'product_like' && t !== 'cart_add') return false;
+    if (_alertsFilter === 'visitor' && t !== 'visitor') return false;
+    if (q) {
+      const hay = `${item.title || ''} ${item.userName || ''} ${item.userHandle || ''} ${item.tgUserId || ''} ${item.visitorId || ''} ${item.page || ''}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  if (!filtered.length) {
+    return `<div style="padding:42px 20px;text-align:center;color:var(--muted);">No matching live activity found.</div>`;
+  }
+
+  return filtered.map((item, idx) => {
+    const b = getAlertTypeBadge(item.type);
+    const rel = typeof formatRelativeTime === 'function' ? formatRelativeTime(item.timestamp) : '';
+    const exact = formatDateTime(item.timestamp);
+    return `
+      <div class="al-row-card" style="animation-delay:${Math.min(idx * 25, 220)}ms;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;padding:14px 16px;border-radius:14px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);transition:transform 0.18s ease,border-color 0.18s ease;">
+        <div style="display:flex;align-items:flex-start;gap:12px;min-width:220px;flex:1;">
+          <div style="width:40px;height:40px;border-radius:12px;background:${b.bg};border:1px solid ${b.border};color:${b.color};display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+            <i data-lucide="${escapeHtml(b.icon)}" style="width:18px;height:18px;"></i>
+          </div>
+          <div style="min-width:0;flex:1;">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px;">
+              <span style="font-size:10.5px;font-weight:850;padding:2px 8px;border-radius:999px;background:${b.bg};color:${b.color};border:1px solid ${b.border};text-transform:uppercase;letter-spacing:0.35px;">${escapeHtml(b.label)}</span>
+              <strong style="font-size:14px;color:var(--text);word-break:break-word;">${escapeHtml(item.title)}</strong>
+              ${item.amount ? `<span style="font-size:12px;font-weight:800;color:#34d399;">₹${escapeHtml(String(item.amount).replace(/[^0-9.]/g, ''))}</span>` : ''}
+            </div>
+            <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;">
+              ${formatAlertActorHtml(item)}
+              ${item.page ? `<span style="font-size:11px;color:var(--muted);">· ${escapeHtml(item.page)}</span>` : ''}
+            </div>
           </div>
         </div>
-      `).join('') : '<div class="empty-state">No alerts yet.</div>'}
+        <div style="text-align:right;white-space:nowrap;font-size:11.5px;color:var(--muted);">
+          <div style="font-weight:750;color:var(--text);">${escapeHtml(rel || exact)}</div>
+          <div>${escapeHtml(exact)}</div>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function renderAlertsFullPage(summary = summarizeDashboard()) {
+  const all = recentActivity(80);
+  const miniAppCount = all.filter(x => x.source === 'mini_app' || x.tgUserId).length;
+  const tabs = [
+    { key: 'all', label: 'All Activity' },
+    { key: 'order_click', label: '⚡ Order Clicks' },
+    { key: 'order', label: '🧾 Orders' },
+    { key: 'product_view', label: '👁️ Views' },
+    { key: 'engagement', label: '❤️ Likes & Cart' },
+    { key: 'visitor', label: '🌐 Visits' },
+  ];
+
+  return `
+    <style>
+      @keyframes alFadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+      .al-page-anim { animation: alFadeIn 0.3s cubic-bezier(0.22,1,0.36,1) both; }
+      .al-row-card { animation: alFadeIn 0.28s cubic-bezier(0.22,1,0.36,1) both; }
+      .al-row-card:hover { transform: translateY(-2px); border-color: rgba(244,114,182,0.38) !important; }
+      .al-filter-btn { padding: 7px 13px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.04); color: var(--muted); font-size: 12px; font-weight: 750; cursor: pointer; transition: all 0.18s ease; }
+      .al-filter-btn.active { background: linear-gradient(135deg, rgba(244,63,94,0.22), rgba(124,58,237,0.2)); border-color: rgba(244,63,94,0.5); color: #ffffff; }
+    </style>
+    <div class="page active al-page-anim" style="max-width:1200px;margin:0 auto;padding-bottom:60px;display:flex;flex-direction:column;gap:16px;">
+      <section class="panel glass" style="padding:18px;">
+        <div class="panel-head" style="margin-bottom:14px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;">
+          <div>
+            <h2 class="section-title" style="display:flex;align-items:center;gap:8px;margin:0;"><i data-lucide="bell-ring" style="color:#f43f5e;"></i> Live Alerts &amp; User Activity</h2>
+            <p class="section-subtitle" style="margin:4px 0 0;">Dekhein kis user ne kaunse product par click, view, like, cart ya order kiya — with Name, @username &amp; source.</p>
+          </div>
+          <a href="#/dashboard" class="btn btn-ghost" style="text-decoration:none;"><i data-lucide="arrow-left"></i> Back to Dashboard</a>
+        </div>
+
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;">
+          <div class="glass" style="padding:14px;border-radius:14px;border:1px solid rgba(56,189,248,0.25);">
+            <div style="font-size:11px;font-weight:800;color:var(--muted);text-transform:uppercase;">All Visitors</div>
+            <div style="font-size:24px;font-weight:900;margin-top:4px;">${escapeHtml(String(summary.visitors))}</div>
+          </div>
+          <div class="glass" style="padding:14px;border-radius:14px;border:1px solid rgba(244,63,94,0.25);">
+            <div style="font-size:11px;font-weight:800;color:var(--muted);text-transform:uppercase;">Order Clicks</div>
+            <div style="font-size:24px;font-weight:900;color:#fb7185;margin-top:4px;">${escapeHtml(String(summary.clicks))}</div>
+          </div>
+          <div class="glass" style="padding:14px;border-radius:14px;border:1px solid rgba(16,185,129,0.25);">
+            <div style="font-size:11px;font-weight:800;color:var(--muted);text-transform:uppercase;">Total Orders</div>
+            <div style="font-size:24px;font-weight:900;color:#34d399;margin-top:4px;">${escapeHtml(String(summary.orders))}</div>
+          </div>
+          <div class="glass" style="padding:14px;border-radius:14px;border:1px solid rgba(168,85,247,0.25);">
+            <div style="font-size:11px;font-weight:800;color:var(--muted);text-transform:uppercase;">Mini App Events</div>
+            <div style="font-size:24px;font-weight:900;color:#c084fc;margin-top:4px;">${miniAppCount}</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel glass" style="padding:18px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:14px;">
+          <div style="display:flex;gap:7px;flex-wrap:wrap;">
+            ${tabs.map(t => `<button type="button" class="al-filter-btn ${_alertsFilter === t.key ? 'active' : ''}" onclick="window.setAlertsFilter('${t.key}')">${t.label}</button>`).join('')}
+          </div>
+          <input type="search" class="input" value="${escapeHtml(_alertsSearch)}" oninput="window.setAlertsSearch(this.value)" placeholder="Search user, @username, product..." style="max-width:260px;min-width:190px;" />
+        </div>
+        <div id="alertsFullFeedList" style="display:flex;flex-direction:column;gap:10px;">
+          ${buildAlertsFeedRowsHtml()}
+        </div>
+      </section>
     </div>
   `;
+}
+
+function renderNotificationsPanel(summary = summarizeDashboard()) {
+  return renderAlertsFullPage(summary);
 }
 
 function getCatalogMeta(tab = ui.catalogTab) {
@@ -14098,6 +14234,7 @@ function renderView(data) {
       }
       html = renderOrdersManagementView(data.orders || {}, data || {});
     }
+    else if (current === 'alerts') html = renderAlertsFullPage();
     else if (current === 'growth') html = renderGrowthManagementView(data.growth_config || {}, data || {});
     else if (current === 'telegram') html = renderTelegramBotPageView(data);
     else if (current === 'welcome') {
@@ -14467,8 +14604,8 @@ function attachGlobalHandlers() {
   sidebarCloseBtn?.addEventListener('click', closeSidebar);
   sidebarOverlay?.addEventListener('click', closeSidebar);
   notifyBtn?.addEventListener('click', () => {
-    ui.notificationsOpen = !ui.notificationsOpen;
-    openModal(renderNotificationsPanel());
+    closeModal();
+    window.location.hash = '#/alerts';
   });
   commandInput?.addEventListener('input', (event) => {
     ui.commandSearch = event.target.value;
@@ -14641,7 +14778,8 @@ function attachGlobalHandlers() {
       return;
     }
     if (action === 'open-notifications') {
-      openModal(renderNotificationsPanel());
+      closeModal();
+      window.location.hash = '#/alerts';
       return;
     }
     if (action === 'sync-site-catalog') {

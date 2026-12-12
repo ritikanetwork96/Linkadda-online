@@ -49,6 +49,7 @@ export const RTDB_NODES = {
 
 export const NAV_ITEMS = [
   { key: 'dashboard', label: 'Dashboard', icon: 'layout-dashboard' },
+  { key: 'alerts', label: 'Live Alerts', icon: 'bell' },
   { key: 'orders', label: 'Orders', icon: 'receipt-text' },
   { key: 'growth', label: 'Growth & Offers', icon: 'flame' },
   { key: 'telegram', label: 'Telegram Bot', icon: 'bot' },

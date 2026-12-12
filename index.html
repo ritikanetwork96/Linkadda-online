@@ -4556,6 +4556,10 @@
       const cardEl = document.querySelector(`[data-product-id="${pid}"], [data-fb-id="${pid}"]`);
       const prodTitle = (cardEl ? cardEl.querySelector('.fk-card-title, .pcard-title, h3')?.textContent : '') || (window.liveCollections?.products?.[pid]?.title || '');
       const vId = (typeof getVisitorId === 'function' ? getVisitorId() : '') || localStorage.getItem('linkadda_visitor_id') || '';
+      const tgU = window.Telegram?.WebApp?.initDataUnsafe?.user || null;
+      const isTgLike = Boolean(tgU || window.Telegram?.WebApp?.initData || window.location.search.includes('tgWebApp'));
+      const uName = tgU ? [tgU.first_name, tgU.last_name].filter(Boolean).join(' ').trim() : (localStorage.getItem('linkadda_tg_name') || '');
+      const uHandle = tgU ? (tgU.username || '').replace(/^@/, '') : (localStorage.getItem('linkadda_tg_username') || '').replace(/^@/, '');
 
       fetch('/api/track/event', {
         method: 'POST',
@@ -4569,6 +4573,10 @@
           product_title: prodTitle,
           visitorId: vId,
           visitor_id: vId,
+          source: isTgLike ? 'mini_app' : 'website',
+          name: uName,
+          username: uHandle,
+          tgUserId: tgU?.id ? String(tgU.id) : (localStorage.getItem('linkadda_tg_user_id') || ''),
           isLiked: nowLiked
         })
       }).catch(() => {});
@@ -6000,10 +6008,30 @@
         if (!window.__productMetrics) window.__productMetrics = {};
         if (!window.__productMetrics[pid]) window.__productMetrics[pid] = { views: 0, likes: 0, shares: 0, orderClicks: 0, buyClicks: 0, cartAdds: 0 };
         window.__productMetrics[pid].cartAdds = (window.__productMetrics[pid].cartAdds || 0) + 1;
+        const cProd = window.liveCollections?.products?.[pid] || {};
+        const cTitle = btn.closest('.fk-card, .pcard')?.querySelector('.fk-card-title, .pcard-title, h3')?.textContent?.trim() || cProd.title || cProd.name || '';
+        const cVid = (typeof getVisitorId === 'function' ? getVisitorId() : '') || localStorage.getItem('linkadda_visitor_id') || '';
+        const cTgU = window.Telegram?.WebApp?.initDataUnsafe?.user || null;
+        const cIsTg = Boolean(cTgU || window.Telegram?.WebApp?.initData || window.location.search.includes('tgWebApp'));
+        const cName = cTgU ? [cTgU.first_name, cTgU.last_name].filter(Boolean).join(' ').trim() : (localStorage.getItem('linkadda_tg_name') || '');
+        const cHandle = cTgU ? (cTgU.username || '').replace(/^@/, '') : (localStorage.getItem('linkadda_tg_username') || '').replace(/^@/, '');
         fetch('/api/track/event', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ type: 'cart_add', event_type: 'cart_add', productId: pid, product_id: pid }),
+          body: JSON.stringify({
+            type: 'cart_add',
+            event_type: 'cart_add',
+            productId: pid,
+            product_id: pid,
+            productTitle: cTitle,
+            product_title: cTitle,
+            visitorId: cVid,
+            visitor_id: cVid,
+            source: cIsTg ? 'mini_app' : 'website',
+            name: cName,
+            username: cHandle,
+            tgUserId: cTgU?.id ? String(cTgU.id) : (localStorage.getItem('linkadda_tg_user_id') || '')
+          }),
         }).catch(() => {});
       }
     } catch (_) {}

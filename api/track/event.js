@@ -30,6 +30,7 @@ export default async function handler(req, res) {
   const source = String(data.source || (data.isTg ? 'mini_app' : 'website'));
   const name = String(data.name || data.tgName || '').trim();
   const username = String(data.username || data.tgUsername || '').trim().replace(/^@/, '');
+  const tgUserId = data.tgUserId || data.tg_user_id || data.telegramUserId || null;
   const botId = data.botId || data.sourceBotId || null;
   const botUsername = data.botUsername || data.sourceBotUsername || null;
   const priceINR = data.price_inr ?? data.priceINR ?? null;
@@ -46,6 +47,7 @@ export default async function handler(req, res) {
     source,
     name,
     username,
+    tgUserId: tgUserId ? String(tgUserId) : null,
     botId,
     botUsername,
     page,
