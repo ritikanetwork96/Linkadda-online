@@ -1,5 +1,5 @@
-import { APP_CONFIG, NAV_ITEMS } from './config.js?v=20261208_d1v3';
-import { auth, db, ref, get, set, update, remove, adminD1RestFetch } from './firebase.js?v=20261208_d1v3';
+import { APP_CONFIG, NAV_ITEMS } from './config.js?v=20261212_v1';
+import { auth, db, ref, get, set, update, remove, adminD1RestFetch } from './firebase.js?v=20261212_v1';
 import {
   protectRoute,
   logout,
@@ -9,7 +9,7 @@ import {
   terminateAllOtherAdminSessions,
   getCurrentSessionId,
   getDeviceDetails,
-} from './auth.js?v=20261208_d1v3';
+} from './auth.js?v=20261212_v1';
 
 // ⚡ Auto-route local Live Server requests (any port on localhost/127.0.0.1 EXCEPT dev-server port 3000, file: protocol) to live Render backend
 if (typeof window !== 'undefined') {
@@ -76,9 +76,9 @@ import {
   duplicateRecord,
   getSnapshot,
   syncAllFromFirebase,
-} from './state.js?v=20261208_d1v3';
-import { uploadAsset, deletePublicAsset } from './storage.js?v=20261208_d1v3';
-import { fetchCurrentSiteCatalog, normalizeCatalogRecords } from './site-import.js?v=20261208_d1v3';
+} from './state.js?v=20261212_v1';
+import { uploadAsset, deletePublicAsset } from './storage.js?v=20261212_v1';
+import { fetchCurrentSiteCatalog, normalizeCatalogRecords } from './site-import.js?v=20261212_v1';
 import {
   escapeHtml,
   slugify,
@@ -89,7 +89,7 @@ import {
   safeJson,
   uid,
   copyText,
-} from './utils.js?v=20261208_d1v3';
+} from './utils.js?v=20261212_v1';
 
 if (typeof window !== 'undefined' && window.location.pathname.endsWith('.js')) {
   window.location.replace('/admin');
@@ -14526,7 +14526,7 @@ function initRouteHandling() {
       return;
     }
     const path = window.location.hash.replace(/^#\/?/, '') || 'dashboard';
-    const targetRoute = (path === 'products' || path === 'categories') ? 'catalog' : (path === 'liked-hidden' ? 'liked-hidden' : (NAV_ITEMS.some((item) => item.key === path) ? path : 'dashboard'));
+    const targetRoute = (path === 'products' || path === 'categories') ? 'catalog' : (path === 'liked-hidden' ? 'liked-hidden' : (path === 'alerts' ? 'alerts' : (NAV_ITEMS.some((item) => item.key === path) ? path : 'dashboard')));
     if (ui.route === targetRoute) return;
     applyRoute(path);
     closeSidebar();
@@ -14606,6 +14606,7 @@ function attachGlobalHandlers() {
   notifyBtn?.addEventListener('click', () => {
     closeModal();
     window.location.hash = '#/alerts';
+    applyRoute('alerts');
   });
   commandInput?.addEventListener('input', (event) => {
     ui.commandSearch = event.target.value;
@@ -14780,6 +14781,7 @@ function attachGlobalHandlers() {
     if (action === 'open-notifications') {
       closeModal();
       window.location.hash = '#/alerts';
+      applyRoute('alerts');
       return;
     }
     if (action === 'sync-site-catalog') {

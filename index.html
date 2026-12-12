@@ -2395,9 +2395,49 @@
     <!-- Storefront Catalog / Packs -->
     <section class="services" id="services">
     <div class="container">
+      <!-- TG Mini App VIP Greeting Bar -->
+      <div id="tgVipGreetingBar" class="tg-vip-greeting-bar" style="display:none;">
+        <div class="tg-vip-left">
+          <div id="tgVipAvatar" class="tg-vip-avatar">V</div>
+          <div class="tg-vip-text">
+            <div id="tgVipHello" class="tg-vip-hello">Hi, VIP Member 👋</div>
+            <div class="tg-vip-sub">Verified Storefront · Instant Delivery</div>
+          </div>
+        </div>
+        <button type="button" class="tg-vip-orders-btn" onclick="window.tgHaptic && window.tgHaptic('light'); window.openOrdersDrawer && window.openOrdersDrawer();">
+          <i class="fa-solid fa-receipt"></i> <span>My Orders</span>
+        </button>
+      </div>
       <!-- 24h Flash Deal Strip (Admin Controlled via Growth & Offers) -->
       <div id="flashDealBanner" style="display:none;margin-bottom:18px;"></div>
       <style>
+        body.tg-miniapp-mode #floatingTgDock { display: none !important; }
+        .tg-vip-greeting-bar {
+          display: flex; align-items: center; justify-content: space-between; gap: 10px;
+          padding: 10px 13px; margin-bottom: 12px; border-radius: 16px;
+          background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.09);
+        }
+        [data-theme="light"] .tg-vip-greeting-bar {
+          background: #ffffff; border-color: rgba(15, 23, 42, 0.08);
+          box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
+        }
+        .tg-vip-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+        .tg-vip-avatar {
+          width: 36px; height: 36px; border-radius: 12px; flex-shrink: 0;
+          background: linear-gradient(135deg, #e11d48, #be123c); color: #ffffff;
+          display: flex; align-items: center; justify-content: center;
+          font-size: 14px; font-weight: 850; overflow: hidden;
+        }
+        .tg-vip-avatar img { width: 100%; height: 100%; object-fit: cover; }
+        .tg-vip-text { min-width: 0; }
+        .tg-vip-hello { font-size: 13.5px; font-weight: 850; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .tg-vip-sub { font-size: 11px; color: var(--muted, #94a3b8); margin-top: 1px; }
+        .tg-vip-orders-btn {
+          flex-shrink: 0; display: inline-flex; align-items: center; gap: 5px;
+          padding: 7px 11px; border-radius: 10px; border: 1px solid rgba(225, 29, 72, 0.28);
+          background: rgba(225, 29, 72, 0.1); color: #fb7185; font-size: 11.5px; font-weight: 800; cursor: pointer;
+        }
+        [data-theme="light"] .tg-vip-orders-btn { color: #be123c; background: rgba(225, 29, 72, 0.08); }
         @keyframes flashBorderPulse {
           0%, 100% { box-shadow: 0 8px 28px rgba(245, 158, 11, 0.16), inset 0 0 0 1px rgba(251, 191, 36, 0.34); }
           50% { box-shadow: 0 10px 34px rgba(244, 63, 94, 0.24), inset 0 0 0 1px rgba(244, 63, 94, 0.45); }
@@ -6258,12 +6298,8 @@
         <button type="button" class="fk-card-action-circle fk-card-unhide-btn" data-id="${esc(id)}" onclick="window.restoreSingleProduct(event, '${esc(id)}')" aria-label="Unhide pack" title="Unhide this pack" style="background: linear-gradient(135deg, #10b981, #059669) !important; border: 1.5px solid #34d399 !important;">
           <i class="fa-solid fa-eye" style="color: #ffffff !important;"></i>
         </button>
-        ` : `
-        <button type="button" class="fk-card-action-circle fk-card-hide-btn" data-id="${esc(id)}" onclick="window.toggleHideProduct(event, '${esc(id)}')" aria-label="Hide pack" title="Hide pack from feed">
-          <i class="fa-solid fa-eye-slash"></i>
-        </button>
-        `}
-        <button type="button" class="fk-card-action-circle fk-card-wishlist-btn${isLiked ? ' active' : ''}" data-id="${esc(id)}" onclick="window.toggleFkWishlist(event, '${esc(id)}')" aria-label="${isLiked ? 'Remove from Liked' : 'Save to Liked'}" title="${isLiked ? 'Liked Pack' : 'Like this Pack'}">
+        ` : ''}
+        <button type="button" class="fk-card-action-circle fk-card-wishlist-btn${isLiked ? ' active' : ''}" data-id="${esc(id)}" onclick="window.tgHaptic && window.tgHaptic('light'); window.toggleFkWishlist(event, '${esc(id)}')" aria-label="${isLiked ? 'Remove from Liked' : 'Save to Liked'}" title="${isLiked ? 'Liked Pack' : 'Like this Pack'}">
           <i class="${isLiked ? 'fa-solid' : 'fa-regular'} fa-heart"></i>
         </button>
       </div>
@@ -6324,7 +6360,7 @@
             data-usd="${cleanUSD}" 
             data-img="${esc(firstImg)}"
             title="${(typeof window.getCart === 'function' && window.getCart().some(i => String(i.id).toLowerCase() === String(id).toLowerCase())) ? 'Item in cart - Click to view cart' : 'Add to cart'}"
-            onclick="window.handleCardAddToCart(event, this);">
+            onclick="window.tgHaptic && window.tgHaptic('light'); window.handleCardAddToCart(event, this);">
             ${(typeof window.getCart === 'function' && window.getCart().some(i => String(i.id).toLowerCase() === String(id).toLowerCase())) ? '<i class="fa-solid fa-check"></i> Added' : '<i class="fa-solid fa-cart-shopping"></i> Add'}
           </button>
           <a href="${esc(orderLink)}" class="fk-card-btn-buy" 
@@ -6332,7 +6368,7 @@
             data-name="${esc(baseTitle)}" 
             data-inr="${cleanINR}" 
             data-usd="${cleanUSD}"
-            onclick="window.handleCardBuyNow(event, this, '${esc(orderLink)}');">
+            onclick="window.tgHaptic && window.tgHaptic('medium'); window.handleCardBuyNow(event, this, '${esc(orderLink)}');">
             <i class="fa-solid fa-bolt"></i> Buy Now
           </a>
           `}
@@ -11277,6 +11313,71 @@
         }, 1100);
       }, 280);
     }, { passive: true });
+
+    // Telegram Mini App Native Integration: Greeting Bar, Haptic Feedback & Native BackButton
+    (function initTgMiniAppNativeUx() {
+      const wa = window.Telegram && window.Telegram.WebApp;
+      const isTg = Boolean(wa && (wa.initData || wa.platform || wa.initDataUnsafe?.user)) ||
+        (window.location.search && (window.location.search.includes('tgWebApp') || window.location.search.includes('botId')));
+
+      window.tgHaptic = function(style = 'light') {
+        try {
+          if (wa && wa.HapticFeedback && typeof wa.HapticFeedback.impactOccurred === 'function') {
+            wa.HapticFeedback.impactOccurred(style);
+          }
+        } catch (_) {}
+      };
+
+      if (isTg) {
+        document.body.classList.add('tg-miniapp-mode');
+        const user = wa?.initDataUnsafe?.user || null;
+        const bar = document.getElementById('tgVipGreetingBar');
+        const helloEl = document.getElementById('tgVipHello');
+        const avatarEl = document.getElementById('tgVipAvatar');
+        const storedName = localStorage.getItem('linkadda_tg_name') || '';
+        const firstName = user?.first_name || storedName.split(' ')[0] || 'VIP Member';
+        if (bar) {
+          if (helloEl) helloEl.textContent = `Hi, ${firstName} 👋`;
+          if (avatarEl) {
+            if (user?.photo_url) {
+              avatarEl.innerHTML = `<img src="${user.photo_url}" alt="${firstName}" />`;
+            } else {
+              avatarEl.textContent = String(firstName || 'V').charAt(0).toUpperCase();
+            }
+          }
+          bar.style.display = 'flex';
+        }
+
+        // Native Telegram BackButton sync when Product Detail, Category, Cart, or Orders open
+        if (wa && wa.BackButton) {
+          const syncBackBtn = () => {
+            const hasOverlay = Boolean(
+              document.querySelector('#fkProductViewOverlay.open, .fk-pv-overlay.open, #appCategoryView[style*="block"], .cart-drawer.open, .orders-drawer.open, .wishlist-drawer.open')
+            );
+            try {
+              if (hasOverlay) wa.BackButton.show();
+              else wa.BackButton.hide();
+            } catch (_) {}
+          };
+          wa.BackButton.onClick(() => {
+            window.tgHaptic('light');
+            if (document.querySelector('.cart-drawer.open') && typeof window.closeCartDrawer === 'function') {
+              window.closeCartDrawer();
+            } else if (document.querySelector('.orders-drawer.open') && typeof window.closeOrdersDrawer === 'function') {
+              window.closeOrdersDrawer();
+            } else if (document.querySelector('.wishlist-drawer.open') && typeof window.closeWishlistDrawer === 'function') {
+              window.closeWishlistDrawer();
+            } else if (document.querySelector('#fkProductViewOverlay.open, .fk-pv-overlay.open') && typeof window.closeFkProductPage === 'function') {
+              window.closeFkProductPage();
+            } else if (typeof window.hideCategoryDetailPage === 'function') {
+              window.hideCategoryDetailPage();
+            }
+            setTimeout(syncBackBtn, 80);
+          });
+          new MutationObserver(syncBackBtn).observe(document.body, { attributes: true, subtree: true, attributeFilter: ['class', 'style'] });
+        }
+      }
+    })();
   </script>
 </body>
 </html>
