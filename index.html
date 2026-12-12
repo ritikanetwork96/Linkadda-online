@@ -2088,6 +2088,9 @@
       </button>
       <div class="fk-pv-title-bar" id="fkPvTitleBar">Product Details</div>
       <div class="fk-pv-top-actions">
+        <button type="button" class="fk-pv-action-btn" id="fkPvHideBtn" onclick="window.tgHaptic && window.tgHaptic('light'); if(window.__fkActiveProduct && window.toggleHideProduct){ window.toggleHideProduct(event, window.__fkActiveProduct.id); if(typeof window.closeFkProductPage==='function') window.closeFkProductPage(); }" title="Hide this pack">
+          <i class="fa-solid fa-eye-slash"></i>
+        </button>
         <button type="button" class="fk-pv-action-btn" id="fkPvWishlistBtn" onclick="window.toggleFkWishlist(event, window.__fkActiveProduct ? window.__fkActiveProduct.id : '')" title="Like this pack">
           <i class="fa-solid fa-heart"></i>
         </button>
