@@ -4600,7 +4600,8 @@
       const prodTitle = (cardEl ? cardEl.querySelector('.fk-card-title, .pcard-title, h3')?.textContent : '') || (window.liveCollections?.products?.[pid]?.title || '');
       const vId = (typeof getVisitorId === 'function' ? getVisitorId() : '') || localStorage.getItem('linkadda_visitor_id') || '';
       const tgU = window.Telegram?.WebApp?.initDataUnsafe?.user || null;
-      const isTgLike = Boolean(tgU || window.Telegram?.WebApp?.initData || window.location.search.includes('tgWebApp'));
+      const isTgLike = Boolean(tgU || window.Telegram?.WebApp?.initData || window.location.search.includes('tgWebApp') || window.location.search.includes('botId') || localStorage.getItem('linkadda_source_bot_id'));
+      const visIdConsistent = sessionStorage.getItem('linkadda_vis_id') || localStorage.getItem('linkadda_vis_id') || vId;
       const uName = tgU ? [tgU.first_name, tgU.last_name].filter(Boolean).join(' ').trim() : (localStorage.getItem('linkadda_tg_name') || '');
       const uHandle = tgU ? (tgU.username || '').replace(/^@/, '') : (localStorage.getItem('linkadda_tg_username') || '').replace(/^@/, '');
 
@@ -4614,12 +4615,14 @@
           product_id: pid,
           productTitle: prodTitle,
           product_title: prodTitle,
-          visitorId: vId,
-          visitor_id: vId,
+          visitorId: visIdConsistent,
+          visitor_id: visIdConsistent,
           source: isTgLike ? 'mini_app' : 'website',
           name: uName,
           username: uHandle,
           tgUserId: tgU?.id ? String(tgU.id) : (localStorage.getItem('linkadda_tg_user_id') || ''),
+          botId: localStorage.getItem('linkadda_source_bot_id') || '',
+          botUsername: localStorage.getItem('linkadda_source_bot_user') || '',
           isLiked: nowLiked
         })
       }).catch(() => {});
@@ -6053,9 +6056,9 @@
         window.__productMetrics[pid].cartAdds = (window.__productMetrics[pid].cartAdds || 0) + 1;
         const cProd = window.liveCollections?.products?.[pid] || {};
         const cTitle = btn.closest('.fk-card, .pcard')?.querySelector('.fk-card-title, .pcard-title, h3')?.textContent?.trim() || cProd.title || cProd.name || '';
-        const cVid = (typeof getVisitorId === 'function' ? getVisitorId() : '') || localStorage.getItem('linkadda_visitor_id') || '';
+        const cVid = sessionStorage.getItem('linkadda_vis_id') || localStorage.getItem('linkadda_vis_id') || (typeof getVisitorId === 'function' ? getVisitorId() : '') || localStorage.getItem('linkadda_visitor_id') || '';
         const cTgU = window.Telegram?.WebApp?.initDataUnsafe?.user || null;
-        const cIsTg = Boolean(cTgU || window.Telegram?.WebApp?.initData || window.location.search.includes('tgWebApp'));
+        const cIsTg = Boolean(cTgU || window.Telegram?.WebApp?.initData || window.location.search.includes('tgWebApp') || window.location.search.includes('botId') || localStorage.getItem('linkadda_source_bot_id'));
         const cName = cTgU ? [cTgU.first_name, cTgU.last_name].filter(Boolean).join(' ').trim() : (localStorage.getItem('linkadda_tg_name') || '');
         const cHandle = cTgU ? (cTgU.username || '').replace(/^@/, '') : (localStorage.getItem('linkadda_tg_username') || '').replace(/^@/, '');
         fetch('/api/track/event', {
@@ -6073,7 +6076,9 @@
             source: cIsTg ? 'mini_app' : 'website',
             name: cName,
             username: cHandle,
-            tgUserId: cTgU?.id ? String(cTgU.id) : (localStorage.getItem('linkadda_tg_user_id') || '')
+            tgUserId: cTgU?.id ? String(cTgU.id) : (localStorage.getItem('linkadda_tg_user_id') || ''),
+            botId: localStorage.getItem('linkadda_source_bot_id') || '',
+            botUsername: localStorage.getItem('linkadda_source_bot_user') || ''
           }),
         }).catch(() => {});
       }
@@ -7545,6 +7550,11 @@
           sessionStorage.setItem(sKey, '1');
 
           try {
+            const pvTgU = window.Telegram?.WebApp?.initDataUnsafe?.user || null;
+            const pvIsTg = Boolean(pvTgU || window.Telegram?.WebApp?.initData || window.location.search.includes('tgWebApp') || window.location.search.includes('botId') || localStorage.getItem('linkadda_source_bot_id'));
+            const pvVid = sessionStorage.getItem('linkadda_vis_id') || localStorage.getItem('linkadda_vis_id') || localStorage.getItem('linkadda_visitor_id') || '';
+            const pvName = pvTgU ? [pvTgU.first_name, pvTgU.last_name].filter(Boolean).join(' ').trim() : (localStorage.getItem('linkadda_tg_name') || '');
+            const pvHandle = pvTgU ? (pvTgU.username || '').replace(/^@/, '') : (localStorage.getItem('linkadda_tg_username') || '').replace(/^@/, '');
             fetch('/api/track/event', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
@@ -7554,6 +7564,14 @@
                 product_id: pid,
                 productId: pid,
                 productTitle: card.querySelector('.fk-card-title')?.textContent || '',
+                visitorId: pvVid,
+                visitor_id: pvVid,
+                source: pvIsTg ? 'mini_app' : 'website',
+                name: pvName,
+                username: pvHandle,
+                tgUserId: pvTgU?.id ? String(pvTgU.id) : (localStorage.getItem('linkadda_tg_user_id') || ''),
+                botId: localStorage.getItem('linkadda_source_bot_id') || '',
+                botUsername: localStorage.getItem('linkadda_source_bot_user') || '',
                 page: 'index'
               })
             }).catch(() => {});

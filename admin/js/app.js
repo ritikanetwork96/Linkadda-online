@@ -1,5 +1,5 @@
-import { APP_CONFIG, NAV_ITEMS } from './config.js?v=20261214_v1';
-import { auth, db, ref, get, set, update, remove, adminD1RestFetch } from './firebase.js?v=20261214_v1';
+import { APP_CONFIG, NAV_ITEMS } from './config.js?v=20261214_v2';
+import { auth, db, ref, get, set, update, remove, adminD1RestFetch } from './firebase.js?v=20261214_v2';
 import {
   protectRoute,
   logout,
@@ -9,7 +9,7 @@ import {
   terminateAllOtherAdminSessions,
   getCurrentSessionId,
   getDeviceDetails,
-} from './auth.js?v=20261214_v1';
+} from './auth.js?v=20261214_v2';
 
 // ⚡ Auto-route local Live Server requests (any port on localhost/127.0.0.1 EXCEPT dev-server port 3000, file: protocol) to live Render backend
 if (typeof window !== 'undefined') {
@@ -76,9 +76,9 @@ import {
   duplicateRecord,
   getSnapshot,
   syncAllFromFirebase,
-} from './state.js?v=20261214_v1';
-import { uploadAsset, deletePublicAsset } from './storage.js?v=20261214_v1';
-import { fetchCurrentSiteCatalog, normalizeCatalogRecords } from './site-import.js?v=20261214_v1';
+} from './state.js?v=20261214_v2';
+import { uploadAsset, deletePublicAsset } from './storage.js?v=20261214_v2';
+import { fetchCurrentSiteCatalog, normalizeCatalogRecords } from './site-import.js?v=20261214_v2';
 import {
   escapeHtml,
   slugify,
@@ -89,7 +89,7 @@ import {
   safeJson,
   uid,
   copyText,
-} from './utils.js?v=20261214_v1';
+} from './utils.js?v=20261214_v2';
 
 if (typeof window !== 'undefined' && window.location.pathname.endsWith('.js')) {
   window.location.replace('/admin');
@@ -5147,6 +5147,12 @@ function renderCompactStatCard(label, value, note, icon, tone = 'primary') {
 
 let _alertsFilter = 'all';
 let _alertsSearch = '';
+let _alertsViewMode = 'users';
+
+window.setAlertsViewMode = function(mode) {
+  _alertsViewMode = mode === 'stream' ? 'stream' : 'users';
+  renderView(ui.data || {});
+};
 
 window.setAlertsFilter = function(f) {
   _alertsFilter = f || 'all';
@@ -5157,7 +5163,7 @@ window.setAlertsSearch = function(val) {
   _alertsSearch = String(val || '');
   const listEl = document.getElementById('alertsFullFeedList');
   if (!listEl) { renderView(ui.data || {}); return; }
-  listEl.innerHTML = buildAlertsFeedRowsHtml();
+  listEl.innerHTML = _alertsViewMode === 'users' ? buildGroupedUsersActivityHtml() : buildAlertsFeedRowsHtml();
   if (window.lucide) try { lucide.createIcons({ root: listEl }); } catch (_) {}
 };
 
@@ -5306,6 +5312,98 @@ function getAlertTypeBadge(type) {
   return { label: 'Page Visit', bg: 'rgba(56,189,248,0.14)', color: '#38bdf8', border: 'rgba(56,189,248,0.28)', icon: 'globe' };
 }
 
+function buildGroupedUsersActivityHtml() {
+  const all = recentActivity(160);
+  const q = _alertsSearch.trim().toLowerCase();
+  const userMap = new Map();
+
+  all.forEach((item) => {
+    const key = item.tgUserId
+      ? `tg_${item.tgUserId}`
+      : (item.userHandle ? `u_${item.userHandle.toLowerCase()}` : (item.visitorId ? `v_${item.visitorId}` : 'anon'));
+    if (key === 'anon') return; // Skip legacy unattributed rows in grouped users view
+    let entry = userMap.get(key);
+    if (!entry) {
+      entry = {
+        key,
+        userName: item.userName || '',
+        userHandle: item.userHandle || '',
+        tgUserId: item.tgUserId || '',
+        visitorId: item.visitorId || '',
+        source: item.source || (item.tgUserId ? 'mini_app' : ''),
+        lastTitle: item.title || '',
+        lastType: item.type || 'visitor',
+        lastTs: item.timestamp || 0,
+        views: 0,
+        likes: 0,
+        cart: 0,
+        clicks: 0,
+        orders: 0,
+        visits: 0,
+      };
+      userMap.set(key, entry);
+    }
+    if (!entry.userName && item.userName) entry.userName = item.userName;
+    if (!entry.userHandle && item.userHandle) entry.userHandle = item.userHandle;
+    if (!entry.tgUserId && item.tgUserId) entry.tgUserId = item.tgUserId;
+    if (item.source === 'mini_app') entry.source = 'mini_app';
+    if ((item.timestamp || 0) > entry.lastTs) {
+      entry.lastTs = item.timestamp || 0;
+      entry.lastTitle = item.title || entry.lastTitle;
+      entry.lastType = item.type || entry.lastType;
+    }
+    const t = String(item.type || '').toLowerCase();
+    if (t === 'product_view') entry.views++;
+    else if (t === 'product_like') entry.likes++;
+    else if (t === 'cart_add') entry.cart++;
+    else if (t === 'order_click') entry.clicks++;
+    else if (t === 'order') entry.orders++;
+    else entry.visits++;
+  });
+
+  const list = Array.from(userMap.values())
+    .filter((u) => {
+      if (!q) return true;
+      const hay = `${u.userName} ${u.userHandle} ${u.tgUserId} ${u.visitorId} ${u.lastTitle}`.toLowerCase();
+      return hay.includes(q);
+    })
+    .sort((a, b) => (b.lastTs || 0) - (a.lastTs || 0));
+
+  if (!list.length) {
+    return `<div style="padding:42px 20px;text-align:center;color:var(--muted);">No identified user activity yet. Switch to <strong>Live Stream</strong> or wait for next user action.</div>`;
+  }
+
+  return list.slice(0, 60).map((u, idx) => {
+    const b = getAlertTypeBadge(u.lastType);
+    const rel = typeof formatRelativeTime === 'function' ? formatRelativeTime(u.lastTs) : '';
+    return `
+      <div class="al-row-card" onclick="window.openUserActivityProfile('${escapeHtml(u.visitorId)}','${escapeHtml(u.tgUserId)}','${escapeHtml(u.userHandle)}','${escapeHtml(u.userName)}')" style="cursor:pointer;animation-delay:${Math.min(idx * 25, 220)}ms;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;padding:14px 16px;border-radius:14px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);">
+        <div style="min-width:220px;flex:1;">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+            ${formatAlertActorHtml(u)}
+            <span style="font-size:11px;color:var(--muted);">· ${escapeHtml(rel || formatDateTime(u.lastTs))}</span>
+          </div>
+          <div style="font-size:13px;color:var(--text);margin-bottom:6px;">
+            <span style="font-size:10px;font-weight:800;padding:2px 7px;border-radius:999px;background:${b.bg};color:${b.color};margin-right:6px;">Last: ${escapeHtml(b.label)}</span>
+            <strong>${escapeHtml(u.lastTitle)}</strong>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;font-size:11.5px;color:var(--muted);">
+            ${u.views ? `<span>👁️ ${u.views} Views</span>` : ''}
+            ${u.likes ? `<span>❤️ ${u.likes} Likes</span>` : ''}
+            ${u.cart ? `<span>🛒 ${u.cart} Cart</span>` : ''}
+            ${u.clicks ? `<span style="color:#fb7185;font-weight:700;">⚡ ${u.clicks} Clicks</span>` : ''}
+            ${u.orders ? `<span style="color:#34d399;font-weight:700;">🧾 ${u.orders} Orders</span>` : ''}
+            ${!u.views && !u.likes && !u.cart && !u.clicks && !u.orders ? `<span>🌐 ${u.visits} Visit(s)</span>` : ''}
+          </div>
+        </div>
+        <button type="button" class="btn btn-ghost" style="padding:7px 12px;font-size:12px;white-space:nowrap;">
+          <i data-lucide="activity"></i> Full Details
+        </button>
+      </div>
+    `;
+  }).join('');
+}
+
 function buildAlertsFeedRowsHtml() {
   const all = recentActivity(80);
   const q = _alertsSearch.trim().toLowerCase();
@@ -5415,13 +5513,16 @@ function renderAlertsFullPage(summary = summarizeDashboard()) {
 
       <section class="panel glass" style="padding:18px;">
         <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:14px;">
-          <div style="display:flex;gap:7px;flex-wrap:wrap;">
-            ${tabs.map(t => `<button type="button" class="al-filter-btn ${_alertsFilter === t.key ? 'active' : ''}" onclick="window.setAlertsFilter('${t.key}')">${t.label}</button>`).join('')}
+          <div style="display:flex;gap:7px;flex-wrap:wrap;align-items:center;">
+            <button type="button" class="al-filter-btn ${_alertsViewMode === 'users' ? 'active' : ''}" onclick="window.setAlertsViewMode('users')">👥 Active Users</button>
+            <button type="button" class="al-filter-btn ${_alertsViewMode === 'stream' ? 'active' : ''}" onclick="window.setAlertsViewMode('stream')">📜 Live Stream</button>
+            <span style="opacity:0.35;">|</span>
+            ${_alertsViewMode === 'stream' ? tabs.map(t => `<button type="button" class="al-filter-btn ${_alertsFilter === t.key ? 'active' : ''}" onclick="window.setAlertsFilter('${t.key}')">${t.label}</button>`).join('') : ''}
           </div>
           <input type="search" class="input" value="${escapeHtml(_alertsSearch)}" oninput="window.setAlertsSearch(this.value)" placeholder="Search user, @username, product..." style="max-width:260px;min-width:190px;" />
         </div>
         <div id="alertsFullFeedList" style="display:flex;flex-direction:column;gap:10px;">
-          ${buildAlertsFeedRowsHtml()}
+          ${_alertsViewMode === 'users' ? buildGroupedUsersActivityHtml() : buildAlertsFeedRowsHtml()}
         </div>
       </section>
     </div>
