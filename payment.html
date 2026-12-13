@@ -4366,11 +4366,11 @@ function captureBaseOrderSnapshot() {
 }
 
 function recalcCheckoutGrowthTotals() {
-  const { isFlashDeal, isBundleActive, bundlePct, couponsEnabled } = getCheckoutDiscountContext();
+  const { isFlashDeal, isBundleActive, couponsEnabled } = getCheckoutDiscountContext();
   if (!couponsEnabled || isFlashDeal || isBundleActive) {
-    updateCheckoutCouponEligibilityUI();
-    return;
+    _appliedCoupon = null;
   }
+  updateCheckoutCouponEligibilityUI();
 
   captureBaseOrderSnapshot();
   if (!_baseOrderSnapshot) return;

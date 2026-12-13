@@ -1,5 +1,5 @@
-import { APP_CONFIG, NAV_ITEMS } from './config.js?v=20261212_v1';
-import { auth, db, ref, get, set, update, remove, adminD1RestFetch } from './firebase.js?v=20261212_v1';
+import { APP_CONFIG, NAV_ITEMS } from './config.js?v=20261214_v1';
+import { auth, db, ref, get, set, update, remove, adminD1RestFetch } from './firebase.js?v=20261214_v1';
 import {
   protectRoute,
   logout,
@@ -9,7 +9,7 @@ import {
   terminateAllOtherAdminSessions,
   getCurrentSessionId,
   getDeviceDetails,
-} from './auth.js?v=20261212_v1';
+} from './auth.js?v=20261214_v1';
 
 // ⚡ Auto-route local Live Server requests (any port on localhost/127.0.0.1 EXCEPT dev-server port 3000, file: protocol) to live Render backend
 if (typeof window !== 'undefined') {
@@ -76,9 +76,9 @@ import {
   duplicateRecord,
   getSnapshot,
   syncAllFromFirebase,
-} from './state.js?v=20261212_v1';
-import { uploadAsset, deletePublicAsset } from './storage.js?v=20261212_v1';
-import { fetchCurrentSiteCatalog, normalizeCatalogRecords } from './site-import.js?v=20261212_v1';
+} from './state.js?v=20261214_v1';
+import { uploadAsset, deletePublicAsset } from './storage.js?v=20261214_v1';
+import { fetchCurrentSiteCatalog, normalizeCatalogRecords } from './site-import.js?v=20261214_v1';
 import {
   escapeHtml,
   slugify,
@@ -89,7 +89,7 @@ import {
   safeJson,
   uid,
   copyText,
-} from './utils.js?v=20261212_v1';
+} from './utils.js?v=20261214_v1';
 
 if (typeof window !== 'undefined' && window.location.pathname.endsWith('.js')) {
   window.location.replace('/admin');
@@ -5161,6 +5161,115 @@ window.setAlertsSearch = function(val) {
   if (window.lucide) try { lucide.createIcons({ root: listEl }); } catch (_) {}
 };
 
+window.openUserActivityProfile = function(visitorId = '', tgUserId = '', userHandle = '', userName = '') {
+  const vid = String(visitorId || '').trim();
+  const tid = String(tgUserId || '').trim();
+  const handle = String(userHandle || '').replace(/^@/, '').trim().toLowerCase();
+  const uname = String(userName || '').trim().toLowerCase();
+
+  const matchesActor = (obj = {}) => {
+    const d = obj.data || {};
+    const oVid = String(obj.visitor_id || obj.visitorId || d.visitorId || d.visitor_id || '').trim();
+    const oTid = String(obj.telegramUserId || obj.tgUserId || d.telegramUserId || d.tgUserId || '').trim();
+    const oHandle = String(obj.telegramUsername || obj.username || d.telegramUsername || d.username || d.tgUsername || '').replace(/^@/, '').trim().toLowerCase();
+    const oName = String(obj.customer_name || obj.customerName || obj.name || d.customerName || d.name || d.tgName || '').trim().toLowerCase();
+    if (tid && oTid && tid === oTid) return true;
+    if (handle && oHandle && handle === oHandle) return true;
+    if (vid && oVid && vid === oVid) return true;
+    if (uname && oName && uname === oName) return true;
+    return false;
+  };
+
+  const allEvents = (listCollection('events') || []).filter(matchesActor);
+  const allVisitors = (listCollection('visitors') || []).filter(matchesActor);
+  const allOrders = (listCollection('orders') || []).filter(matchesActor);
+
+  const timeline = [];
+  allEvents.forEach((ev) => {
+    const d = ev.data || {};
+    const evType = String(ev.type || ev.eventType || ev.event_type || d.eventType || 'event').trim();
+    const title = String(ev.product_title || ev.productTitle || d.productTitle || ev.package || ev.title || evType).trim();
+    timeline.push({
+      type: evType,
+      title,
+      page: ev.page || d.page || 'index',
+      timestamp: Number(ev.timestamp) || (ev.created_at ? new Date(ev.created_at).getTime() : Date.now()),
+    });
+  });
+  allVisitors.forEach((v) => {
+    timeline.push({
+      type: 'visitor',
+      title: `Visited ${v.page || 'Storefront'}`,
+      page: v.page || 'index',
+      timestamp: Number(v.timestamp) || (v.created_at ? new Date(v.created_at).getTime() : Date.now()),
+    });
+  });
+  allOrders.forEach((o) => {
+    timeline.push({
+      type: 'order',
+      title: `${o.product_title || o.productName || o.title || 'Order'} (${o.status || 'pending'})`,
+      page: 'checkout',
+      amount: o.amount || o.amountINR || '',
+      timestamp: Number(o.timestamp) || (o.created_at ? new Date(o.created_at).getTime() : Date.now()),
+    });
+  });
+  timeline.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+
+  const viewsCnt = allEvents.filter(e => (e.event_type || e.eventType || e.type) === 'product_view').length;
+  const likesCnt = allEvents.filter(e => (e.event_type || e.eventType || e.type) === 'product_like').length;
+  const cartCnt = allEvents.filter(e => (e.event_type || e.eventType || e.type) === 'cart_add').length;
+  const clickCnt = allEvents.filter(e => (e.event_type || e.eventType || e.type) === 'order_click').length;
+  const displayName = userName || (handle ? `@${handle}` : (tid ? `TG User #${tid}` : (vid ? `Guest #${vid.slice(-7)}` : 'Store Visitor')));
+
+  openModal(`
+    <div style="max-width:640px;width:100%;margin:0 auto;">
+      <div class="panel-head" style="margin-bottom:14px;">
+        <div>
+          <h2 class="section-title" style="margin:0;display:flex;align-items:center;gap:8px;"><i data-lucide="user-check" style="color:#f472b6;"></i> ${escapeHtml(displayName)}</h2>
+          <p class="section-subtitle" style="margin:4px 0 0;">
+            ${handle ? `<a href="https://t.me/${escapeHtml(handle)}" target="_blank" style="color:#38bdf8;font-weight:700;text-decoration:none;">@${escapeHtml(handle)}</a> · ` : ''}
+            ${tid ? `TG ID: <code>${escapeHtml(tid)}</code> · ` : ''}
+            ${vid ? `Visitor: <code>${escapeHtml(vid.slice(-10))}</code>` : ''}
+          </p>
+        </div>
+        <button class="btn btn-ghost" data-close-modal type="button"><i data-lucide="x"></i></button>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(95px,1fr));gap:8px;margin-bottom:14px;">
+        <div class="glass" style="padding:10px;border-radius:11px;text-align:center;"><div style="font-size:10px;color:var(--muted);font-weight:800;">VISITS</div><div style="font-size:18px;font-weight:900;">${allVisitors.length}</div></div>
+        <div class="glass" style="padding:10px;border-radius:11px;text-align:center;"><div style="font-size:10px;color:var(--muted);font-weight:800;">VIEWS</div><div style="font-size:18px;font-weight:900;color:#fbbf24;">${viewsCnt}</div></div>
+        <div class="glass" style="padding:10px;border-radius:11px;text-align:center;"><div style="font-size:10px;color:var(--muted);font-weight:800;">LIKES</div><div style="font-size:18px;font-weight:900;color:#f472b6;">${likesCnt}</div></div>
+        <div class="glass" style="padding:10px;border-radius:11px;text-align:center;"><div style="font-size:10px;color:var(--muted);font-weight:800;">CART</div><div style="font-size:18px;font-weight:900;color:#818cf8;">${cartCnt}</div></div>
+        <div class="glass" style="padding:10px;border-radius:11px;text-align:center;"><div style="font-size:10px;color:var(--muted);font-weight:800;">CLICKS</div><div style="font-size:18px;font-weight:900;color:#fb7185;">${clickCnt}</div></div>
+        <div class="glass" style="padding:10px;border-radius:11px;text-align:center;"><div style="font-size:10px;color:var(--muted);font-weight:800;">ORDERS</div><div style="font-size:18px;font-weight:900;color:#34d399;">${allOrders.length}</div></div>
+      </div>
+      <div style="max-height:52vh;overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding-right:4px;">
+        ${timeline.length ? timeline.slice(0, 60).map(t => {
+          const b = getAlertTypeBadge(t.type);
+          return `
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border-radius:11px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);">
+              <div style="min-width:0;flex:1;">
+                <span style="font-size:10px;font-weight:800;padding:2px 7px;border-radius:999px;background:${b.bg};color:${b.color};margin-right:6px;">${escapeHtml(b.label)}</span>
+                <strong style="font-size:13px;">${escapeHtml(t.title)}</strong>
+              </div>
+              <span style="font-size:11px;color:var(--muted);white-space:nowrap;">${escapeHtml(formatDateTime(t.timestamp))}</span>
+            </div>
+          `;
+        }).join('') : '<div style="padding:24px;text-align:center;color:var(--muted);">No detailed events recorded for this user yet.</div>'}
+      </div>
+    </div>
+  `);
+};
+
+window.refreshLiveAlertsNow = async function() {
+  try {
+    if (typeof syncOrdersEventsVisitors === 'function') {
+      await syncOrdersEventsVisitors(true);
+    }
+  } catch (_) {}
+  renderView(ui.data || {});
+  showToast('Live activity refreshed!', 'success');
+};
+
 function formatAlertActorHtml(item = {}) {
   const name = String(item.userName || '').trim();
   const handle = String(item.userHandle || '').replace(/^@/, '').trim();
@@ -5223,7 +5332,7 @@ function buildAlertsFeedRowsHtml() {
     const rel = typeof formatRelativeTime === 'function' ? formatRelativeTime(item.timestamp) : '';
     const exact = formatDateTime(item.timestamp);
     return `
-      <div class="al-row-card" style="animation-delay:${Math.min(idx * 25, 220)}ms;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;padding:14px 16px;border-radius:14px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);transition:transform 0.18s ease,border-color 0.18s ease;">
+      <div class="al-row-card" onclick="window.openUserActivityProfile('${escapeHtml(item.visitorId || '')}','${escapeHtml(item.tgUserId || '')}','${escapeHtml(item.userHandle || '')}','${escapeHtml(item.userName || '')}')" style="cursor:pointer;animation-delay:${Math.min(idx * 25, 220)}ms;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;padding:14px 16px;border-radius:14px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);transition:transform 0.18s ease,border-color 0.18s ease;" title="Click to view full user activity timeline">
         <div style="display:flex;align-items:flex-start;gap:12px;min-width:220px;flex:1;">
           <div style="width:40px;height:40px;border-radius:12px;background:${b.bg};border:1px solid ${b.border};color:${b.color};display:flex;align-items:center;justify-content:center;flex-shrink:0;">
             <i data-lucide="${escapeHtml(b.icon)}" style="width:18px;height:18px;"></i>
@@ -5234,7 +5343,7 @@ function buildAlertsFeedRowsHtml() {
               <strong style="font-size:14px;color:var(--text);word-break:break-word;">${escapeHtml(item.title)}</strong>
               ${item.amount ? `<span style="font-size:12px;font-weight:800;color:#34d399;">₹${escapeHtml(String(item.amount).replace(/[^0-9.]/g, ''))}</span>` : ''}
             </div>
-            <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;">
+            <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;" onclick="event.stopPropagation(); window.openUserActivityProfile('${escapeHtml(item.visitorId || '')}','${escapeHtml(item.tgUserId || '')}','${escapeHtml(item.userHandle || '')}','${escapeHtml(item.userName || '')}');">
               ${formatAlertActorHtml(item)}
               ${item.page ? `<span style="font-size:11px;color:var(--muted);">· ${escapeHtml(item.page)}</span>` : ''}
             </div>
@@ -5277,7 +5386,11 @@ function renderAlertsFullPage(summary = summarizeDashboard()) {
             <h2 class="section-title" style="display:flex;align-items:center;gap:8px;margin:0;"><i data-lucide="bell-ring" style="color:#f43f5e;"></i> Live Alerts &amp; User Activity</h2>
             <p class="section-subtitle" style="margin:4px 0 0;">Dekhein kis user ne kaunse product par click, view, like, cart ya order kiya — with Name, @username &amp; source.</p>
           </div>
-          <a href="#/dashboard" class="btn btn-ghost" style="text-decoration:none;"><i data-lucide="arrow-left"></i> Back to Dashboard</a>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <span style="font-size:11px;font-weight:800;padding:4px 10px;border-radius:999px;background:rgba(16,185,129,0.16);color:#34d399;border:1px solid rgba(16,185,129,0.32);">🟢 LIVE</span>
+            <button type="button" class="btn btn-primary" onclick="window.refreshLiveAlertsNow()"><i data-lucide="refresh-cw"></i> Refresh</button>
+            <a href="#/dashboard" class="btn btn-ghost" style="text-decoration:none;"><i data-lucide="arrow-left"></i> Dashboard</a>
+          </div>
         </div>
 
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;">
@@ -6588,15 +6701,19 @@ function renderDashboard(data) {
             <button class="btn btn-ghost" type="button" data-action="open-notifications"><i data-lucide="external-link"></i> View all</button>
           </div>
           <div class="timeline-list activity-list">
-            ${activity.length ? activity.map((item) => `
-              <div class="activity-row">
+            ${activity.length ? activity.map((item) => {
+              const actorLabel = item.userHandle ? `@${item.userHandle}` : (item.userName || (item.tgUserId ? `TG #${item.tgUserId}` : (item.visitorId ? `Guest #${item.visitorId.slice(-6)}` : 'Visitor')));
+              const srcTag = (item.source === 'mini_app' || item.tgUserId) ? '📱 Mini App' : '🌐 Web';
+              return `
+              <div class="activity-row" style="cursor:pointer;" onclick="window.openUserActivityProfile('${escapeHtml(item.visitorId || '')}','${escapeHtml(item.tgUserId || '')}','${escapeHtml(item.userHandle || '')}','${escapeHtml(item.userName || '')}')" title="Click to inspect user activity">
                 <div class="activity-icon"><i data-lucide="${escapeHtml(getActivityIcon(item.type))}"></i></div>
                 <div class="activity-copy">
                   <strong>${escapeHtml(item.title)}</strong>
-                  <span>${escapeHtml(item.meta || 'live')} - ${escapeHtml(formatDateTime(item.timestamp))}</span>
+                  <span><strong style="color:#f472b6;">${escapeHtml(actorLabel)}</strong> · ${srcTag} · ${escapeHtml(formatDateTime(item.timestamp))}</span>
                 </div>
               </div>
-            `).join('') : '<div class="empty-state">No recent activity yet.</div>'}
+            `;
+            }).join('') : '<div class="empty-state">No recent activity yet.</div>'}
           </div>
         </div>
       </section>
