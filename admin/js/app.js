@@ -241,6 +241,8 @@ const collectionSchemas = {
       { key: 'platforms', label: 'Platforms', type: 'textarea', hint: 'Comma or line separated' },
       { key: 'features', label: 'Features', type: 'textarea', hint: 'One feature per line' },
       { key: 'orderLink', label: 'Order Link', type: 'text' },
+      { key: 'demoBotUsername', label: 'Demo Bot (@username)', type: 'text', hint: 'Optional Telegram Demo Bot username (without @) for Watch Demo button.' },
+      { key: 'demoVideoUrl', label: 'Demo Video URL (Optional)', type: 'text', hint: 'Optional demo video/image URL; blank uses Main Video / Image.' },
       { key: 'status', label: 'Status', type: 'select', options: ['active', 'hidden', 'draft', 'deleted'] },
       { key: 'displayOrder', label: 'Display Order', type: 'number' },
     ],
@@ -7066,12 +7068,14 @@ function renderCatalogView(data) {
           <div class="toolbar catalog-hero-actions">
             <button class="btn btn-primary catalog-primary-action" data-action="add" data-node="products"><i data-lucide="plus"></i> Add Product</button>
             <div class="catalog-secondary-actions">
+              <button class="btn btn-ghost" type="button" onclick="window.openDemoBotManagerModal && window.openDemoBotManagerModal()" style="border-color:rgba(56,189,248,0.35);color:#38bdf8;"><i data-lucide="clapperboard"></i> Demo Bots &amp; Swap</button>
               <button class="btn btn-ghost" data-action="add" data-node="categories"><i data-lucide="tag"></i> Add Category</button>
               <button class="btn btn-ghost" data-action="goto" data-route="media"><i data-lucide="image-plus"></i> Media Library</button>
             </div>
             <details class="catalog-mobile-actions">
               <summary class="btn btn-ghost"><i data-lucide="more-horizontal"></i> More</summary>
               <div class="catalog-mobile-actions-panel">
+                <button class="catalog-mobile-actions-item" type="button" onclick="window.openDemoBotManagerModal && window.openDemoBotManagerModal()"><i data-lucide="clapperboard"></i> Demo Bots &amp; Swap</button>
                 <button class="catalog-mobile-actions-item" type="button" data-action="add" data-node="categories"><i data-lucide="tag"></i> Add Category</button>
                 <button class="catalog-mobile-actions-item" type="button" data-action="goto" data-route="media"><i data-lucide="image-plus"></i> Media Library</button>
               </div>
@@ -13802,6 +13806,11 @@ function getDefaultGrowthConfig(raw = {}) {
     upsellPriceINR: Number(raw.upsellPriceINR ?? 29) || 29,
     upsellPriceUSD: Number(raw.upsellPriceUSD ?? 1) || 1,
     upsellTagline: String(raw.upsellTagline || 'Sirf ₹29 extra me yeh bonus pack bhi add karein!'),
+    demoEnabled: raw.demoEnabled !== false,
+    demoProtectContent: raw.demoProtectContent !== false,
+    demoAutoDeleteSeconds: Math.max(30, Number(raw.demoAutoDeleteSeconds ?? 180) || 180),
+    demoBots: Array.isArray(raw.demoBots) ? raw.demoBots.map(b => String(b || '').replace(/^@/, '').trim()).filter(Boolean) : [],
+    demoDefaultBot: String(raw.demoDefaultBot || '').replace(/^@/, '').trim(),
     updatedAt: Number(raw.updatedAt || 0),
   };
 }
@@ -14165,6 +14174,44 @@ function renderGrowthManagementView(rawGrowth = {}, fullData = {}) {
             }).join('') : '<div style="font-size:13px;color:var(--muted);">No promo coupons created yet. Create one like VIP15 or FIRST20 above!</div>'}
           </div>
         </section>
+
+        <!-- 5. VIDEO DEMO BOT POOL & 3-5 BOT SWAP -->
+        <section class="panel glass gr-anim-in" style="padding:18px;border:1px solid rgba(56,189,248,0.28);">
+          <div class="panel-head" style="margin-bottom:12px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">
+            <div>
+              <h3 style="margin:0;font-size:15px;display:flex;align-items:center;gap:8px;"><i data-lucide="clapperboard" style="color:#38bdf8;"></i> 5. Video Demo Bot &amp; 3–5 Bot Swap</h3>
+              <p class="section-subtitle" style="margin:4px 0 0;">Har product open karte hi Watch Demo button dikhega · Copy Off (Protected) · Auto-delete after ${Math.round(g.demoAutoDeleteSeconds / 60)} min (${g.demoAutoDeleteSeconds}s).</p>
+            </div>
+            <button type="button" class="btn btn-primary" style="background:linear-gradient(135deg,#0284c7,#4f46e5);" onclick="window.openDemoBotManagerModal()"><i data-lucide="layers"></i> Bulk Assign &amp; Swap Bots</button>
+          </div>
+
+          ${renderGrowthToggleSwitch('grDemoEnabled', g.demoEnabled, 'Show Watch Demo Button on Product Detail Page', 'window.saveGrowthDemoSettings()')}
+
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin-bottom:12px;">
+            <div>
+              <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">Default Demo Bot (@username)</label>
+              <input type="text" id="grDemoDefaultBot" class="input" value="${escapeHtml(g.demoDefaultBot)}" placeholder="e.g. DemoBot1" />
+            </div>
+            <div>
+              <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">Auto-Delete After (Seconds, 180 = 3m)</label>
+              <input type="number" id="grDemoAutoDeleteSecs" class="input" min="30" max="86400" value="${g.demoAutoDeleteSeconds}" />
+            </div>
+            <div>
+              <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">Copy / Forward Protection</label>
+              <label style="display:flex;align-items:center;gap:8px;padding:9px 11px;border-radius:10px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.1);font-size:12.5px;cursor:pointer;">
+                <input type="checkbox" id="grDemoProtect" ${g.demoProtectContent ? 'checked' : ''} style="accent-color:#38bdf8;" />
+                <span>Copy &amp; Forward OFF</span>
+              </label>
+            </div>
+          </div>
+
+          <div style="margin-bottom:12px;">
+            <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">Demo Bot Pool (3–5+ Bot Usernames, comma separated)</label>
+            <input type="text" id="grDemoBotsPool" class="input" value="${escapeHtml((g.demoBots || []).join(', '))}" placeholder="DemoBot1, DemoBot2, DemoBot3, DemoBot4" />
+            <small style="display:block;color:var(--muted);font-size:11px;margin-top:4px;">Connected Fleet Bots: ${fleetBots.map(b => '@' + escapeHtml(b.username || b.name)).join(', ') || 'None'}</small>
+          </div>
+          <button type="button" class="btn btn-primary" onclick="window.saveGrowthDemoSettings()"><i data-lucide="save"></i> Save Demo Bot Settings</button>
+        </section>
       `}
     </div>
   `;
@@ -14246,6 +14293,169 @@ window.toggleCouponsMasterEnabled = async function(enabled) {
   const g = getDefaultGrowthConfig(ui.data?.growth_config || {});
   g.couponsEnabled = Boolean(enabled);
   await persistGrowthConfig(g, `Promo / Coupon Engine turned ${g.couponsEnabled ? 'ON' : 'OFF'}!`);
+};
+
+window.saveGrowthDemoSettings = async function() {
+  const g = getDefaultGrowthConfig(ui.data?.growth_config || {});
+  g.demoEnabled = document.getElementById('grDemoEnabled') ? Boolean(document.getElementById('grDemoEnabled').checked) : g.demoEnabled;
+  g.demoProtectContent = document.getElementById('grDemoProtect') ? Boolean(document.getElementById('grDemoProtect').checked) : g.demoProtectContent;
+  g.demoAutoDeleteSeconds = Math.max(30, Number(document.getElementById('grDemoAutoDeleteSecs')?.value || g.demoAutoDeleteSeconds || 180));
+  const poolRaw = document.getElementById('grDemoBotsPool')?.value;
+  if (poolRaw !== undefined) {
+    g.demoBots = String(poolRaw).split(/[\s,]+/).map(s => s.replace(/^@/, '').trim()).filter(Boolean);
+  }
+  const defRaw = document.getElementById('grDemoDefaultBot')?.value;
+  if (defRaw !== undefined) {
+    g.demoDefaultBot = String(defRaw).replace(/^@/, '').trim();
+  }
+  await persistGrowthConfig(g, `Demo Bot settings saved (${Math.round(g.demoAutoDeleteSeconds / 60)} min auto-delete)!`);
+};
+
+window.openDemoBotManagerModal = function() {
+  const g = getDefaultGrowthConfig(ui.data?.growth_config || {});
+  const allProds = listCollection('products').filter(p => p && (!p.status || p.status === 'active'));
+  const fleetBots = getKnownFleetBotsForGrowth().map(b => String(b.username || '').replace(/^@/, '').trim()).filter(Boolean);
+  const botPool = Array.from(new Set([...(g.demoBots || []), ...(g.demoDefaultBot ? [g.demoDefaultBot] : []), ...fleetBots])).filter(Boolean);
+
+  const countMap = {};
+  let unassignedCount = 0;
+  allProds.forEach(p => {
+    const b = String(p.demoBotUsername || p.data?.demoBotUsername || '').replace(/^@/, '').trim();
+    if (b) countMap[b] = (countMap[b] || 0) + 1;
+    else unassignedCount++;
+  });
+
+  const botOptionsHtml = botPool.map(b => `<option value="${escapeHtml(b)}">@${escapeHtml(b)} (${countMap[b] || 0} packs)</option>`).join('');
+
+  openModal(`
+    <div style="max-width:740px;width:100%;margin:0 auto;">
+      <div class="panel-head" style="margin-bottom:14px;">
+        <div>
+          <h2 class="section-title" style="margin:0;display:flex;align-items:center;gap:8px;"><i data-lucide="clapperboard" style="color:#38bdf8;"></i> Demo Bots: Bulk Assign &amp; 3–5 Bot Swap</h2>
+          <p class="section-subtitle" style="margin:4px 0 0;">Ek bot par 40 products, dusre par 10 — ya 1 click me banned bot ko naye bot se swap karein.</p>
+        </div>
+        <button class="btn btn-ghost" data-close-modal type="button"><i data-lucide="x"></i></button>
+      </div>
+
+      <!-- Bot Pool Quick Add -->
+      <div style="padding:12px;border-radius:12px;background:rgba(56,189,248,0.08);border:1px solid rgba(56,189,248,0.25);margin-bottom:14px;">
+        <div style="font-size:11.5px;font-weight:800;color:#38bdf8;margin-bottom:6px;text-transform:uppercase;">Demo Bot Pool (3–5 Bots)</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+          ${botPool.length ? botPool.map(b => `<span style="font-size:12px;font-weight:700;padding:4px 10px;border-radius:999px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.12);">@${escapeHtml(b)} · <strong style="color:#34d399;">${countMap[b] || 0}</strong></span>`).join('') : '<span style="font-size:12px;color:var(--muted);">No demo bots added yet.</span>'}
+          <span style="font-size:12px;font-weight:700;padding:4px 10px;border-radius:999px;background:rgba(255,255,255,0.04);color:var(--muted);">Default/Unassigned: ${unassignedCount}</span>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <input type="text" id="dmPoolInput" class="input" value="${escapeHtml(botPool.join(', '))}" placeholder="DemoBot1, DemoBot2, DemoBot3" style="flex:1;min-width:200px;" />
+          <button type="button" class="btn btn-primary" onclick="window.saveDemoPoolFromModal()">Save Bots</button>
+        </div>
+      </div>
+
+      <!-- 1-Click Bot Swap -->
+      <div style="padding:12px;border-radius:12px;background:rgba(245,158,11,0.08);border:1px solid rgba(245,158,11,0.28);margin-bottom:14px;">
+        <div style="font-size:11.5px;font-weight:800;color:#fbbf24;margin-bottom:6px;text-transform:uppercase;">🔄 1-Click Bot Swap (Banned / Load Shift)</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+          <select id="dmSwapFrom" class="input" style="flex:1;min-width:140px;"><option value="">-- From Bot --</option>${botOptionsHtml}</select>
+          <span style="font-weight:800;">→</span>
+          <select id="dmSwapTo" class="input" style="flex:1;min-width:140px;"><option value="">-- To New Bot --</option>${botOptionsHtml}</select>
+          <button type="button" class="btn btn-primary" style="background:linear-gradient(135deg,#f59e0b,#ef4444);" onclick="window.executeDemoBotSwap()">Swap All</button>
+        </div>
+      </div>
+
+      <!-- Bulk Assign Products -->
+      <div style="padding:12px;border-radius:12px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.09);">
+        <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
+          <div style="font-size:12px;font-weight:800;">Bulk Assign Products (${allProds.length} total)</div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-ghost" style="padding:4px 9px;font-size:11px;" onclick="window.selectDemoBulkPreset('first40')">First 40</button>
+            <button type="button" class="btn btn-ghost" style="padding:4px 9px;font-size:11px;" onclick="window.selectDemoBulkPreset('next10')">Next 10</button>
+            <button type="button" class="btn btn-ghost" style="padding:4px 9px;font-size:11px;" onclick="window.selectDemoBulkPreset('unassigned')">Unassigned</button>
+            <button type="button" class="btn btn-ghost" style="padding:4px 9px;font-size:11px;" onclick="window.selectDemoBulkPreset('all')">All</button>
+            <button type="button" class="btn btn-ghost" style="padding:4px 9px;font-size:11px;" onclick="window.selectDemoBulkPreset('none')">Clear</button>
+          </div>
+        </div>
+        <div style="max-height:220px;overflow-y:auto;display:flex;flex-direction:column;gap:5px;margin-bottom:10px;padding-right:4px;">
+          ${allProds.map((p, idx) => {
+            const curBot = String(p.demoBotUsername || p.data?.demoBotUsername || '').replace(/^@/, '').trim();
+            return `
+              <label style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 10px;border-radius:9px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.06);font-size:12.5px;cursor:pointer;">
+                <span style="display:flex;align-items:center;gap:8px;min-width:0;">
+                  <input type="checkbox" class="dm-prod-cb" data-idx="${idx}" data-hasbot="${curBot ? '1' : '0'}" value="${escapeHtml(p.id)}" />
+                  <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${idx + 1}. ${escapeHtml(p.title || p.name || p.id)}</span>
+                </span>
+                <span style="font-size:11px;font-weight:700;color:${curBot ? '#38bdf8' : 'var(--muted)'};white-space:nowrap;">${curBot ? '@' + escapeHtml(curBot) : 'Default'}</span>
+              </label>
+            `;
+          }).join('')}
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+          <select id="dmAssignBotSelect" class="input" style="flex:1;min-width:170px;">
+            <option value="">-- Clear / Use Default --</option>
+            ${botOptionsHtml}
+          </select>
+          <button type="button" class="btn btn-primary" onclick="window.executeBulkAssignDemoBot()">Assign Selected</button>
+        </div>
+      </div>
+    </div>
+  `);
+};
+
+window.saveDemoPoolFromModal = async function() {
+  const raw = document.getElementById('dmPoolInput')?.value || '';
+  const g = getDefaultGrowthConfig(ui.data?.growth_config || {});
+  g.demoBots = raw.split(/[\s,]+/).map(s => s.replace(/^@/, '').trim()).filter(Boolean);
+  if (!g.demoDefaultBot && g.demoBots[0]) g.demoDefaultBot = g.demoBots[0];
+  await persistGrowthConfig(g, 'Demo Bot pool updated!');
+  window.openDemoBotManagerModal();
+};
+
+window.selectDemoBulkPreset = function(mode) {
+  const cbs = Array.from(document.querySelectorAll('.dm-prod-cb'));
+  cbs.forEach((cb, i) => {
+    if (mode === 'first40') cb.checked = i < 40;
+    else if (mode === 'next10') cb.checked = i >= 40 && i < 50;
+    else if (mode === 'unassigned') cb.checked = cb.dataset.hasbot !== '1';
+    else if (mode === 'all') cb.checked = true;
+    else cb.checked = false;
+  });
+};
+
+window.executeBulkAssignDemoBot = async function() {
+  const targetBot = String(document.getElementById('dmAssignBotSelect')?.value || '').replace(/^@/, '').trim();
+  const ids = Array.from(document.querySelectorAll('.dm-prod-cb:checked')).map(cb => cb.value).filter(Boolean);
+  if (!ids.length) { showToast('Select at least 1 product!', 'warning'); return; }
+  showToast(`Assigning ${ids.length} product(s) to ${targetBot ? '@' + targetBot : 'Default'}...`, 'info');
+  for (const pid of ids) {
+    await updateRecord('products', pid, { demoBotUsername: targetBot }).catch(() => {});
+  }
+  showToast(`Updated ${ids.length} product(s)!`, 'success');
+  window.openDemoBotManagerModal();
+};
+
+window.executeDemoBotSwap = async function() {
+  const fromBot = String(document.getElementById('dmSwapFrom')?.value || '').replace(/^@/, '').trim().toLowerCase();
+  const toBot = String(document.getElementById('dmSwapTo')?.value || '').replace(/^@/, '').trim();
+  if (!fromBot || !toBot || fromBot === toBot.toLowerCase()) {
+    showToast('Select two different bots to swap!', 'warning');
+    return;
+  }
+  const allProds = listCollection('products');
+  const matched = allProds.filter(p => String(p?.demoBotUsername || p?.data?.demoBotUsername || '').replace(/^@/, '').trim().toLowerCase() === fromBot);
+  if (!matched.length) {
+    showToast(`No products assigned to @${fromBot}`, 'warning');
+    return;
+  }
+  showToast(`Swapping ${matched.length} product(s) from @${fromBot} → @${toBot}...`, 'info');
+  for (const p of matched) {
+    await updateRecord('products', p.id, { demoBotUsername: toBot }).catch(() => {});
+  }
+  const g = getDefaultGrowthConfig(ui.data?.growth_config || {});
+  if (g.demoDefaultBot && g.demoDefaultBot.toLowerCase() === fromBot) {
+    g.demoDefaultBot = toBot;
+    await persistGrowthConfig(g, `Swapped ${matched.length} products to @${toBot}!`);
+  } else {
+    showToast(`Swapped ${matched.length} products to @${toBot}!`, 'success');
+  }
+  window.openDemoBotManagerModal();
 };
 
 window.saveGrowthBundle = async function() {

@@ -185,6 +185,32 @@
         }
         document.documentElement.setAttribute('data-theme', theme);
       } catch (_) {}
+      // Handle ?addCart=<productId> deep-link from Telegram Demo Bot
+      const urlParams = new URLSearchParams(window.location.search || '');
+      const addCartPid = urlParams.get('addCart');
+      if (addCartPid) {
+        const tryAutoAddCart = (tries = 0) => {
+          const allRecs = (typeof getLiveRecords === 'function' ? getLiveRecords() : []) || [];
+          const targetProd = allRecs.find(r => r && (String(r.id) === String(addCartPid) || String(r.slug || '') === String(addCartPid)));
+          if (targetProd && typeof window.addToCart === 'function') {
+            const media = (typeof resolveMediaList === 'function') ? resolveMediaList(targetProd) : { images: [] };
+            const imgUrl = (media && media.images && media.images[0]) || targetProd.image || targetProd.thumbnail || '';
+            const { inr, usd } = resolveProductPrice(targetProd);
+            window.addToCart({
+              id: targetProd.id,
+              name: targetProd.title || targetProd.name || 'VIP Pack',
+              tier: '',
+              inr,
+              usd,
+              img: imgUrl
+            });
+            if (typeof window.openCartDrawer === 'function') window.openCartDrawer();
+          } else if (tries < 20) {
+            setTimeout(() => tryAutoAddCart(tries + 1), 250);
+          }
+        };
+        setTimeout(() => tryAutoAddCart(0), 300);
+      }
     })();
   </script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover" />
@@ -2152,6 +2178,9 @@
               <i class="fa-solid fa-bolt"></i> Buy Now & Get Instant Access
             </a>
           </div>
+          <button type="button" id="fkPvDemoBtn" class="fk-pv-demo-btn" style="display:none;width:100%;margin-top:10px;padding:11px 16px;border-radius:12px;border:1px solid rgba(56,189,248,0.45);background:linear-gradient(135deg,rgba(2,132,199,0.18),rgba(79,70,229,0.18));color:#38bdf8;font-size:13.5px;font-weight:800;cursor:pointer;align-items:center;justify-content:center;gap:8px;" onclick="window.openCurrentProductDemoBot && window.openCurrentProductDemoBot()">
+            <i class="fa-solid fa-clapperboard"></i> <span>Watch Video Demo in Telegram</span>
+          </button>
 
           <!-- 1. Real Product Description (From Admin Panel) -->
           <section class="fk-desc-section" id="fkPvDescSection" style="display: none;">
@@ -11397,6 +11426,32 @@
           });
           new MutationObserver(syncBackBtn).observe(document.body, { attributes: true, subtree: true, attributeFilter: ['class', 'style'] });
         }
+      }
+      // Handle ?addCart=<productId> deep-link from Telegram Demo Bot
+      const urlParams = new URLSearchParams(window.location.search || '');
+      const addCartPid = urlParams.get('addCart');
+      if (addCartPid) {
+        const tryAutoAddCart = (tries = 0) => {
+          const allRecs = (typeof getLiveRecords === 'function' ? getLiveRecords() : []) || [];
+          const targetProd = allRecs.find(r => r && (String(r.id) === String(addCartPid) || String(r.slug || '') === String(addCartPid)));
+          if (targetProd && typeof window.addToCart === 'function') {
+            const media = (typeof resolveMediaList === 'function') ? resolveMediaList(targetProd) : { images: [] };
+            const imgUrl = (media && media.images && media.images[0]) || targetProd.image || targetProd.thumbnail || '';
+            const { inr, usd } = resolveProductPrice(targetProd);
+            window.addToCart({
+              id: targetProd.id,
+              name: targetProd.title || targetProd.name || 'VIP Pack',
+              tier: '',
+              inr,
+              usd,
+              img: imgUrl
+            });
+            if (typeof window.openCartDrawer === 'function') window.openCartDrawer();
+          } else if (tries < 20) {
+            setTimeout(() => tryAutoAddCart(tries + 1), 250);
+          }
+        };
+        setTimeout(() => tryAutoAddCart(0), 300);
       }
     })();
   </script>

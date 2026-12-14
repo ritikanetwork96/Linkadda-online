@@ -1270,6 +1270,34 @@
     if (typeof window.syncCartButtonsUI === 'function') {
       window.syncCartButtonsUI();
     }
+
+    // 6. Video Demo Bot Button (shown immediately when product opens if enabled & bot assigned)
+    const demoBtn = document.getElementById('fkPvDemoBtn');
+    if (demoBtn) {
+      let gCfg = window.__growthConfig || {};
+      if (!Object.keys(gCfg).length) {
+        try { gCfg = JSON.parse(localStorage.getItem('linkadda_growth_config_v1') || '{}'); } catch (_) {}
+      }
+      const demoEnabled = gCfg.demoEnabled !== false;
+      const prodBot = String(prod.demoBotUsername || prod.data?.demoBotUsername || gCfg.demoDefaultBot || (Array.isArray(gCfg.demoBots) ? gCfg.demoBots[0] : '') || '').replace(/^@/, '').trim();
+      if (demoEnabled && prodBot) {
+        const demoUrl = `https://t.me/${encodeURIComponent(prodBot)}?start=demo_${encodeURIComponent(prod.id || prod.slug || '')}`;
+        demoBtn.dataset.demoUrl = demoUrl;
+        demoBtn.style.display = 'inline-flex';
+        window.openCurrentProductDemoBot = function() {
+          if (typeof window.tgHaptic === 'function') window.tgHaptic('medium');
+          const u = demoBtn.dataset.demoUrl;
+          if (!u) return;
+          if (window.Telegram?.WebApp?.openTelegramLink) {
+            window.Telegram.WebApp.openTelegramLink(u);
+          } else {
+            window.open(u, '_blank', 'noopener');
+          }
+        };
+      } else {
+        demoBtn.style.display = 'none';
+      }
+    }
   }
 
   // --- ADD TO CART (RELIABLE GLOBAL INTEGRATION) ---

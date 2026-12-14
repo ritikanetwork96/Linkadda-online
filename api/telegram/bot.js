@@ -5095,6 +5095,97 @@ export default async function handler(req, res) {
           const fullParams = [botParam, userParams].filter(Boolean).join('&');
           const storeWebUrl = fullParams ? `${appUrl}?${fullParams}` : appUrl;
 
+          if (payload && /^demo_/i.test(payload)) {
+            const demoKey = payload.replace(/^demo_/i, '').trim();
+            try {
+              const { url: dUrl, key: dKey } = getSupabaseConfig();
+              const dHeaders = { 'apikey': dKey, 'Authorization': `Bearer ${dKey}` };
+              const [prodRes, growthRes] = await Promise.all([
+                fetch(`${dUrl}/rest/v1/products?or=(id.eq.${encodeURIComponent(demoKey)},slug.eq.${encodeURIComponent(demoKey)})&select=*&limit=1`, { headers: dHeaders, signal: AbortSignal.timeout(4500) }).catch(() => null),
+                fetch(`${dUrl}/rest/v1/site_settings?key=eq.growth_config&select=value&limit=1`, { headers: dHeaders, signal: AbortSignal.timeout(4000) }).catch(() => null),
+              ]);
+              const prodRows = (prodRes && prodRes.ok) ? await prodRes.json().catch(() => []) : [];
+              const gRows = (growthRes && growthRes.ok) ? await growthRes.json().catch(() => []) : [];
+              const gCfg = gRows?.[0]?.value || {};
+              const protectContent = gCfg.demoProtectContent !== false;
+              const autoDeleteSecs = Math.max(30, Number(gCfg.demoAutoDeleteSeconds ?? 180) || 180);
+              const minsLabel = autoDeleteSecs >= 60 ? `${Math.round(autoDeleteSecs / 60)} min` : `${autoDeleteSecs}s`;
+
+              const prod = prodRows?.[0] || {};
+              const pd = prod.data || {};
+              const prodId = String(prod.id || demoKey);
+              const title = String(prod.title || pd.title || pd.name || demoKey.replace(/[-_]+/g, ' ')).trim();
+              const rawInr = prod.price_inr ?? pd.priceINR ?? pd.price_inr ?? prod.price ?? 0;
+              const priceInr = Math.round(parseFloat(String(rawInr).replace(/[^0-9.]/g, '')) || 0);
+              const rawUsd = prod.price_usd ?? pd.priceUSD ?? pd.price_usd ?? 0;
+              const priceUsd = Number(parseFloat(String(rawUsd).replace(/[^0-9.]/g, '')) || 0);
+
+              const videosList = Array.isArray(prod.videos) ? prod.videos : (Array.isArray(pd.videos) ? pd.videos : []);
+              const imagesList = Array.isArray(prod.images) ? prod.images : (Array.isArray(pd.images) ? pd.images : []);
+              const demoMedia = String(pd.demoVideoUrl || prod.video || pd.video || videosList[0] || prod.image || pd.image || imagesList[0] || '').trim();
+              const isVideoMedia = /\.(mp4|mov|webm|m4v)(\?|$)/i.test(demoMedia) || demoMedia.includes('/videos/');
+
+              const buyUrl = `${appUrl}/payment.html?productId=${encodeURIComponent(prodId)}${fullParams ? `&${fullParams}` : ''}`;
+              const addCartUrl = `${appUrl}/index.html?addCart=${encodeURIComponent(prodId)}${fullParams ? `&${fullParams}` : ''}`;
+
+              const demoCaption = [
+                `🎬 <b>${escapeTelegramHtml(title)} — Video Demo</b>`,
+                priceInr > 0 ? `💰 Price: <b>₹${priceInr}</b>${priceUsd > 0 ? ` ($${priceUsd} USDT)` : ''}` : '',
+                ``,
+                `🔒 <i>Copy &amp; Forward Protected</i> · ⏳ <i>Auto-deletes in ${minsLabel}</i>`
+              ].filter(Boolean).join('\n');
+
+              const demoMarkup = {
+                inline_keyboard: [[
+                  { text: priceInr > 0 ? `⚡ Buy Now (₹${priceInr})` : '⚡ Buy Now', web_app: { url: buyUrl } },
+                  { text: '🛒 Add to Cart', web_app: { url: addCartUrl } }
+                ]]
+              };
+
+              let sentDemoRes = null;
+              if (demoMedia && /^https?:\/\//i.test(demoMedia)) {
+                if (isVideoMedia) {
+                  sentDemoRes = await callTelegram('sendVideo', {
+                    chat_id: msg.chat.id,
+                    video: demoMedia,
+                    caption: demoCaption,
+                    parse_mode: 'HTML',
+                    supports_streaming: true,
+                    protect_content: protectContent,
+                    reply_markup: demoMarkup
+                  }, currentToken).catch(() => null);
+                }
+                if (!sentDemoRes || !sentDemoRes.ok) {
+                  sentDemoRes = await callTelegram('sendPhoto', {
+                    chat_id: msg.chat.id,
+                    photo: demoMedia,
+                    caption: demoCaption,
+                    parse_mode: 'HTML',
+                    protect_content: protectContent,
+                    reply_markup: demoMarkup
+                  }, currentToken).catch(() => null);
+                }
+              }
+              if (!sentDemoRes || !sentDemoRes.ok) {
+                sentDemoRes = await callTelegram('sendMessage', {
+                  chat_id: msg.chat.id,
+                  text: demoCaption,
+                  parse_mode: 'HTML',
+                  protect_content: protectContent,
+                  reply_markup: demoMarkup
+                }, currentToken).catch(() => null);
+              }
+
+              const sentMsgId = sentDemoRes?.result?.message_id;
+              if (sentMsgId && autoDeleteSecs > 0) {
+                scheduleBroadcastMessageDeletion(msg.chat.id, sentMsgId, autoDeleteSecs, currentToken);
+              }
+            } catch (demoErr) {
+              console.warn('/start demo_ error:', demoErr.message);
+            }
+            return res.status(200).json({ ok: true });
+          }
+
           if (payload) {
             // User opened bot via deep link for a specific product e.g. /start prod_123
             const productViewUrl = `${appUrl}/index.html?productId=${encodeURIComponent(payload)}${fullParams ? `&${fullParams}` : ''}`;
