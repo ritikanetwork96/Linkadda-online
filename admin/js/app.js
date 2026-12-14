@@ -14364,6 +14364,22 @@ window.sendFlashDealBroadcast = async function() {
     return;
   }
 
+  // Auto-save & activate Flash Deal on Storefront/Mini App whenever broadcast is sent
+  try {
+    g.flashEnabled = true;
+    g.flashProductIds = flashIds;
+    g.flashDiscountPct = flashPct;
+    g.flashDurationHours = flashHours;
+    g.flashEndsAt = Date.now() + flashHours * 3600000;
+    g.flashTargetBotIds = targetBotIds;
+    g.flashBtnText = buttonText;
+    g.flashBtnUrl = buttonUrl;
+    g.flashAutoDeleteBot = autoDelete;
+    await persistGrowthConfig(g, `${flashHours}h Flash Deal activated on Storefront! Sending broadcast...`);
+  } catch (saveErr) {
+    console.warn('Auto-save flash deal before broadcast warning:', saveErr);
+  }
+
   const msg = `⚡ <b>FLASH DEAL LIVE (${flashHours}H ONLY!)</b> ⚡\n\n${lines.join('\n')}\n\n⏳ Offer ${autoDelete ? `auto-expires in ${flashHours}h` : 'ends soon'} — tap below to grab yours!`;
   try {
     const headers = { 'Content-Type': 'application/json', ...(await getAdminAuthHeaders()) };

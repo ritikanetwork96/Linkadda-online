@@ -7840,7 +7840,7 @@
 
       // 2. Sync live site_settings from Cloudflare R2 JSON Cache (₹0 Egress)
       try {
-        const sRes = await fetch(`${R2_CACHE_BASE}/settings.json`);
+        const sRes = await fetch(`${R2_CACHE_BASE}/settings.json?t=${Math.floor(Date.now() / 30000)}`, { cache: 'no-store' });
         const sJson = sRes.ok ? await sRes.json().catch(() => null) : null;
         const cfg = sJson && sJson.settings ? sJson.settings : null;
         if (cfg) {
