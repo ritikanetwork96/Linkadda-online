@@ -48,20 +48,29 @@ export const RTDB_NODES = {
 };
 
 export const NAV_ITEMS = [
-  { key: 'dashboard', label: 'Dashboard', icon: 'layout-dashboard' },
-  { key: 'alerts', label: 'Live Alerts', icon: 'bell' },
-  { key: 'orders', label: 'Orders', icon: 'receipt-text' },
-  { key: 'growth', label: 'Growth & Offers', icon: 'flame' },
-  { key: 'telegram', label: 'Telegram Bot', icon: 'bot' },
-  { key: 'welcome', label: 'Welcome Message', icon: 'message-square-text' },
-  { key: 'catalog', label: 'Catalog', icon: 'package' },
-  { key: 'reviews', label: 'Reviews', icon: 'star' },
-  { key: 'media', label: 'Media', icon: 'image-plus' },
-  { key: 'banner', label: 'All Collections', icon: 'layers' },
-  { key: 'payment', label: 'Payment', icon: 'credit-card' },
-  { key: 'settings', label: 'Settings', icon: 'settings-2' },
-  { key: 'screenshots', label: 'Screenshots', icon: 'image' },
-  { key: 'analytics', label: 'Analytics', icon: 'bar-chart-3' },
+  // Overview & Sales
+  { key: 'dashboard', label: 'Dashboard', icon: 'layout-dashboard', group: 'Overview & Sales', hint: 'Store overview & daily KPIs' },
+  { key: 'orders', label: 'Orders', icon: 'receipt-text', group: 'Overview & Sales', hint: 'Verify payments, approve, reject & deliver' },
+  { key: 'screenshots', label: 'Screenshots', icon: 'image', group: 'Overview & Sales', hint: 'All uploaded payment screenshots' },
+  { key: 'alerts', label: 'Live Alerts', icon: 'bell', group: 'Overview & Sales', hint: 'Live user clicks, views & activity' },
+
+  // Catalog & Storefront
+  { key: 'catalog', label: 'Catalog', icon: 'package', group: 'Catalog & Storefront', hint: 'Products, categories & Demo Bot videos' },
+  { key: 'banner', label: 'All Collections', icon: 'layers', group: 'Catalog & Storefront', hint: 'Top pinned mega-bundle banner' },
+  { key: 'media', label: 'Media', icon: 'image-plus', group: 'Catalog & Storefront', hint: 'Cloudflare R2 images & videos' },
+  { key: 'reviews', label: 'Reviews', icon: 'star', group: 'Catalog & Storefront', hint: 'Customer ratings & testimonials' },
+
+  // Marketing & Offers
+  { key: 'growth', label: 'Growth & Offers', icon: 'flame', group: 'Marketing & Offers', hint: 'Flash Deals, Bundle Bar, Coupons & Upsell' },
+  { key: 'analytics', label: 'Analytics', icon: 'bar-chart-3', group: 'Marketing & Offers', hint: 'Traffic, clicks & revenue graphs' },
+
+  // Telegram & Bots
+  { key: 'telegram', label: 'Telegram Bot', icon: 'bot', group: 'Telegram & Bots', hint: 'Bot fleet, subscribers & broadcasts' },
+  { key: 'welcome', label: 'Welcome Message', icon: 'message-square-text', group: 'Telegram & Bots', hint: 'Custom /start welcome message per bot' },
+
+  // System & Payments
+  { key: 'payment', label: 'Payment', icon: 'credit-card', group: 'System & Payments', hint: 'UPI ID, QR code, Crypto & PayPal' },
+  { key: 'settings', label: 'Settings', icon: 'settings-2', group: 'System & Payments', hint: 'Store name, Telegram support & theme' },
 ];
 
 export const DEFAULT_EMPTY = {

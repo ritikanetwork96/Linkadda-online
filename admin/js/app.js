@@ -1,5 +1,5 @@
-import { APP_CONFIG, NAV_ITEMS } from './config.js?v=20261218_v3';
-import { auth, db, ref, get, set, update, remove, adminD1RestFetch } from './firebase.js?v=20261218_v3';
+import { APP_CONFIG, NAV_ITEMS } from './config.js?v=20261218_v4';
+import { auth, db, ref, get, set, update, remove, adminD1RestFetch } from './firebase.js?v=20261218_v4';
 import {
   protectRoute,
   logout,
@@ -9,7 +9,7 @@ import {
   terminateAllOtherAdminSessions,
   getCurrentSessionId,
   getDeviceDetails,
-} from './auth.js?v=20261218_v3';
+} from './auth.js?v=20261218_v4';
 
 // ⚡ Auto-route local Live Server requests (any port on localhost/127.0.0.1 EXCEPT dev-server port 3000, file: protocol) to live Render backend
 if (typeof window !== 'undefined') {
@@ -76,9 +76,9 @@ import {
   duplicateRecord,
   getSnapshot,
   syncAllFromFirebase,
-} from './state.js?v=20261218_v3';
-import { uploadAsset, deletePublicAsset } from './storage.js?v=20261218_v3';
-import { fetchCurrentSiteCatalog, normalizeCatalogRecords } from './site-import.js?v=20261218_v3';
+} from './state.js?v=20261218_v4';
+import { uploadAsset, deletePublicAsset } from './storage.js?v=20261218_v4';
+import { fetchCurrentSiteCatalog, normalizeCatalogRecords } from './site-import.js?v=20261218_v4';
 import {
   escapeHtml,
   slugify,
@@ -89,7 +89,7 @@ import {
   safeJson,
   uid,
   copyText,
-} from './utils.js?v=20261218_v3';
+} from './utils.js?v=20261218_v4';
 
 if (typeof window !== 'undefined' && window.location.pathname.endsWith('.js')) {
   window.location.replace('/admin');
@@ -519,6 +519,7 @@ function renderPalette() {
 function navMarkup() {
   const allOrders = listCollection('orders');
   const pendingOrders = allOrders.filter((o) => isPendingOrder(o)).length;
+  let lastGroup = '';
   return NAV_ITEMS.map((item) => {
     const isOrders = item.key === 'orders';
     const isTg = item.key === 'telegram';
@@ -531,8 +532,15 @@ function navMarkup() {
     } else if (isWelcome) {
       badgeHtml = `<span class="chip" style="margin-left:auto;background:rgba(99,102,241,0.22);color:#a5b4fc;font-size:10px;font-weight:700;padding:2px 7px;border-radius:10px;">Fleet</span>`;
     }
+    let groupHeaderHtml = '';
+    if (item.group && item.group !== lastGroup) {
+      const isFirst = !lastGroup;
+      lastGroup = item.group;
+      groupHeaderHtml = `<div class="nav-section-label" style="font-size:10px;font-weight:850;letter-spacing:0.8px;text-transform:uppercase;color:var(--muted);opacity:0.75;padding:${isFirst ? '2px' : '12px'} 10px 4px;margin-top:${isFirst ? '0' : '4px'};${isFirst ? '' : 'border-top:1px solid rgba(255,255,255,0.06);'}">${escapeHtml(item.group)}</div>`;
+    }
     return `
-      <a class="nav-link ${ui.route === item.key ? 'active' : ''}" href="#/${item.key}" data-route="${item.key}">
+      ${groupHeaderHtml}
+      <a class="nav-link ${ui.route === item.key ? 'active' : ''}" href="#/${item.key}" data-route="${item.key}" title="${escapeHtml(item.hint || item.label)}">
         <i data-lucide="${escapeHtml(item.icon)}"></i>
         <span>${escapeHtml(item.label)}</span>
         ${badgeHtml}
