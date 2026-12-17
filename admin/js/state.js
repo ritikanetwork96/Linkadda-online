@@ -1173,7 +1173,11 @@ export function getItem(node, id) {
 export function stats() {
   const products = Object.values(STORE.products || {}).filter((item) => item && item.status !== 'deleted').length;
   const categories = Object.values(STORE.categories || {}).filter((item) => item && item.status !== 'deleted').length;
-  const orders = Object.values(STORE.orders || {}).filter(Boolean);
+  const orders = Object.values(STORE.orders || {}).filter((item) => {
+    if (!item) return false;
+    const st = String(item.status || item.orderStatus || '').toLowerCase();
+    return st !== 'deleted' && st !== 'trash';
+  });
   const visitors = Object.values(STORE.visitors || {}).filter(Boolean);
   const events = Object.values(STORE.events || {}).filter(Boolean);
   const formatLocalDate = (input) => {
@@ -1193,8 +1197,7 @@ export function stats() {
   const isOrderClick = (item) => {
     if (!item) return false;
     const t = String(item.type || item.eventType || item.event_type || (item.data && (item.data.type || item.data.eventType)) || '').toLowerCase();
-    if (t === 'telegram_click' || t === 'review_submission' || t === 'visitor' || t.includes('view') || t.includes('like') || t.includes('hide') || t.includes('share')) return false;
-    return t === 'order_click' || t.includes('order') || t.includes('click') || t.includes('buy');
+    return t === 'order_click' || t === 'buy_click' || t === 'checkout_click';
   };
 
   const matchesDate = (item, targetDate) => {
@@ -1224,16 +1227,18 @@ export function stats() {
   return {
     products,
     categories,
-    orders: orders.length,
+    orders: Math.max(orders.length, STORE.serverOrdersCount || 0),
     todaysOrders,
     visitors: Math.max(visitors.length, STORE.serverVisitorsCount || 0),
     todaysVisitors,
-    clicks: events.filter(isOrderClick).length,
+    clicks: Math.max(events.filter(isOrderClick).length, STORE.serverOrderClicksCount || 0),
     todaysClicks,
     totalLikes,
     todaysLikes,
     serverVisitorsCount: STORE.serverVisitorsCount || 0,
     serverEventsCount: STORE.serverEventsCount || 0,
+    serverOrdersCount: STORE.serverOrdersCount || 0,
+    serverOrderClicksCount: STORE.serverOrderClicksCount || 0,
   };
 }
 
@@ -1359,17 +1364,18 @@ export async function syncOrdersEventsVisitors(isFull = false) {
     const eventsLimit = isFull ? 1000 : 120;
     const visitorsLimit = isFull ? 1000 : 120;
 
-    const countHeaders = isFull ? { headers: { Prefer: 'count=exact' } } : {};
-    const [ordersRes, intEventsRes, viewEventsRes, visitorsRes] = await Promise.allSettled([
-      adminD1RestFetch(`/rest/v1/orders?select=id,order_id,customer_name,customer_email,customer_phone,product_id,product_title,amount,currency,payment_method,payment_proof,utr,status,created_at,updated_at,data&order=created_at.desc&limit=${ordersLimit}`),
+    const countHeaders = { headers: { Prefer: 'count=exact' } };
+    const [ordersRes, intEventsRes, viewEventsRes, visitorsRes, orderClicksCountRes] = await Promise.allSettled([
+      adminD1RestFetch(`/rest/v1/orders?select=id,order_id,customer_name,customer_email,customer_phone,product_id,product_title,amount,currency,payment_method,payment_proof,utr,status,created_at,updated_at,data&order=created_at.desc&limit=${ordersLimit}`, countHeaders),
       adminD1RestFetch(`/rest/v1/events?select=id,event_type,product_id,product_title,visitor_id,created_at,data&event_type=neq.product_view&order=created_at.desc&limit=${eventsLimit}`, countHeaders),
       adminD1RestFetch(`/rest/v1/events?select=id,event_type,product_id,product_title,visitor_id,created_at,data&event_type=eq.product_view&order=created_at.desc&limit=${Math.min(eventsLimit, 300)}`),
-      adminD1RestFetch(`/rest/v1/visitors?select=id,visitor_id,page,referrer,created_at,data&order=created_at.desc&limit=${visitorsLimit}`, countHeaders)
+      adminD1RestFetch(`/rest/v1/visitors?select=id,visitor_id,page,referrer,created_at,data&order=created_at.desc&limit=${visitorsLimit}`, countHeaders),
+      adminD1RestFetch(`/rest/v1/events?select=id&event_type=eq.order_click&limit=1`, countHeaders)
     ]);
 
     let hasStateChange = false;
 
-    // Capture server grand totals
+    // Capture server grand totals (exact counts regardless of row limit)
     if (visitorsRes.status === 'fulfilled' && visitorsRes.value.ok) {
       const cr = visitorsRes.value.headers.get('content-range') || '';
       const totalCount = parseInt(cr.split('/')[1], 10) || 0;
@@ -1379,6 +1385,16 @@ export async function syncOrdersEventsVisitors(isFull = false) {
       const cr = intEventsRes.value.headers.get('content-range') || '';
       const totalEvents = parseInt(cr.split('/')[1], 10) || 0;
       if (totalEvents > 0) STORE.serverEventsCount = totalEvents;
+    }
+    if (ordersRes.status === 'fulfilled' && ordersRes.value.ok) {
+      const cr = ordersRes.value.headers.get('content-range') || '';
+      const totalOrders = parseInt(cr.split('/')[1], 10) || 0;
+      if (totalOrders > 0) STORE.serverOrdersCount = totalOrders;
+    }
+    if (orderClicksCountRes.status === 'fulfilled' && orderClicksCountRes.value.ok) {
+      const cr = orderClicksCountRes.value.headers.get('content-range') || '';
+      const totalClicks = parseInt(cr.split('/')[1], 10) || 0;
+      if (totalClicks >= 0) STORE.serverOrderClicksCount = totalClicks;
     }
 
     // Realtime Orders

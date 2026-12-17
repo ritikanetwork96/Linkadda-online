@@ -3724,14 +3724,16 @@ function summarizeDashboard(range = ui.dashboardRange) {
   const clickPredicate = (item) => {
     if (!item) return false;
     const type = String(item.type || item.eventType || item.event_type || (item.data && (item.data.type || item.data.eventType)) || '').toLowerCase();
-    if (type === 'telegram_click' || type === 'review_submission' || type === 'visitor' || type.includes('view') || type.includes('like') || type.includes('hide') || type.includes('share')) return false;
-    return type === 'order_click' || type.includes('order') || type.includes('click') || type.includes('buy');
+    return type === 'order_click' || type === 'buy_click' || type === 'checkout_click';
   };
+  const activeOrders = orders.filter((o) => !isTrashOrder(o));
   const isAllRange = range === 'all';
   const serverVisitors = (typeof STORE !== 'undefined' && STORE.serverVisitorsCount) ? STORE.serverVisitorsCount : 0;
+  const serverClicks = (typeof STORE !== 'undefined' && STORE.serverOrderClicksCount) ? STORE.serverOrderClicksCount : 0;
+  const serverOrders = (typeof STORE !== 'undefined' && STORE.serverOrdersCount) ? STORE.serverOrdersCount : 0;
   const allVisitorsCount = Math.max(visitors.length, stats().visitors || 0, serverVisitors);
-  const allClicksCount = Math.max(events.filter(clickPredicate).length, stats().clicks || 0);
-  const allOrdersCount = Math.max(orders.length, stats().orders || 0);
+  const allClicksCount = Math.max(events.filter(clickPredicate).length, stats().clicks || 0, serverClicks);
+  const allOrdersCount = Math.max(activeOrders.length, stats().orders || 0, serverOrders);
 
   // Source segmentation: Website vs Telegram Bot / Mini App (Range Aware)
   let websiteVisitors = 0;
@@ -5504,8 +5506,10 @@ function buildAlertsFeedRowsHtml() {
 }
 
 function renderAlertsFullPage(summary = summarizeDashboard()) {
-  const all = recentActivity(80);
-  const miniAppCount = all.filter(x => x.source === 'mini_app' || x.tgUserId).length;
+  const all = recentActivity(160);
+  const uniqueActiveUsers = new Set(
+    all.map((x) => x.tgUserId ? `tg_${x.tgUserId}` : (x.userHandle ? `u_${x.userHandle.toLowerCase()}` : (x.visitorId ? `v_${x.visitorId}` : ''))).filter(Boolean)
+  ).size;
   const tabs = [
     { key: 'all', label: 'All Activity' },
     { key: 'order_click', label: '⚡ Order Clicks' },
@@ -5552,8 +5556,8 @@ function renderAlertsFullPage(summary = summarizeDashboard()) {
             <div style="font-size:24px;font-weight:900;color:#34d399;margin-top:4px;">${escapeHtml(String(summary.orders))}</div>
           </div>
           <div class="glass" style="padding:14px;border-radius:14px;border:1px solid rgba(168,85,247,0.25);">
-            <div style="font-size:11px;font-weight:800;color:var(--muted);text-transform:uppercase;">Mini App / Bot Events</div>
-            <div style="font-size:24px;font-weight:900;color:#c084fc;margin-top:4px;font-variant-numeric:tabular-nums;">${all.length}</div>
+            <div style="font-size:11px;font-weight:800;color:var(--muted);text-transform:uppercase;">Active Users (Recent)</div>
+            <div style="font-size:24px;font-weight:900;color:#c084fc;margin-top:4px;font-variant-numeric:tabular-nums;">${uniqueActiveUsers}</div>
           </div>
         </div>
       </section>
