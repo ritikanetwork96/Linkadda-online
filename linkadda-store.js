@@ -795,6 +795,16 @@
       const item = mediaList[idx];
       if (!item) return;
 
+      const counterEl = document.getElementById('fkPvMediaCounter');
+      if (counterEl) {
+        if (mediaList.length > 1) {
+          counterEl.textContent = `${idx + 1} / ${mediaList.length}`;
+          counterEl.style.display = 'inline-flex';
+        } else {
+          counterEl.style.display = 'none';
+        }
+      }
+
       const existingVid = stage.querySelector('video');
       if (existingVid) {
         try { if (!existingVid.paused) existingVid.pause(); } catch (_) {}
@@ -1291,8 +1301,8 @@
       if (demoEnabled && prodBot) {
         const demoUrl = `https://t.me/${encodeURIComponent(prodBot)}?start=demo_${encodeURIComponent(prod.id || prod.slug || '')}`;
         demoBtn.dataset.demoUrl = demoUrl;
-        const labelSpan = demoBtn.querySelector('span');
-        if (labelSpan) labelSpan.textContent = demoCount > 0 ? `Watch Demo Videos (${demoCount})` : 'Watch Demo Videos';
+        const labelEl = document.getElementById('fkPvDemoBtnLabel') || demoBtn.querySelector('span');
+        if (labelEl) labelEl.textContent = demoCount > 0 ? `Watch Demo Videos (${demoCount})` : 'Watch Demo Videos';
         demoBtn.style.display = 'inline-flex';
         window.openCurrentProductDemoBot = function() {
           if (typeof window.tgHaptic === 'function') window.tgHaptic('medium');

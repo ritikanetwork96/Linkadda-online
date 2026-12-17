@@ -228,10 +228,10 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
   </noscript>
   <link rel="icon" type="image/svg+xml" href="favicon.svg" />
-  <link rel="stylesheet" href="style.css?v=20261209_fly_v2" />
-  <link rel="stylesheet" href="linkadda-store.css?v=20261114_shield_v3" />
-  <link rel="stylesheet" href="auth-modal.css?v=20261011_v9" />
-  <link rel="stylesheet" href="mobile-app.css?v=20261209_added_v4" />
+  <link rel="stylesheet" href="style.css?v=20261218_pro_v1" />
+  <link rel="stylesheet" href="linkadda-store.css?v=20261218_pro_v1" />
+  <link rel="stylesheet" href="auth-modal.css?v=20261218_pro_v1" />
+  <link rel="stylesheet" href="mobile-app.css?v=20261218_pro_v1" />
   <script src="preload.js?v=20261115_v9" charset="UTF-8"></script>
   <script src="currency.js?v=20261111_v1" charset="UTF-8"></script>
   <style id="critical-hero-toast-fix">
@@ -1482,7 +1482,6 @@
       display: none !important;
     }
   </style>
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
 </head>
 <body class="fk-mode">
 
@@ -2132,7 +2131,8 @@
       <div class="fk-pv-layout">
         <!-- Media Column -->
         <div class="fk-pv-media-column">
-          <div class="fk-gallery-card">
+          <div class="fk-gallery-card" style="position:relative;">
+            <span class="fk-pv-counter-pill" id="fkPvMediaCounter" style="display:none;">1 / 1</span>
             <div class="fk-gallery-stage" id="fkPvGalleryStage"></div>
             <div class="fk-gallery-thumbs" id="fkPvGalleryThumbs"></div>
           </div>
@@ -2169,6 +2169,24 @@
           <!-- CHOOSE PACK / OPTION (OPTIONAL) (Only if configured by admin) -->
           <div id="fkPvVariantsSection"></div>
 
+          <!-- Product-Detail-Only Video Demo CTA (Visible immediately on Mobile & Desktop) -->
+          <button type="button" id="fkPvDemoBtn" class="fk-pv-demo-btn" style="display:none;" onclick="window.openCurrentProductDemoBot && window.openCurrentProductDemoBot()">
+            <span class="fk-pv-demo-icon"><i class="fa-solid fa-play"></i></span>
+            <span class="fk-pv-demo-copy">
+              <strong id="fkPvDemoBtnLabel">Watch Demo Videos</strong>
+              <small>Protected preview inside Telegram Bot · 3 min auto-delete</small>
+            </span>
+            <i class="fa-solid fa-chevron-right fk-pv-demo-arrow"></i>
+          </button>
+
+          <!-- Flipkart-Style 4-Column Trust & Delivery Strip -->
+          <div class="fk-pv-trust-strip">
+            <div class="fk-pv-trust-item"><i class="fa-solid fa-bolt"></i><span>5–15m Delivery</span></div>
+            <div class="fk-pv-trust-item"><i class="fa-solid fa-user-shield"></i><span>100% Discrete</span></div>
+            <div class="fk-pv-trust-item"><i class="fa-solid fa-infinity"></i><span>Lifetime Link</span></div>
+            <div class="fk-pv-trust-item"><i class="fa-solid fa-circle-check"></i><span>4K Verified</span></div>
+          </div>
+
           <!-- Desktop Inline Action Row (Clean, Not Floating) -->
           <div class="la-desktop-cta-row">
             <button type="button" class="fk-btn-cart-action" onclick="addFkProductToCart()">
@@ -2178,9 +2196,6 @@
               <i class="fa-solid fa-bolt"></i> Buy Now & Get Instant Access
             </a>
           </div>
-          <button type="button" id="fkPvDemoBtn" class="fk-pv-demo-btn" style="display:none;width:100%;margin-top:10px;padding:11px 16px;border-radius:12px;border:1px solid rgba(56,189,248,0.45);background:linear-gradient(135deg,rgba(2,132,199,0.18),rgba(79,70,229,0.18));color:#38bdf8;font-size:13.5px;font-weight:800;cursor:pointer;align-items:center;justify-content:center;gap:8px;" onclick="window.openCurrentProductDemoBot && window.openCurrentProductDemoBot()">
-            <i class="fa-solid fa-clapperboard"></i> <span>Watch Video Demo in Telegram</span>
-          </button>
 
           <!-- 1. Real Product Description (From Admin Panel) -->
           <section class="fk-desc-section" id="fkPvDescSection" style="display: none;">
@@ -2828,7 +2843,7 @@
     <div class="lightbox-caption" id="lightboxCaption"></div>
   </div>
 
-  <script src="script.js?v=9"></script>
+  <script src="script.js?v=20261218_pro_v1"></script>
 
   <!-- ------ SUPABASE INTEGRATION ------ -->
   <script type="module">
@@ -11334,7 +11349,7 @@
 
   <script type="module" src="media-resolver.js?v=20261013_v1"></script>
   <script src="live-ticker.js?v=20261013_v1"></script>
-  <script src="linkadda-store.js?v=20261130_v3"></script>
+  <script src="linkadda-store.js?v=20261218_pro_v1"></script>
   <script type="module" src="auth-modal.js?v=20261202_v1"></script>
   <script>
     if ('serviceWorker' in navigator) {
@@ -11385,43 +11400,6 @@
         const helloEl = document.getElementById('tgVipHello');
         const avatarEl = document.getElementById('tgVipAvatar');
         const storedName = localStorage.getItem('linkadda_tg_name') || '';
-        const firstName = user?.first_name || storedName.split(' ')[0] || 'VIP Member';
-        if (bar) {
-          if (helloEl) helloEl.textContent = `Hi, ${firstName} 👋`;
-          if (avatarEl) {
-            if (user?.photo_url) {
-              avatarEl.innerHTML = `<img src="${user.photo_url}" alt="${firstName}" />`;
-            } else {
-              avatarEl.textContent = String(firstName || 'V').charAt(0).toUpperCase();
-            }
-          }
-          bar.style.display = 'flex';
-        }
-
-        // Native Telegram BackButton sync when Product Detail, Category, Cart, or Orders open
-        if (wa && wa.BackButton) {
-          const syncBackBtn = () => {
-            const hasOverlay = Boolean(
-              document.querySelector('#fkProductViewOverlay.open, .fk-pv-overlay.open, #appCategoryView[style*="block"], .cart-drawer.open, .orders-drawer.open, .wishlist-drawer.open')
-            );
-            try {
-              if (hasOverlay) wa.BackButton.show();
-              else wa.BackButton.hide();
-            } catch (_) {}
-          };
-          wa.BackButton.onClick(() => {
-            window.tgHaptic('light');
-            if (document.querySelector('.cart-drawer.open') && typeof window.closeCartDrawer === 'function') {
-              window.closeCartDrawer();
-            } else if (document.querySelector('.orders-drawer.open') && typeof window.closeOrdersDrawer === 'function') {
-              window.closeOrdersDrawer();
-            } else if (document.querySelector('.wishlist-drawer.open') && typeof window.closeWishlistDrawer === 'function') {
-              window.closeWishlistDrawer();
-            } else if (document.querySelector('#fkProductViewOverlay.open, .fk-pv-overlay.open') && typeof window.closeFkProductPage === 'function') {
-              window.closeFkProductPage();
-            } else if (typeof window.hideCategoryDetailPage === 'function') {
-              window.hideCategoryDetailPage();
-            }
             setTimeout(syncBackBtn, 80);
           });
           new MutationObserver(syncBackBtn).observe(document.body, { attributes: true, subtree: true, attributeFilter: ['class', 'style'] });

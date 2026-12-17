@@ -1,5 +1,5 @@
 const IMG_CACHE_NAME = 'linkadda-img-cache-v2';
-const DATA_CACHE_NAME = 'linkadda-data-cache-v2';
+const DATA_CACHE_NAME = 'linkadda-data-cache-v3';
 const VALID_CACHES = new Set([IMG_CACHE_NAME, DATA_CACHE_NAME]);
 
 self.addEventListener('install', (event) => {

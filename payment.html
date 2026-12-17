@@ -476,6 +476,14 @@
       from { opacity: 0; transform: translateY(14px); }
       to { opacity: 1; transform: translateY(0); }
     }
+    @keyframes amountPulsePop {
+      0% { transform: scale(1); }
+      45% { transform: scale(1.08); filter: brightness(1.18); }
+      100% { transform: scale(1); }
+    }
+    .amount-pulse-pop {
+      animation: amountPulsePop 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+    }
 
     /* ━━ CARDS (GLASSMORPHISM) ━━ */
     .card {
@@ -4426,6 +4434,12 @@ function recalcCheckoutGrowthTotals() {
 
   if (typeof updateOrderSummaryUI === 'function') updateOrderSummaryUI();
   if (typeof renderUpiQr === 'function') renderUpiQr();
+  const amtEl = document.getElementById('detailAmount');
+  if (amtEl) {
+    amtEl.classList.remove('amount-pulse-pop');
+    void amtEl.offsetWidth;
+    amtEl.classList.add('amount-pulse-pop');
+  }
 }
 
 function getCheckoutDiscountContext() {
