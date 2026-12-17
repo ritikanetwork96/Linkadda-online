@@ -4641,6 +4641,58 @@ export default async function handler(req, res) {
           const store = readBotStore();
           const pending = store.pendingAdminActions?.[fromIdStr];
 
+          // 1b. Pending Interactive Input: Add Demo Videos for a Product (/start adddemo_<productId>)
+          if (pending && pending.action === 'awaiting_demo_videos' && (!pending.expiresAt || pending.expiresAt > Date.now())) {
+            const lowerTxt = String(text || '').trim().toLowerCase();
+            if (lowerTxt === '/done' || lowerTxt === 'done' || lowerTxt === '/cancel' || lowerTxt === 'cancel') {
+              delete store.pendingAdminActions[fromIdStr];
+              writeBotStore(store);
+              await callTelegram('sendMessage', {
+                chat_id: msg.chat.id,
+                text: `✅ <b>Demo Video Upload Finished!</b>\nSaved for product <code>${escapeTelegramHtml(pending.productId)}</code>. Videos never expire — only user chat messages auto-delete.`,
+                parse_mode: 'HTML'
+              }, currentToken);
+              return res.status(200).json({ ok: true });
+            }
+
+            const mediaFileId = msg.video?.file_id || msg.animation?.file_id || (msg.document && String(msg.document.mime_type || '').startsWith('video/') ? msg.document.file_id : '');
+            const mediaUrl = (!mediaFileId && text && /^https?:\/\//i.test(text.trim())) ? text.trim() : '';
+            if (mediaFileId || mediaUrl) {
+              try {
+                const { url: pUrl, key: pKey } = getSupabaseConfig();
+                const pHeaders = { 'apikey': pKey, 'Authorization': `Bearer ${pKey}`, 'Content-Type': 'application/json' };
+                const pRes = await fetch(`${pUrl}/rest/v1/products?or=(id.eq.${encodeURIComponent(pending.productId)},slug.eq.${encodeURIComponent(pending.productId)})&select=*&limit=1`, { headers: pHeaders });
+                const pRows = pRes.ok ? await pRes.json().catch(() => []) : [];
+                const prodRow = pRows?.[0];
+                if (prodRow) {
+                  const prevData = { ...(prodRow.data || {}) };
+                  const list = Array.isArray(prevData.demoVideos) ? [...prevData.demoVideos] : [];
+                  list.push({
+                    ...(mediaFileId ? { fileId: mediaFileId } : { url: mediaUrl }),
+                    type: 'video',
+                    botId: currentBotId || '',
+                    botUsername: currentBotUsername || '',
+                    addedAt: Date.now()
+                  });
+                  prevData.demoVideos = list;
+                  await fetch(`${pUrl}/rest/v1/products?id=eq.${encodeURIComponent(prodRow.id)}`, {
+                    method: 'PATCH',
+                    headers: pHeaders,
+                    body: JSON.stringify({ data: prevData })
+                  });
+                  await callTelegram('sendMessage', {
+                    chat_id: msg.chat.id,
+                    text: `🎬 <b>Demo Video #${list.length} Saved!</b>\nProduct: <b>${escapeTelegramHtml(prodRow.title || pending.productId)}</b>\n\nSend/forward more videos or send <code>/done</code> when finished.`,
+                    parse_mode: 'HTML'
+                  }, currentToken);
+                  return res.status(200).json({ ok: true });
+                }
+              } catch (saveDemoErr) {
+                console.warn('awaiting_demo_videos save error:', saveDemoErr.message);
+              }
+            }
+          }
+
           // 1. Pending Interactive Input: Custom Welcome Message (Supports Telegram Premium Emojis)
           if (pending && pending.action === 'awaiting_welcome_text') {
             if (!pending.expiresAt || pending.expiresAt > Date.now()) {
@@ -5095,6 +5147,25 @@ export default async function handler(req, res) {
           const fullParams = [botParam, userParams].filter(Boolean).join('&');
           const storeWebUrl = fullParams ? `${appUrl}?${fullParams}` : appUrl;
 
+          if (payload && /^adddemo_/i.test(payload) && isFromAdmin) {
+            const targetProdId = payload.replace(/^adddemo_/i, '').trim();
+            const store = readBotStore();
+            if (!store.pendingAdminActions) store.pendingAdminActions = {};
+            store.pendingAdminActions[fromIdStr] = {
+              action: 'awaiting_demo_videos',
+              productId: targetProdId,
+              botId: currentBotId || '',
+              expiresAt: Date.now() + 1800000
+            };
+            writeBotStore(store);
+            await callTelegram('sendMessage', {
+              chat_id: msg.chat.id,
+              text: `🎬 <b>Send / Forward Demo Videos Now</b>\n\nProduct ID: <code>${escapeTelegramHtml(targetProdId)}</code>\n\nSend 1 ya multiple videos (ya video URLs) is chat me. Jab complete ho jaye toh <code>/done</code> bhej dein.\n\n<i>Tip: Ye videos kabhi expire/delete nahi honge — user ko sirf temporary protected message dikhega!</i>`,
+              parse_mode: 'HTML'
+            }, currentToken);
+            return res.status(200).json({ ok: true });
+          }
+
           if (payload && /^demo_/i.test(payload)) {
             const demoKey = payload.replace(/^demo_/i, '').trim();
             try {
@@ -5120,11 +5191,34 @@ export default async function handler(req, res) {
               const rawUsd = prod.price_usd ?? pd.priceUSD ?? pd.price_usd ?? 0;
               const priceUsd = Number(parseFloat(String(rawUsd).replace(/[^0-9.]/g, '')) || 0);
 
-              const videosList = Array.isArray(prod.videos) ? prod.videos : (Array.isArray(pd.videos) ? pd.videos : []);
-              const imagesList = Array.isArray(prod.images) ? prod.images : (Array.isArray(pd.images) ? pd.images : []);
-              const demoMedia = String(pd.demoVideoUrl || prod.video || pd.video || videosList[0] || prod.image || pd.image || imagesList[0] || '').trim();
-              const isVideoMedia = /\.(mp4|mov|webm|m4v)(\?|$)/i.test(demoMedia) || demoMedia.includes('/videos/');
+              const demoMediaList = [];
+              const pushDemoItem = (entry) => {
+                if (!entry) return;
+                if (typeof entry === 'string') {
+                  const s = entry.trim();
+                  if (!s) return;
+                  if (/^https?:\/\//i.test(s)) demoMediaList.push({ url: s, isVideo: /\.(mp4|mov|webm|m4v)(\?|$)/i.test(s) || s.includes('/videos/') });
+                  else demoMediaList.push({ fileId: s, isVideo: true });
+                } else if (typeof entry === 'object') {
+                  const fid = String(entry.fileId || entry.file_id || '').trim();
+                  const u = String(entry.url || '').trim();
+                  if (fid) demoMediaList.push({ fileId: fid, isVideo: entry.type !== 'photo' });
+                  else if (u && /^https?:\/\//i.test(u)) demoMediaList.push({ url: u, isVideo: /\.(mp4|mov|webm|m4v)(\?|$)/i.test(u) || u.includes('/videos/') });
+                }
+              };
 
+              if (Array.isArray(pd.demoVideos)) pd.demoVideos.forEach(pushDemoItem);
+              if (typeof pd.demoVideos === 'string') pd.demoVideos.split(/[\r\n,]+/).forEach(pushDemoItem);
+              if (pd.demoVideoUrl) String(pd.demoVideoUrl).split(/[\r\n,]+/).forEach(pushDemoItem);
+
+              if (!demoMediaList.length) {
+                const videosList = Array.isArray(prod.videos) ? prod.videos : (Array.isArray(pd.videos) ? pd.videos : []);
+                const imagesList = Array.isArray(prod.images) ? prod.images : (Array.isArray(pd.images) ? pd.images : []);
+                const fallbackMedia = String(prod.video || pd.video || videosList[0] || prod.image || pd.image || imagesList[0] || '').trim();
+                if (fallbackMedia) pushDemoItem(fallbackMedia);
+              }
+
+              const productViewUrl = `${appUrl}/index.html?productId=${encodeURIComponent(prodId)}${fullParams ? `&${fullParams}` : ''}`;
               const buyUrl = `${appUrl}/payment.html?productId=${encodeURIComponent(prodId)}${fullParams ? `&${fullParams}` : ''}`;
               const addCartUrl = `${appUrl}/index.html?addCart=${encodeURIComponent(prodId)}${fullParams ? `&${fullParams}` : ''}`;
 
@@ -5135,50 +5229,63 @@ export default async function handler(req, res) {
                 `🔒 <i>Copy &amp; Forward Protected</i> · ⏳ <i>Auto-deletes in ${minsLabel}</i>`
               ].filter(Boolean).join('\n');
 
-              const demoMarkup = {
-                inline_keyboard: [[
-                  { text: priceInr > 0 ? `⚡ Buy Now (₹${priceInr})` : '⚡ Buy Now', web_app: { url: buyUrl } },
-                  { text: '🛒 Add to Cart', web_app: { url: addCartUrl } }
-                ]]
+              const finalMarkup = {
+                inline_keyboard: [
+                  [{ text: '🔙 Back to Product', web_app: { url: productViewUrl } }],
+                  [
+                    { text: priceInr > 0 ? `⚡ Buy Now (₹${priceInr})` : '⚡ Buy Now', web_app: { url: buyUrl } },
+                    { text: '🛒 Add to Cart', web_app: { url: addCartUrl } }
+                  ]
+                ]
               };
 
-              let sentDemoRes = null;
-              if (demoMedia && /^https?:\/\//i.test(demoMedia)) {
-                if (isVideoMedia) {
-                  sentDemoRes = await callTelegram('sendVideo', {
-                    chat_id: msg.chat.id,
-                    video: demoMedia,
-                    caption: demoCaption,
-                    parse_mode: 'HTML',
-                    supports_streaming: true,
-                    protect_content: protectContent,
-                    reply_markup: demoMarkup
-                  }, currentToken).catch(() => null);
-                }
-                if (!sentDemoRes || !sentDemoRes.ok) {
-                  sentDemoRes = await callTelegram('sendPhoto', {
-                    chat_id: msg.chat.id,
-                    photo: demoMedia,
-                    caption: demoCaption,
-                    parse_mode: 'HTML',
-                    protect_content: protectContent,
-                    reply_markup: demoMarkup
-                  }, currentToken).catch(() => null);
-                }
-              }
-              if (!sentDemoRes || !sentDemoRes.ok) {
-                sentDemoRes = await callTelegram('sendMessage', {
-                  chat_id: msg.chat.id,
-                  text: demoCaption,
+              const itemsToSend = demoMediaList.length ? demoMediaList.slice(0, 10) : [{ textOnly: true }];
+              for (let idx = 0; idx < itemsToSend.length; idx++) {
+                const item = itemsToSend[idx];
+                const isLast = idx === itemsToSend.length - 1;
+                const cap = itemsToSend.length > 1
+                  ? (isLast ? demoCaption : `🎬 <b>${escapeTelegramHtml(title)}</b> · Demo ${idx + 1}/${itemsToSend.length}`)
+                  : demoCaption;
+                const extraOpts = {
+                  caption: cap,
                   parse_mode: 'HTML',
                   protect_content: protectContent,
-                  reply_markup: demoMarkup
-                }, currentToken).catch(() => null);
-              }
+                  ...(isLast ? { reply_markup: finalMarkup } : {})
+                };
 
-              const sentMsgId = sentDemoRes?.result?.message_id;
-              if (sentMsgId && autoDeleteSecs > 0) {
-                scheduleBroadcastMessageDeletion(msg.chat.id, sentMsgId, autoDeleteSecs, currentToken);
+                let sentDemoRes = null;
+                const mediaVal = item.fileId || item.url || '';
+                if (!item.textOnly && mediaVal) {
+                  if (item.isVideo) {
+                    sentDemoRes = await callTelegram('sendVideo', {
+                      chat_id: msg.chat.id,
+                      video: mediaVal,
+                      supports_streaming: true,
+                      ...extraOpts
+                    }, currentToken).catch(() => null);
+                  }
+                  if (!sentDemoRes || !sentDemoRes.ok) {
+                    sentDemoRes = await callTelegram('sendPhoto', {
+                      chat_id: msg.chat.id,
+                      photo: mediaVal,
+                      ...extraOpts
+                    }, currentToken).catch(() => null);
+                  }
+                }
+                if (!sentDemoRes || !sentDemoRes.ok) {
+                  sentDemoRes = await callTelegram('sendMessage', {
+                    chat_id: msg.chat.id,
+                    text: cap,
+                    parse_mode: 'HTML',
+                    protect_content: protectContent,
+                    ...(isLast ? { reply_markup: finalMarkup } : {})
+                  }, currentToken).catch(() => null);
+                }
+
+                const sentMsgId = sentDemoRes?.result?.message_id;
+                if (sentMsgId && autoDeleteSecs > 0) {
+                  scheduleBroadcastMessageDeletion(msg.chat.id, sentMsgId, autoDeleteSecs, currentToken);
+                }
               }
             } catch (demoErr) {
               console.warn('/start demo_ error:', demoErr.message);

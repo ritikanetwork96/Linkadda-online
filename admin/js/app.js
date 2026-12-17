@@ -1,5 +1,5 @@
-import { APP_CONFIG, NAV_ITEMS } from './config.js?v=20261214_v2';
-import { auth, db, ref, get, set, update, remove, adminD1RestFetch } from './firebase.js?v=20261214_v2';
+import { APP_CONFIG, NAV_ITEMS } from './config.js?v=20261218_v1';
+import { auth, db, ref, get, set, update, remove, adminD1RestFetch } from './firebase.js?v=20261218_v1';
 import {
   protectRoute,
   logout,
@@ -9,7 +9,7 @@ import {
   terminateAllOtherAdminSessions,
   getCurrentSessionId,
   getDeviceDetails,
-} from './auth.js?v=20261214_v2';
+} from './auth.js?v=20261218_v1';
 
 // ⚡ Auto-route local Live Server requests (any port on localhost/127.0.0.1 EXCEPT dev-server port 3000, file: protocol) to live Render backend
 if (typeof window !== 'undefined') {
@@ -76,9 +76,9 @@ import {
   duplicateRecord,
   getSnapshot,
   syncAllFromFirebase,
-} from './state.js?v=20261214_v2';
-import { uploadAsset, deletePublicAsset } from './storage.js?v=20261214_v2';
-import { fetchCurrentSiteCatalog, normalizeCatalogRecords } from './site-import.js?v=20261214_v2';
+} from './state.js?v=20261218_v1';
+import { uploadAsset, deletePublicAsset } from './storage.js?v=20261218_v1';
+import { fetchCurrentSiteCatalog, normalizeCatalogRecords } from './site-import.js?v=20261218_v1';
 import {
   escapeHtml,
   slugify,
@@ -89,7 +89,7 @@ import {
   safeJson,
   uid,
   copyText,
-} from './utils.js?v=20261214_v2';
+} from './utils.js?v=20261218_v1';
 
 if (typeof window !== 'undefined' && window.location.pathname.endsWith('.js')) {
   window.location.replace('/admin');
@@ -1461,6 +1461,27 @@ function renderProductEditor(record = {}, schema = null) {
                 <input class="input" type="text" name="channelLink" id="channelLink" value="${escapeHtml(data.channelLink || data.deliveryLink || '')}" placeholder="https://t.me/+joinchat... or Mega Link (Leave blank if user must contact @TRUSTED_BROTHER1234)" style="border-color: rgba(56, 189, 248, 0.4);" />
                 <small class="field-hint">If provided, customer receives this direct access link upon approval. If left empty, customer is directed to contact Admin on Telegram (@TRUSTED_BROTHER1234).</small>
               </div>
+
+              <div class="field full" style="margin-top: 10px; padding: 12px; border-radius: 12px; background: rgba(56, 189, 248, 0.06); border: 1px solid rgba(56, 189, 248, 0.25);">
+                <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
+                  <label for="demoBotUsername" style="font-weight: 750; color: #38bdf8; margin: 0;">
+                    <i class="fa-solid fa-clapperboard"></i> Video Demo Bot &amp; Demo Videos
+                  </label>
+                  ${data.id ? (() => {
+                    const gCfg = getDefaultGrowthConfig(ui.data?.growth_config || {});
+                    const fleetFirst = getKnownFleetBotsForGrowth().find(b => b && b.username)?.username || '';
+                    const uploadBot = String(data.demoBotUsername || gCfg.demoDefaultBot || gCfg.demoBots?.[0] || fleetFirst || '').replace(/^@/, '').trim();
+                    const botSavedCount = Array.isArray(data.demoVideos) ? data.demoVideos.length : 0;
+                    return `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                      ${botSavedCount ? `<span style="font-size:11px;font-weight:750;padding:3px 8px;border-radius:999px;background:rgba(16,185,129,0.16);color:#34d399;">${botSavedCount} Bot Video(s) Saved</span>` : ''}
+                      ${uploadBot ? `<a href="https://t.me/${escapeHtml(uploadBot)}?start=adddemo_${escapeHtml(data.id)}" target="_blank" rel="noopener" class="btn btn-primary" style="padding:5px 11px;font-size:11.5px;text-decoration:none;background:linear-gradient(135deg,#0284c7,#4f46e5);">🎬 Add Demo Videos via @${escapeHtml(uploadBot)}</a>` : ''}
+                    </div>`;
+                  })() : '<span style="font-size:11px;color:var(--muted);">Save product first to upload via Bot</span>'}
+                </div>
+                <input class="input" type="text" name="demoBotUsername" id="demoBotUsername" value="${escapeHtml(data.demoBotUsername || '')}" placeholder="Demo Bot @username (Blank = same Mini App bot / Default)" style="margin-bottom:8px;" />
+                <textarea class="input" name="demoVideoUrl" id="demoVideoUrl" rows="2" placeholder="Optional: Demo Video URLs (one per line) — ya upar Bot button se directly videos bhejein">${escapeHtml(data.demoVideoUrl || '')}</textarea>
+                <small class="field-hint">Bot se bheje gaye videos kabhi expire/delete nahi hote; user ko sirf temporary protected message (3 min auto-delete) dikhta hai.</small>
+              </div>
             </div>
           </div>
 
@@ -2012,6 +2033,8 @@ function getProductEditorRecord(form) {
     specMediaCount: form.querySelector('[name="specMediaCount"]')?.value || '',
     orderLink: form.querySelector('[name="orderLink"]')?.value || '',
     channelLink: String(form.querySelector('[name="channelLink"]')?.value || '').trim(),
+    demoBotUsername: String(form.querySelector('[name="demoBotUsername"]')?.value || '').replace(/^@/, '').trim(),
+    demoVideoUrl: String(form.querySelector('[name="demoVideoUrl"]')?.value || '').trim(),
     status: form.querySelector('[name="status"]')?.value || 'active',
     displayOrder: (() => {
       const v = form.querySelector('[name="displayOrder"]')?.value;

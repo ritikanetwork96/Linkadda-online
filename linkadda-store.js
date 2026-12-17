@@ -1271,7 +1271,7 @@
       window.syncCartButtonsUI();
     }
 
-    // 6. Video Demo Bot Button (shown immediately when product opens if enabled & bot assigned)
+    // 6. Video Demo Bot Button (opens in same active Mini App bot or assigned Demo Bot)
     const demoBtn = document.getElementById('fkPvDemoBtn');
     if (demoBtn) {
       let gCfg = window.__growthConfig || {};
@@ -1279,10 +1279,20 @@
         try { gCfg = JSON.parse(localStorage.getItem('linkadda_growth_config_v1') || '{}'); } catch (_) {}
       }
       const demoEnabled = gCfg.demoEnabled !== false;
-      const prodBot = String(prod.demoBotUsername || prod.data?.demoBotUsername || gCfg.demoDefaultBot || (Array.isArray(gCfg.demoBots) ? gCfg.demoBots[0] : '') || '').replace(/^@/, '').trim();
+      let activeBotUser = '';
+      try {
+        const qp = new URLSearchParams(window.location.search || '');
+        activeBotUser = String(qp.get('botUser') || localStorage.getItem('linkadda_source_bot_user') || sessionStorage.getItem('linkadda_source_bot_user') || '').replace(/^@/, '').trim();
+      } catch (_) {}
+      const prodBot = String(prod.demoBotUsername || prod.data?.demoBotUsername || activeBotUser || gCfg.demoDefaultBot || (Array.isArray(gCfg.demoBots) ? gCfg.demoBots[0] : '') || '').replace(/^@/, '').trim();
+      const botVideosArr = Array.isArray(prod.demoVideos) ? prod.demoVideos : (Array.isArray(prod.data?.demoVideos) ? prod.data.demoVideos : []);
+      const urlVideosArr = String(prod.demoVideoUrl || prod.data?.demoVideoUrl || '').split(/[\r\n,]+/).map(s => s.trim()).filter(Boolean);
+      const demoCount = botVideosArr.length + urlVideosArr.length;
       if (demoEnabled && prodBot) {
         const demoUrl = `https://t.me/${encodeURIComponent(prodBot)}?start=demo_${encodeURIComponent(prod.id || prod.slug || '')}`;
         demoBtn.dataset.demoUrl = demoUrl;
+        const labelSpan = demoBtn.querySelector('span');
+        if (labelSpan) labelSpan.textContent = demoCount > 0 ? `Watch Demo Videos (${demoCount})` : 'Watch Demo Videos';
         demoBtn.style.display = 'inline-flex';
         window.openCurrentProductDemoBot = function() {
           if (typeof window.tgHaptic === 'function') window.tgHaptic('medium');

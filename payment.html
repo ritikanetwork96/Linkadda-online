@@ -4352,7 +4352,7 @@ let _baseOrderSnapshot = null;
 let _upsellProductMeta = { id: '', name: 'Bonus VIP Pack' };
 
 function captureBaseOrderSnapshot() {
-  if (_baseOrderSnapshot || !window.orderData) return;
+  if (_baseOrderSnapshot || typeof orderData === 'undefined' || !orderData) return;
   const inrNum = Number(orderData.amountINRValue ?? orderData.rawINR ?? parseFloat(String(orderData.inr || '').replace(/[^0-9.]/g, ''))) || 0;
   const usdNum = Number(orderData.amountUSDValue ?? orderData.rawUSD ?? parseFloat(String(orderData.usd || '').replace(/[^0-9.]/g, ''))) || 0;
   if (inrNum > 0 || usdNum > 0) {
@@ -4539,7 +4539,7 @@ window.applyCheckoutCoupon = async function() {
   captureBaseOrderSnapshot();
   const fallbackDomInr = parseFloat(String(document.getElementById('detailAmount')?.textContent || document.getElementById('orderPriceINR')?.textContent || '').replace(/[^0-9.]/g, '')) || 0;
   const baseINR = _baseOrderSnapshot?.inr || Number(orderData.amountINRValue ?? orderData.rawINR ?? parseFloat(String(orderData.inr || '').replace(/[^0-9.]/g, ''))) || fallbackDomInr || 0;
-  const orderId = (window.orderData && (orderData.orderId || orderData.id)) || '';
+  const orderId = (typeof orderData !== 'undefined' && orderData && (orderData.orderId || orderData.id)) || '';
   const visitorId = localStorage.getItem('linkadda_visitor_id') || '';
 
   if (btn) { btn.disabled = true; btn.textContent = 'Checking...'; }
