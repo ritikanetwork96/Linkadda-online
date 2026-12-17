@@ -7875,6 +7875,7 @@
             liveCollections.categories = cData;
             saveCachedLiveData();
             scheduleRenderLiveStore();
+            if (typeof window.renderFlashDealBanner === 'function') window.renderFlashDealBanner();
             if (latestVer) localStorage.setItem('linkadda_categories_last_sync', latestVer);
           }
         }
@@ -8617,7 +8618,10 @@
     const allRecs = (typeof getLiveRecords === 'function' ? getLiveRecords() : []) || [];
     const flashPct = Math.max(5, Math.min(90, Number(g.flashDiscountPct || 30)));
     const flashProds = g.flashProductIds
-      .map(id => allRecs.find(r => r && (String(r.id) === String(id) || String(r.slug) === String(id))))
+      .map(id => {
+        const cleanId = String(id || '').trim().toLowerCase();
+        return allRecs.find(r => r && (String(r.id || '').trim().toLowerCase() === cleanId || String(r.slug || '').trim().toLowerCase() === cleanId));
+      })
       .filter(Boolean);
     if (!flashProds.length) {
       el.style.display = 'none';
@@ -8733,6 +8737,7 @@
   }
   window.renderFlashDealBanner = renderFlashDealBanner;
   window.addEventListener('live_data_updated', () => setTimeout(renderFlashDealBanner, 120));
+  window.addEventListener('currencyChange', () => setTimeout(renderFlashDealBanner, 40));
   setTimeout(renderFlashDealBanner, 1400);
 
   function getCartTotals() {

@@ -1,5 +1,5 @@
-import { APP_CONFIG, NAV_ITEMS } from './config.js?v=20261218_v1';
-import { auth, db, ref, get, set, update, remove, adminD1RestFetch } from './firebase.js?v=20261218_v1';
+import { APP_CONFIG, NAV_ITEMS } from './config.js?v=20261218_v2';
+import { auth, db, ref, get, set, update, remove, adminD1RestFetch } from './firebase.js?v=20261218_v2';
 import {
   protectRoute,
   logout,
@@ -9,7 +9,7 @@ import {
   terminateAllOtherAdminSessions,
   getCurrentSessionId,
   getDeviceDetails,
-} from './auth.js?v=20261218_v1';
+} from './auth.js?v=20261218_v2';
 
 // ⚡ Auto-route local Live Server requests (any port on localhost/127.0.0.1 EXCEPT dev-server port 3000, file: protocol) to live Render backend
 if (typeof window !== 'undefined') {
@@ -76,9 +76,9 @@ import {
   duplicateRecord,
   getSnapshot,
   syncAllFromFirebase,
-} from './state.js?v=20261218_v1';
-import { uploadAsset, deletePublicAsset } from './storage.js?v=20261218_v1';
-import { fetchCurrentSiteCatalog, normalizeCatalogRecords } from './site-import.js?v=20261218_v1';
+} from './state.js?v=20261218_v2';
+import { uploadAsset, deletePublicAsset } from './storage.js?v=20261218_v2';
+import { fetchCurrentSiteCatalog, normalizeCatalogRecords } from './site-import.js?v=20261218_v2';
 import {
   escapeHtml,
   slugify,
@@ -89,7 +89,7 @@ import {
   safeJson,
   uid,
   copyText,
-} from './utils.js?v=20261218_v1';
+} from './utils.js?v=20261218_v2';
 
 if (typeof window !== 'undefined' && window.location.pathname.endsWith('.js')) {
   window.location.replace('/admin');
@@ -13863,6 +13863,15 @@ async function persistGrowthConfig(nextCfg, toastMsg = 'Growth settings saved & 
     body: JSON.stringify([{ key: 'growth_config', value: payload, updated_at: new Date().toISOString() }])
   });
   if (!res.ok) throw new Error('Failed to save growth config');
+  // Await immediate R2 settings.json sync so Mini App / Storefront sees the update right away
+  try {
+    const authHeaders = { 'Content-Type': 'application/json', ...(await getAdminAuthHeaders()) };
+    await fetch('/api/admin/db', {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({ action: 'sync-r2-cache' })
+    }).catch(() => {});
+  } catch (_) {}
   if (ui.data) ui.data.growth_config = payload;
   renderView(ui.data || {});
   showToast(toastMsg, 'success');
@@ -14058,7 +14067,7 @@ function renderGrowthManagementView(rawGrowth = {}, fullData = {}) {
           <div class="panel-head" style="margin-bottom:12px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">
             <div>
               <h3 class="section-title" style="display:flex;align-items:center;gap:8px;margin:0;"><i data-lucide="zap" style="color:#fbbf24;"></i> 3. Flash Deal &amp; Smart Bot Broadcast</h3>
-              <p class="section-subtitle" style="margin:4px 0 0;">Status: <strong style="color:${g.flashEnabled ? '#34d399' : '#94a3b8'};">${g.flashEnabled ? 'ACTIVE (' + escapeHtml(flashRemaining) + ')' : 'Paused'}</strong> · Flash Deal active hone par Bundle &amp; Promo auto-band rahte hain.</p>
+              <p class="section-subtitle" style="margin:4px 0 0;">Status: <strong style="color:${g.flashEnabled ? (g.flashEndsAt > Date.now() ? '#34d399' : '#f87171') : '#94a3b8'};">${g.flashEnabled ? (g.flashEndsAt > Date.now() ? 'ACTIVE (' + escapeHtml(flashRemaining) + ')' : 'EXPIRED — Click Save &amp; Start Flash Timer to restart') : 'Paused'}</strong> · Flash Deal active hone par Bundle &amp; Promo auto-band rahte hain.</p>
             </div>
             <button type="button" class="btn btn-primary" style="background:linear-gradient(135deg,#f59e0b,#ef4444);" onclick="window.sendFlashDealBroadcast()"><i data-lucide="send"></i> Send Flash Broadcast</button>
           </div>
@@ -14579,15 +14588,30 @@ window.sendFlashDealBroadcast = async function() {
     }
     return 0;
   };
+  const resolveAdminProdUSD = (p, fallbackInr = 0) => {
+    if (!p) return 0;
+    const candidates = [p.priceUSD, p.price_usd, p.data?.priceUSD, p.data?.price_usd, p.tiers?.[0]?.priceUSD, p.tiers?.[0]?.price_usd];
+    for (const raw of candidates) {
+      if (raw !== undefined && raw !== null && raw !== '') {
+        const num = parseFloat(String(raw).replace(/[^0-9.]/g, ''));
+        if (Number.isFinite(num) && num > 0) return Number(num.toFixed(2));
+      }
+    }
+    if (fallbackInr > 0) return Number(Math.max(1, fallbackInr / 85).toFixed(2));
+    return 0;
+  };
   const flashProductsMeta = [];
   const lines = flashIds.map(id => {
     const p = prods[id];
     if (!p) return null;
     const orig = resolveAdminProdINR(p);
     const disc = orig > 0 ? Math.max(1, Math.round(orig * (1 - flashPct / 100))) : 0;
-    flashProductsMeta.push({ id: p.id, title: p.title || p.name, orig, disc });
+    const origUSD = resolveAdminProdUSD(p, orig);
+    const discUSD = origUSD > 0 ? Number(Math.max(0.5, origUSD * (1 - flashPct / 100)).toFixed(2)) : 0;
+    flashProductsMeta.push({ id: p.id, title: p.title || p.name, orig, disc, origUSD, discUSD });
     if (orig > 0) {
-      return `🔥 <b>${escapeHtml(p.title || p.name)}</b> — <s>₹${orig}</s> <b>₹${disc}</b> (${flashPct}% OFF)`;
+      const usdPart = discUSD > 0 ? ` / <b>$${discUSD}</b>` : '';
+      return `🔥 <b>${escapeHtml(p.title || p.name)}</b> — <s>₹${orig}</s> <b>₹${disc}</b>${usdPart} (${flashPct}% OFF)`;
     }
     return `🔥 <b>${escapeHtml(p.title || p.name)}</b> — <b>Special Flash Offer (${flashPct}% OFF)</b>`;
   }).filter(Boolean);
