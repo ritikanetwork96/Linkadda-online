@@ -5337,8 +5337,15 @@ export default async function handler(req, res) {
             if (gRes.ok) {
               const gRows = await gRes.json();
               const gCfg = gRows?.[0]?.value;
-              const welcomeCoupon = Array.isArray(gCfg?.coupons)
-                ? gCfg.coupons.find(c => c && c.active !== false && c.shareInWelcome)
+              const welcomeCoupon = (gCfg?.couponsEnabled !== false && Array.isArray(gCfg?.coupons))
+                ? gCfg.coupons.find(c => {
+                    if (!c || c.active === false || !c.shareInWelcome) return false;
+                    if (c.expiresAt && new Date(String(c.expiresAt).trim() + 'T23:59:59').getTime() < Date.now()) return false;
+                    const maxU = Number(c.maxUses || 0);
+                    const usedU = Number(c.usedCount || 0);
+                    if (maxU > 0 && usedU >= maxU) return false;
+                    return true;
+                  })
                 : null;
               if (welcomeCoupon) {
                 const discLabel = welcomeCoupon.type === 'flat' ? `₹${welcomeCoupon.value} OFF` : `${welcomeCoupon.value}% OFF`;

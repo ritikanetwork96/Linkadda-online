@@ -4497,7 +4497,7 @@ async function initCheckoutGrowthWidgets() {
     if (cached) _payGrowthConfig = JSON.parse(cached);
   } catch (_) {}
   try {
-    const sRes = await fetch(`https://pub-81f10c1135f54a719e5d96e8d7896960.r2.dev/cache/settings.json?t=${Math.floor(Date.now() / 60000)}`);
+    const sRes = await fetch(`https://pub-81f10c1135f54a719e5d96e8d7896960.r2.dev/cache/settings.json?t=${Math.floor(Date.now() / 15000)}`, { cache: 'no-store' });
     const sJson = sRes.ok ? await sRes.json().catch(() => null) : null;
     if (sJson?.settings?.growth_config) {
       _payGrowthConfig = sJson.settings.growth_config;
