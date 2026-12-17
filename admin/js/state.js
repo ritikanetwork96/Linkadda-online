@@ -497,7 +497,7 @@ export async function bootstrapAdminStore(force = false) {
           nextVis[r.id] = {
             ...p, ...r, id: r.id,
             visitorId: p.visitorId || r.visitor_id || p.visitor_id || r.id,
-            source: p.source || (p.isTg ? 'mini_app' : 'website'),
+            source: (p.source && p.source !== 'website') ? p.source : 'mini_app',
             name: p.name || p.tgName || '',
             username: p.username || p.tgUsername || '',
             tgUserId: p.tgUserId || null,
@@ -1272,10 +1272,13 @@ export function recentActivity(limit = 12) {
     const name = String(v.name || vd.name || vd.tgName || '').trim();
     const username = String(v.username || vd.username || vd.tgUsername || '').replace(/^@/, '').trim();
     const tgUserId = String(v.tgUserId || vd.tgUserId || '').trim();
-    const source = String(v.source || vd.source || '').trim();
+    const botUsername = String(v.botUsername || v.bot_username || v.source_bot_username || vd.botUsername || vd.sourceBotUsername || '').replace(/^@/, '').trim();
+    const botId = String(v.botId || v.bot_id || v.source_bot_id || vd.botId || vd.sourceBotId || '').trim();
+    const rawSrc = String(v.source || vd.source || '').trim();
+    const source = (rawSrc === 'mini_app' || rawSrc === 'mini_app_visit' || rawSrc === 'bot' || tgUserId || username || botUsername || botId) ? 'mini_app' : 'mini_app';
     const prev = visMap.get(vid);
-    if (!prev || (!prev.username && username) || (!prev.name && name)) {
-      visMap.set(vid, { name, username, tgUserId, source });
+    if (!prev || (!prev.username && username) || (!prev.name && name) || (!prev.botUsername && botUsername)) {
+      visMap.set(vid, { name: name || prev?.name || '', username: username || prev?.username || '', tgUserId: tgUserId || prev?.tgUserId || '', botUsername: botUsername || prev?.botUsername || '', botId: botId || prev?.botId || '', source });
     }
   });
 
@@ -1286,8 +1289,10 @@ export function recentActivity(limit = 12) {
     const userName = String(item.customer_name || item.customerName || item.name || d.customerName || d.name || d.tgName || visInfo.name || '').trim();
     const userHandle = String(item.telegramUsername || item.username || d.telegramUsername || d.username || d.tgUsername || visInfo.username || '').replace(/^@/, '').trim();
     const tgUserId = String(item.telegramUserId || item.tgUserId || d.telegramUserId || d.tgUserId || visInfo.tgUserId || '').trim();
-    const source = String(item.source || d.source || visInfo.source || (tgUserId ? 'mini_app' : '')).trim();
-    return { userName, userHandle, tgUserId, visitorId: vid, source };
+    const botUsername = String(item.botUsername || item.bot_username || item.source_bot_username || d.botUsername || d.sourceBotUsername || visInfo.botUsername || '').replace(/^@/, '').trim();
+    const botId = String(item.botId || item.bot_id || item.source_bot_id || d.botId || d.sourceBotId || visInfo.botId || '').trim();
+    const source = 'mini_app';
+    return { userName, userHandle, tgUserId, visitorId: vid, botUsername, botId, source };
   };
 
   const orders = recentOrders(limit).map((item) => {
@@ -1431,11 +1436,12 @@ export async function syncOrdersEventsVisitors(isFull = false) {
           productId: r.product_id || p.productId || p.product_id || null,
           productTitle: r.product_title || p.productTitle || p.product_title || p.title || null,
           visitorId: r.visitor_id || p.visitorId || p.visitor_id || null,
-          source: p.source || (p.isTg ? 'mini_app' : 'website'),
+          source: (p.source && p.source !== 'website') ? p.source : 'mini_app',
           name: p.name || p.tgName || '',
           username: p.username || p.tgUsername || '',
-          botId: p.botId || null,
-          botUsername: p.botUsername || null,
+          tgUserId: p.tgUserId || p.telegramUserId || null,
+          botId: p.botId || p.bot_id || null,
+          botUsername: p.botUsername || p.bot_username || null,
           priceINR: p.priceINR ?? p.price_inr ?? r.price_inr ?? null,
           priceUSD: p.priceUSD ?? p.price_usd ?? r.price_usd ?? null,
           isLiked: p.isLiked !== undefined ? p.isLiked : (r.data?.isLiked !== undefined ? r.data.isLiked : true),
@@ -1462,7 +1468,7 @@ export async function syncOrdersEventsVisitors(isFull = false) {
             ...r,
             id: r.id,
             visitorId: p.visitorId || r.visitor_id || p.visitor_id || r.id,
-            source: p.source || (p.isTg ? 'mini_app' : 'website'),
+            source: (p.source && p.source !== 'website') ? p.source : 'mini_app',
             name: p.name || p.tgName || '',
             username: p.username || p.tgUsername || '',
             tgUserId: p.tgUserId || null,

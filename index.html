@@ -3031,7 +3031,7 @@
         (window.location.search && (window.location.search.indexOf('tgWebApp') !== -1 || window.location.search.indexOf('tgWebAppData') !== -1 || window.location.search.indexOf('botId') !== -1))
       );
 
-      const source = isTgMiniApp ? 'mini_app' : 'website';
+      const source = 'mini_app';
       const visitorName = tgUser ? [tgUser.first_name, tgUser.last_name].filter(Boolean).join(' ').trim() : (qp.get('tgName') || localStorage.getItem('linkadda_tg_name') || '');
       const visitorUsername = tgUser ? (tgUser.username || '').replace(/^@/, '') : (qp.get('tgUsername') || localStorage.getItem('linkadda_tg_username') || '').replace(/^@/, '');
       const tgUserId = tgUser ? String(tgUser.id) : (qp.get('tgUserId') || localStorage.getItem('linkadda_tg_user_id') || null);
@@ -4661,7 +4661,8 @@
           product_title: prodTitle,
           visitorId: visIdConsistent,
           visitor_id: visIdConsistent,
-          source: isTgLike ? 'mini_app' : 'website',
+          source: 'mini_app',
+          isTg: isTgLike,
           name: uName,
           username: uHandle,
           tgUserId: tgU?.id ? String(tgU.id) : (localStorage.getItem('linkadda_tg_user_id') || ''),
@@ -6117,7 +6118,8 @@
             product_title: cTitle,
             visitorId: cVid,
             visitor_id: cVid,
-            source: cIsTg ? 'mini_app' : 'website',
+            source: 'mini_app',
+            isTg: cIsTg,
             name: cName,
             username: cHandle,
             tgUserId: cTgU?.id ? String(cTgU.id) : (localStorage.getItem('linkadda_tg_user_id') || ''),
@@ -7610,7 +7612,8 @@
                 productTitle: card.querySelector('.fk-card-title')?.textContent || '',
                 visitorId: pvVid,
                 visitor_id: pvVid,
-                source: pvIsTg ? 'mini_app' : 'website',
+                source: 'mini_app',
+                isTg: pvIsTg,
                 name: pvName,
                 username: pvHandle,
                 tgUserId: pvTgU?.id ? String(pvTgU.id) : (localStorage.getItem('linkadda_tg_user_id') || ''),

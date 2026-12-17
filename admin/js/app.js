@@ -76,7 +76,7 @@ import {
   duplicateRecord,
   getSnapshot,
   syncAllFromFirebase,
-} from './state.js?v=20261218_v4';
+} from './state.js?v=20261218_v5';
 import { uploadAsset, deletePublicAsset } from './storage.js?v=20261218_v4';
 import { fetchCurrentSiteCatalog, normalizeCatalogRecords } from './site-import.js?v=20261218_v4';
 import {
@@ -5265,10 +5265,10 @@ window.openUserActivityProfile = function(visitorId = '', tgUserId = '', userHan
       <div class="panel-head" style="margin-bottom:14px;">
         <div>
           <h2 class="section-title" style="margin:0;display:flex;align-items:center;gap:8px;"><i data-lucide="user-check" style="color:#f472b6;"></i> ${escapeHtml(displayName)}</h2>
-          <p class="section-subtitle" style="margin:4px 0 0;">
+          <p class="section-subtitle" style="margin:4px 0 0;font-family:'Inter',-apple-system,sans-serif;">
             ${handle ? `<a href="https://t.me/${escapeHtml(handle)}" target="_blank" style="color:#38bdf8;font-weight:700;text-decoration:none;">@${escapeHtml(handle)}</a> · ` : ''}
-            ${tid ? `TG ID: <code>${escapeHtml(tid)}</code> · ` : ''}
-            ${vid ? `Visitor: <code>${escapeHtml(vid.slice(-10))}</code>` : ''}
+            ${tid ? `TG ID: <code style="font-family:Consolas,ui-monospace,monospace;text-decoration:none;">${escapeHtml(tid)}</code> · ` : ''}
+            ${vid ? `Session: <code style="font-family:Consolas,ui-monospace,monospace;text-decoration:none;">${escapeHtml(vid.slice(-10))}</code>` : ''}
           </p>
         </div>
         <button class="btn btn-ghost" data-close-modal type="button"><i data-lucide="x"></i></button>
@@ -5314,25 +5314,31 @@ function formatAlertActorHtml(item = {}) {
   const handle = String(item.userHandle || '').replace(/^@/, '').trim();
   const tgId = String(item.tgUserId || '').trim();
   const vid = String(item.visitorId || '').trim();
-  const isMini = item.source === 'mini_app' || Boolean(tgId);
-  const srcBadge = `<span style="font-size:10.5px;font-weight:750;padding:2px 8px;border-radius:999px;background:${isMini ? 'rgba(56,189,248,0.14);color:#38bdf8;border:1px solid rgba(56,189,248,0.28)' : 'rgba(148,163,184,0.14);color:#94a3b8;border:1px solid rgba(148,163,184,0.24)'};">${isMini ? '📱 Mini App' : '🌐 Website'}</span>`;
+  const botUser = String(item.botUsername || '').replace(/^@/, '').trim();
+  const botId = String(item.botId || '').trim();
+
+  const botBadge = botUser
+    ? `<span style="display:inline-flex;align-items:center;gap:4px;font-size:10.5px;font-weight:750;padding:2px 8px;border-radius:999px;background:rgba(56,189,248,0.14);color:#38bdf8;border:1px solid rgba(56,189,248,0.3);text-decoration:none;">🤖 @${escapeHtml(botUser)}</span>`
+    : (botId ? `<span style="display:inline-flex;align-items:center;gap:4px;font-size:10.5px;font-weight:750;padding:2px 8px;border-radius:999px;background:rgba(56,189,248,0.12);color:#38bdf8;border:1px solid rgba(56,189,248,0.26);text-decoration:none;">🤖 Bot</span>` : '');
+
+  const srcBadge = `<span style="display:inline-flex;align-items:center;gap:4px;font-size:10.5px;font-weight:750;padding:2px 8px;border-radius:999px;background:rgba(129,140,248,0.14);color:#a5b4fc;border:1px solid rgba(129,140,248,0.28);text-decoration:none;">📱 Mini App</span>`;
 
   let whoHtml = '';
   if (handle) {
-    whoHtml = `<a href="https://t.me/${escapeHtml(handle)}" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:800;color:#f472b6;text-decoration:none;background:rgba(244,114,182,0.12);border:1px solid rgba(244,114,182,0.28);padding:2px 9px;border-radius:999px;">@${escapeHtml(handle)}</a>`;
+    whoHtml = `<a href="https://t.me/${escapeHtml(handle)}" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:800;color:#f472b6;text-decoration:none;background:rgba(244,114,182,0.14);border:1px solid rgba(244,114,182,0.3);padding:2px 9px;border-radius:999px;">@${escapeHtml(handle)}</a>`;
     if (name && name.toLowerCase() !== handle.toLowerCase()) {
-      whoHtml = `<span style="font-size:12.5px;font-weight:750;color:var(--text);">${escapeHtml(name)}</span> ${whoHtml}`;
+      whoHtml = `<span style="font-size:13px;font-weight:750;color:#f8fafc;letter-spacing:-0.01em;">${escapeHtml(name)}</span> ${whoHtml}`;
     }
   } else if (name) {
-    whoHtml = `<span style="display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:800;color:#a5b4fc;background:rgba(99,102,241,0.14);border:1px solid rgba(99,102,241,0.28);padding:2px 9px;border-radius:999px;">👤 ${escapeHtml(name)}</span>`;
+    whoHtml = `<span style="display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:800;color:#e0e7ff;background:rgba(99,102,241,0.16);border:1px solid rgba(99,102,241,0.32);padding:2px 9px;border-radius:999px;">👤 ${escapeHtml(name)}</span>`;
   } else if (tgId) {
-    whoHtml = `<span style="font-size:12px;font-weight:750;color:#38bdf8;background:rgba(56,189,248,0.12);padding:2px 8px;border-radius:999px;">TG #${escapeHtml(tgId)}</span>`;
+    whoHtml = `<span style="font-size:12px;font-weight:750;color:#38bdf8;background:rgba(56,189,248,0.14);border:1px solid rgba(56,189,248,0.28);padding:2px 8px;border-radius:999px;font-variant-numeric:tabular-nums;">TG #${escapeHtml(tgId)}</span>`;
   } else if (vid) {
-    whoHtml = `<span style="font-size:11.5px;font-weight:700;color:var(--muted);background:rgba(255,255,255,0.05);padding:2px 8px;border-radius:999px;">Guest #${escapeHtml(vid.slice(-7))}</span>`;
+    whoHtml = `<span style="font-size:11.5px;font-weight:700;color:#cbd5e1;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.1);padding:2px 8px;border-radius:999px;font-variant-numeric:tabular-nums;">User #${escapeHtml(vid.slice(-6))}</span>`;
   } else {
-    whoHtml = `<span style="font-size:11.5px;color:var(--muted);">Guest Visitor</span>`;
+    whoHtml = `<span style="font-size:11.5px;color:var(--muted);">Mini App User</span>`;
   }
-  return `${whoHtml} ${srcBadge}`;
+  return `${whoHtml} ${botBadge} ${srcBadge}`;
 }
 
 function getAlertTypeBadge(type) {
@@ -5342,7 +5348,7 @@ function getAlertTypeBadge(type) {
   if (t === 'product_like') return { label: 'Liked Pack', bg: 'rgba(236,72,153,0.16)', color: '#f472b6', border: 'rgba(236,72,153,0.32)', icon: 'heart' };
   if (t === 'cart_add') return { label: 'Added to Cart', bg: 'rgba(99,102,241,0.16)', color: '#818cf8', border: 'rgba(99,102,241,0.32)', icon: 'shopping-cart' };
   if (t === 'product_view') return { label: 'Product View', bg: 'rgba(245,158,11,0.15)', color: '#fbbf24', border: 'rgba(245,158,11,0.3)', icon: 'eye' };
-  return { label: 'Page Visit', bg: 'rgba(56,189,248,0.14)', color: '#38bdf8', border: 'rgba(56,189,248,0.28)', icon: 'globe' };
+  return { label: 'Mini App Open', bg: 'rgba(56,189,248,0.14)', color: '#38bdf8', border: 'rgba(56,189,248,0.28)', icon: 'smartphone' };
 }
 
 function buildGroupedUsersActivityHtml() {
@@ -5363,7 +5369,9 @@ function buildGroupedUsersActivityHtml() {
         userHandle: item.userHandle || '',
         tgUserId: item.tgUserId || '',
         visitorId: item.visitorId || '',
-        source: item.source || (item.tgUserId ? 'mini_app' : ''),
+        botUsername: item.botUsername || '',
+        botId: item.botId || '',
+        source: 'mini_app',
         lastTitle: item.title || '',
         lastType: item.type || 'visitor',
         lastTs: item.timestamp || 0,
@@ -5379,7 +5387,9 @@ function buildGroupedUsersActivityHtml() {
     if (!entry.userName && item.userName) entry.userName = item.userName;
     if (!entry.userHandle && item.userHandle) entry.userHandle = item.userHandle;
     if (!entry.tgUserId && item.tgUserId) entry.tgUserId = item.tgUserId;
-    if (item.source === 'mini_app') entry.source = 'mini_app';
+    if (!entry.botUsername && item.botUsername) entry.botUsername = item.botUsername;
+    if (!entry.botId && item.botId) entry.botId = item.botId;
+    entry.source = 'mini_app';
     if ((item.timestamp || 0) > entry.lastTs) {
       entry.lastTs = item.timestamp || 0;
       entry.lastTitle = item.title || entry.lastTitle;
@@ -5397,7 +5407,7 @@ function buildGroupedUsersActivityHtml() {
   const list = Array.from(userMap.values())
     .filter((u) => {
       if (!q) return true;
-      const hay = `${u.userName} ${u.userHandle} ${u.tgUserId} ${u.visitorId} ${u.lastTitle}`.toLowerCase();
+      const hay = `${u.userName} ${u.userHandle} ${u.tgUserId} ${u.visitorId} ${u.botUsername} ${u.lastTitle}`.toLowerCase();
       return hay.includes(q);
     })
     .sort((a, b) => (b.lastTs || 0) - (a.lastTs || 0));
@@ -5409,27 +5419,31 @@ function buildGroupedUsersActivityHtml() {
   return list.slice(0, 60).map((u, idx) => {
     const b = getAlertTypeBadge(u.lastType);
     const rel = typeof formatRelativeTime === 'function' ? formatRelativeTime(u.lastTs) : '';
+    const avatarChar = (u.userName || u.userHandle || 'M')[0].toUpperCase();
     return `
       <div class="al-row-card" onclick="window.openUserActivityProfile('${escapeHtml(u.visitorId)}','${escapeHtml(u.tgUserId)}','${escapeHtml(u.userHandle)}','${escapeHtml(u.userName)}')" style="cursor:pointer;animation-delay:${Math.min(idx * 25, 220)}ms;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;padding:14px 16px;border-radius:14px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);">
-        <div style="min-width:220px;flex:1;">
-          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
-            ${formatAlertActorHtml(u)}
-            <span style="font-size:11px;color:var(--muted);">· ${escapeHtml(rel || formatDateTime(u.lastTs))}</span>
-          </div>
-          <div style="font-size:13px;color:var(--text);margin-bottom:6px;">
-            <span style="font-size:10px;font-weight:800;padding:2px 7px;border-radius:999px;background:${b.bg};color:${b.color};margin-right:6px;">Last: ${escapeHtml(b.label)}</span>
-            <strong>${escapeHtml(u.lastTitle)}</strong>
-          </div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;font-size:11.5px;color:var(--muted);">
-            ${u.views ? `<span>👁️ ${u.views} Views</span>` : ''}
-            ${u.likes ? `<span>❤️ ${u.likes} Likes</span>` : ''}
-            ${u.cart ? `<span>🛒 ${u.cart} Cart</span>` : ''}
-            ${u.clicks ? `<span style="color:#fb7185;font-weight:700;">⚡ ${u.clicks} Clicks</span>` : ''}
-            ${u.orders ? `<span style="color:#34d399;font-weight:700;">🧾 ${u.orders} Orders</span>` : ''}
-            ${!u.views && !u.likes && !u.cart && !u.clicks && !u.orders ? `<span>🌐 ${u.visits} Visit(s)</span>` : ''}
+        <div style="display:flex;align-items:center;gap:12px;min-width:220px;flex:1;">
+          <div style="width:42px;height:42px;border-radius:12px;background:linear-gradient(135deg,#6366f1,#ec4899);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:16px;flex-shrink:0;box-shadow:0 4px 12px rgba(99,102,241,0.28);">${escapeHtml(avatarChar)}</div>
+          <div style="min-width:0;flex:1;">
+            <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-bottom:5px;">
+              ${formatAlertActorHtml(u)}
+              <span style="font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums;">· ${escapeHtml(rel || formatDateTime(u.lastTs))}</span>
+            </div>
+            <div style="font-size:13px;color:var(--text);margin-bottom:5px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+              <span style="font-size:10px;font-weight:800;padding:2px 8px;border-radius:999px;background:${b.bg};color:${b.color};border:1px solid ${b.border};">${escapeHtml(b.label)}</span>
+              <strong style="font-weight:700;letter-spacing:-0.01em;">${escapeHtml(u.lastTitle)}</strong>
+            </div>
+            <div style="display:flex;gap:10px;flex-wrap:wrap;font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums;">
+              ${u.views ? `<span>👁️ ${u.views} Views</span>` : ''}
+              ${u.likes ? `<span>❤️ ${u.likes} Likes</span>` : ''}
+              ${u.cart ? `<span>🛒 ${u.cart} Cart</span>` : ''}
+              ${u.clicks ? `<span style="color:#fb7185;font-weight:700;">⚡ ${u.clicks} Clicks</span>` : ''}
+              ${u.orders ? `<span style="color:#34d399;font-weight:700;">🧾 ${u.orders} Orders</span>` : ''}
+              ${!u.views && !u.likes && !u.cart && !u.clicks && !u.orders ? `<span>📱 ${u.visits} Open(s)</span>` : ''}
+            </div>
           </div>
         </div>
-        <button type="button" class="btn btn-ghost" style="padding:7px 12px;font-size:12px;white-space:nowrap;">
+        <button type="button" class="btn btn-ghost" style="padding:7px 13px;font-size:12px;font-weight:600;white-space:nowrap;border-radius:10px;">
           <i data-lucide="activity"></i> Full Details
         </button>
       </div>
@@ -5448,7 +5462,7 @@ function buildAlertsFeedRowsHtml() {
     if (_alertsFilter === 'engagement' && t !== 'product_like' && t !== 'cart_add') return false;
     if (_alertsFilter === 'visitor' && t !== 'visitor') return false;
     if (q) {
-      const hay = `${item.title || ''} ${item.userName || ''} ${item.userHandle || ''} ${item.tgUserId || ''} ${item.visitorId || ''} ${item.page || ''}`.toLowerCase();
+      const hay = `${item.title || ''} ${item.userName || ''} ${item.userHandle || ''} ${item.tgUserId || ''} ${item.visitorId || ''} ${item.botUsername || ''} ${item.page || ''}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
@@ -5498,24 +5512,24 @@ function renderAlertsFullPage(summary = summarizeDashboard()) {
     { key: 'order', label: '🧾 Orders' },
     { key: 'product_view', label: '👁️ Views' },
     { key: 'engagement', label: '❤️ Likes & Cart' },
-    { key: 'visitor', label: '🌐 Visits' },
+    { key: 'visitor', label: '📱 Mini App Visits' },
   ];
 
   return `
     <style>
       @keyframes alFadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
-      .al-page-anim { animation: alFadeIn 0.3s cubic-bezier(0.22,1,0.36,1) both; }
+      .al-page-anim { animation: alFadeIn 0.3s cubic-bezier(0.22,1,0.36,1) both; font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; }
       .al-row-card { animation: alFadeIn 0.28s cubic-bezier(0.22,1,0.36,1) both; }
-      .al-row-card:hover { transform: translateY(-2px); border-color: rgba(244,114,182,0.38) !important; }
-      .al-filter-btn { padding: 7px 13px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.04); color: var(--muted); font-size: 12px; font-weight: 750; cursor: pointer; transition: all 0.18s ease; }
-      .al-filter-btn.active { background: linear-gradient(135deg, rgba(244,63,94,0.22), rgba(124,58,237,0.2)); border-color: rgba(244,63,94,0.5); color: #ffffff; }
+      .al-row-card:hover { transform: translateY(-2px); border-color: rgba(244,114,182,0.38) !important; background: rgba(255,255,255,0.05) !important; }
+      .al-filter-btn { padding: 7px 14px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.04); color: var(--muted); font-size: 12px; font-weight: 700; cursor: pointer; transition: all 0.18s ease; font-family: inherit; }
+      .al-filter-btn.active { background: linear-gradient(135deg, rgba(244,63,94,0.24), rgba(124,58,237,0.22)); border-color: rgba(244,63,94,0.5); color: #ffffff; box-shadow: 0 4px 12px rgba(244,63,94,0.18); }
     </style>
     <div class="page active al-page-anim" style="max-width:1200px;margin:0 auto;padding-bottom:60px;display:flex;flex-direction:column;gap:16px;">
       <section class="panel glass" style="padding:18px;">
         <div class="panel-head" style="margin-bottom:14px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;">
           <div>
-            <h2 class="section-title" style="display:flex;align-items:center;gap:8px;margin:0;"><i data-lucide="bell-ring" style="color:#f43f5e;"></i> Live Alerts &amp; User Activity</h2>
-            <p class="section-subtitle" style="margin:4px 0 0;">Dekhein kis user ne kaunse product par click, view, like, cart ya order kiya — with Name, @username &amp; source.</p>
+            <h2 class="section-title" style="display:flex;align-items:center;gap:8px;margin:0;font-weight:800;letter-spacing:-0.02em;"><i data-lucide="bell-ring" style="color:#f43f5e;"></i> Live Alerts &amp; Bot Activity</h2>
+            <p class="section-subtitle" style="margin:4px 0 0;font-size:13px;">Dekhein kis Telegram user ne kis Bot se kaunse product par click, view, like, cart ya order kiya.</p>
           </div>
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
             <span style="font-size:11px;font-weight:800;padding:4px 10px;border-radius:999px;background:rgba(16,185,129,0.16);color:#34d399;border:1px solid rgba(16,185,129,0.32);">🟢 LIVE</span>
@@ -5538,8 +5552,8 @@ function renderAlertsFullPage(summary = summarizeDashboard()) {
             <div style="font-size:24px;font-weight:900;color:#34d399;margin-top:4px;">${escapeHtml(String(summary.orders))}</div>
           </div>
           <div class="glass" style="padding:14px;border-radius:14px;border:1px solid rgba(168,85,247,0.25);">
-            <div style="font-size:11px;font-weight:800;color:var(--muted);text-transform:uppercase;">Mini App Events</div>
-            <div style="font-size:24px;font-weight:900;color:#c084fc;margin-top:4px;">${miniAppCount}</div>
+            <div style="font-size:11px;font-weight:800;color:var(--muted);text-transform:uppercase;">Mini App / Bot Events</div>
+            <div style="font-size:24px;font-weight:900;color:#c084fc;margin-top:4px;font-variant-numeric:tabular-nums;">${all.length}</div>
           </div>
         </div>
       </section>
