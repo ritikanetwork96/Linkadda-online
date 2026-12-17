@@ -1,5 +1,5 @@
-import { APP_CONFIG, NAV_ITEMS } from './config.js?v=20261218_v2';
-import { auth, db, ref, get, set, update, remove, adminD1RestFetch } from './firebase.js?v=20261218_v2';
+import { APP_CONFIG, NAV_ITEMS } from './config.js?v=20261218_v3';
+import { auth, db, ref, get, set, update, remove, adminD1RestFetch } from './firebase.js?v=20261218_v3';
 import {
   protectRoute,
   logout,
@@ -9,7 +9,7 @@ import {
   terminateAllOtherAdminSessions,
   getCurrentSessionId,
   getDeviceDetails,
-} from './auth.js?v=20261218_v2';
+} from './auth.js?v=20261218_v3';
 
 // ⚡ Auto-route local Live Server requests (any port on localhost/127.0.0.1 EXCEPT dev-server port 3000, file: protocol) to live Render backend
 if (typeof window !== 'undefined') {
@@ -76,9 +76,9 @@ import {
   duplicateRecord,
   getSnapshot,
   syncAllFromFirebase,
-} from './state.js?v=20261218_v2';
-import { uploadAsset, deletePublicAsset } from './storage.js?v=20261218_v2';
-import { fetchCurrentSiteCatalog, normalizeCatalogRecords } from './site-import.js?v=20261218_v2';
+} from './state.js?v=20261218_v3';
+import { uploadAsset, deletePublicAsset } from './storage.js?v=20261218_v3';
+import { fetchCurrentSiteCatalog, normalizeCatalogRecords } from './site-import.js?v=20261218_v3';
 import {
   escapeHtml,
   slugify,
@@ -89,7 +89,7 @@ import {
   safeJson,
   uid,
   copyText,
-} from './utils.js?v=20261218_v2';
+} from './utils.js?v=20261218_v3';
 
 if (typeof window !== 'undefined' && window.location.pathname.endsWith('.js')) {
   window.location.replace('/admin');
@@ -6087,6 +6087,7 @@ function renderCatalogProductCard(item, node, categoryMap = null, cardIndex = 0)
         <button type="button" class="catalog-action-btn action-preview" data-action="preview" data-node="${node}" data-id="${escapeHtml(item.id)}"><i data-lucide="eye"></i> Preview</button>
         <button type="button" class="catalog-action-btn action-edit" data-action="edit" data-node="${node}" data-id="${escapeHtml(item.id)}"><i data-lucide="pencil"></i> Edit</button>
         <button type="button" class="catalog-action-btn action-tiers" data-action="edit-tiers" data-node="${node}" data-id="${escapeHtml(item.id)}" title="Manage Sub-Plans / Options"><i data-lucide="layers"></i> Sub-Plans${tierCount > 0 ? ` (${tierCount})` : ''}</button>
+        <button type="button" class="catalog-action-btn" onclick="window.openProductDemoQuickModal && window.openProductDemoQuickModal('${escapeHtml(item.id)}')" title="Add / Manage Demo Videos" style="color: #38bdf8;"><i data-lucide="clapperboard"></i> Demo${(() => { const bv = Array.isArray(item.demoVideos) ? item.demoVideos.length : (Array.isArray(item.data?.demoVideos) ? item.data.demoVideos.length : 0); const uv = String(item.demoVideoUrl || item.data?.demoVideoUrl || '').split(/[\r\n,]+/).filter(x => x.trim()).length; const tot = bv + uv; return tot > 0 ? ` (${tot})` : ''; })()}</button>
         <button type="button" class="catalog-action-btn action-move-pos" data-action="move-position" data-node="${node}" data-id="${escapeHtml(item.id)}" title="Move position"><i data-lucide="arrow-up-down"></i> Move</button>
         <button type="button" class="catalog-action-btn action-share" data-action="share-product" data-node="${node}" data-id="${escapeHtml(item.id)}"><i data-lucide="share-2"></i> Share</button>
         <button type="button" class="catalog-action-btn action-broadcast" data-action="broadcast-product" data-node="${node}" data-id="${escapeHtml(item.id)}" title="Broadcast to Telegram Bot" style="color: #0284c7;"><i data-lucide="send"></i> Broadcast</button>
@@ -14429,6 +14430,81 @@ window.openDemoBotManagerModal = function() {
       </div>
     </div>
   `);
+};
+
+window.openProductDemoQuickModal = function(productId) {
+  const prod = getItem('products', productId) || listCollection('products').find(p => String(p.id) === String(productId));
+  if (!prod) { showToast('Product not found', 'error'); return; }
+  const gCfg = getDefaultGrowthConfig(ui.data?.growth_config || {});
+  const fleetFirst = getKnownFleetBotsForGrowth().find(b => b && b.username)?.username || '';
+  const curBot = String(prod.demoBotUsername || prod.data?.demoBotUsername || '').replace(/^@/, '').trim();
+  const uploadBot = String(curBot || gCfg.demoDefaultBot || gCfg.demoBots?.[0] || fleetFirst || '').replace(/^@/, '').trim();
+  const botVideos = Array.isArray(prod.demoVideos) ? prod.demoVideos : (Array.isArray(prod.data?.demoVideos) ? prod.data.demoVideos : []);
+  const urlVal = String(prod.demoVideoUrl || prod.data?.demoVideoUrl || '').trim();
+
+  openModal(`
+    <div style="max-width:560px;width:100%;margin:0 auto;">
+      <div class="panel-head" style="margin-bottom:14px;">
+        <div>
+          <h2 class="section-title" style="margin:0;display:flex;align-items:center;gap:8px;"><i data-lucide="clapperboard" style="color:#38bdf8;"></i> Demo Videos: ${escapeHtml(prod.title || prod.name || prod.id)}</h2>
+          <p class="section-subtitle" style="margin:4px 0 0;">Bot me video bhejein ya URLs add karein — videos permanent rahenge, user chat msg 3 min me delete hoga.</p>
+        </div>
+        <button class="btn btn-ghost" data-close-modal type="button"><i data-lucide="x"></i></button>
+      </div>
+
+      ${uploadBot ? `
+        <a href="https://t.me/${escapeHtml(uploadBot)}?start=adddemo_${escapeHtml(prod.id)}" target="_blank" rel="noopener" class="btn btn-primary" style="width:100%;justify-content:center;padding:11px 16px;margin-bottom:14px;text-decoration:none;background:linear-gradient(135deg,#0284c7,#4f46e5);">
+          <i data-lucide="send"></i> 🎬 Add / Forward Demo Videos via @${escapeHtml(uploadBot)}
+        </a>
+      ` : `<div style="padding:10px 12px;border-radius:10px;background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.3);color:#fbbf24;font-size:12px;margin-bottom:12px;">Tip: Growth &amp; Offers me Demo Bot ya Telegram Bot connect karein taaki 1-click Bot upload chale.</div>`}
+
+      ${botVideos.length ? `
+        <div style="margin-bottom:14px;">
+          <div style="font-size:11.5px;font-weight:800;color:#34d399;margin-bottom:6px;text-transform:uppercase;">Bot Saved Videos (${botVideos.length})</div>
+          <div style="display:flex;flex-direction:column;gap:6px;max-height:160px;overflow-y:auto;">
+            ${botVideos.map((v, i) => `
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 10px;border-radius:9px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);font-size:12px;">
+                <span>🎬 Video #${i + 1} ${v.botUsername ? `<small style="color:#38bdf8;">(@${escapeHtml(v.botUsername)})</small>` : ''}</span>
+                <button type="button" class="btn btn-danger" style="padding:3px 8px;font-size:11px;" onclick="window.removeSingleBotDemoVideo('${escapeHtml(prod.id)}', ${i})">Remove</button>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      ` : ''}
+
+      <div style="margin-bottom:12px;">
+        <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">Assigned Demo Bot (@username, optional)</label>
+        <input type="text" id="qdDemoBot" class="input" value="${escapeHtml(curBot)}" placeholder="Blank = same Mini App Bot / Default" />
+      </div>
+      <div style="margin-bottom:14px;">
+        <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">Demo Video URLs (Optional, 1 per line)</label>
+        <textarea id="qdDemoUrls" class="input" rows="3" placeholder="https://.../demo1.mp4">${escapeHtml(urlVal)}</textarea>
+      </div>
+      <div style="display:flex;gap:8px;justify-content:flex-end;">
+        <button type="button" class="btn btn-ghost" data-close-modal onclick="closeModal()">Close</button>
+        <button type="button" class="btn btn-primary" onclick="window.saveProductDemoQuickModal('${escapeHtml(prod.id)}')">Save Demo Settings</button>
+      </div>
+    </div>
+  `);
+};
+
+window.removeSingleBotDemoVideo = async function(productId, idx) {
+  const prod = getItem('products', productId) || listCollection('products').find(p => String(p.id) === String(productId));
+  if (!prod) return;
+  const arr = [...(Array.isArray(prod.demoVideos) ? prod.demoVideos : (Array.isArray(prod.data?.demoVideos) ? prod.data.demoVideos : []))];
+  arr.splice(idx, 1);
+  await updateRecord('products', prod.id, { demoVideos: arr });
+  showToast('Demo video removed!', 'info');
+  window.openProductDemoQuickModal(prod.id);
+};
+
+window.saveProductDemoQuickModal = async function(productId) {
+  const botVal = String(document.getElementById('qdDemoBot')?.value || '').replace(/^@/, '').trim();
+  const urlVal = String(document.getElementById('qdDemoUrls')?.value || '').trim();
+  await updateRecord('products', productId, { demoBotUsername: botVal, demoVideoUrl: urlVal });
+  showToast('Product demo settings saved!', 'success');
+  closeModal();
+  renderView(ui.data || {});
 };
 
 window.saveDemoPoolFromModal = async function() {
