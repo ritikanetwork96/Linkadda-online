@@ -6451,7 +6451,8 @@ button {
   gap: 4px;
   padding: 2px 7px;
   border-radius: 6px;
-  font-family: 'JetBrains Mono', monospace;
+  font-family: Consolas, ui-monospace, monospace;
+  text-decoration: none !important;
   font-size: 0.74rem;
   font-weight: 600;
   color: var(--muted);

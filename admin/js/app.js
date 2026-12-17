@@ -8084,11 +8084,15 @@ function orderMethodLabel(item = {}) {
 }
 
 function orderUtrValue(item = {}) {
-  return candidateText(item, ['utr', 'transactionId', 'txnId', 'referenceId'], '');
+  const raw = candidateText(item, ['utr', 'utrNumber', 'bankRef', 'upiRef', 'transactionId', 'txnId', 'referenceId'], '');
+  if (!raw || raw === '-') return '';
+  const ordId = String(item.orderId || item.id || '').trim();
+  if ((ordId && raw === ordId) || /^(ord[-_])/i.test(raw)) return '';
+  return raw;
 }
 
 function orderTransactionId(item = {}) {
-  return candidateText(item, ['utr', 'transactionId', 'referenceId', 'txnId', 'paymentId', 'orderId', 'checkoutToken', 'id'], '-');
+  return candidateText(item, ['transactionId', 'txnId', 'paymentId', 'referenceId', 'utr'], '-');
 }
 
 function orderStatusValue(item = {}) {
@@ -11411,7 +11415,7 @@ function renderPaymentManagementView(data = {}, fullData = {}) {
                       </div>
                     </div>
                   </td>
-                  <td><code>${escapeHtml(orderTransactionId(item))}</code></td>
+                  <td><code style="text-decoration: none; font-family: Consolas, ui-monospace, monospace;">${escapeHtml(orderUtrValue(item) || orderTransactionId(item))}</code></td>
                   <td><span class="badge">${escapeHtml(orderMethodLabel(item))}</span></td>
                   <td><strong>${escapeHtml(formatOrderAmount(item))}</strong></td>
                   <td>${renderStatusBadge(orderStatusValue(item))}</td>
@@ -11621,11 +11625,26 @@ function renderOrderDetailsModal(item = {}) {
               <span style="color: #fff;">${escapeHtml(formatDateTime(orderDateValue(item)))} (${escapeHtml(formatRelativeTime(orderDateValue(item)))})</span>
             </div>
             <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12.5px; border-bottom: 1px solid rgba(255,255,255,0.06); padding-bottom: 6px;">
-              <span style="color: var(--muted);">UTR / Txn Ref ID:</span>
+              <span style="color: var(--muted);">UTR Number:</span>
               <span style="display: inline-flex; align-items: center; gap: 6px;">
-                <code style="color: ${isDupUtr ? '#f87171' : '#818cf8'}; font-size: 12px; font-weight: 700;">${escapeHtml(orderTransactionId(item))}</code>
-                ${isDupUtr ? `<span class="badge" style="background: rgba(239,68,68,0.2); color: #f87171; border: 1px solid rgba(239,68,68,0.4); font-size: 10px; padding: 1px 6px;">⚠️ DUPLICATE</span>` : ''}
+                ${ordUtr ? `
+                  <code onclick="copyText('${escapeHtml(ordUtr)}'); showToast('UTR copied!');" title="Click to copy UTR" style="cursor: pointer; color: ${isDupUtr ? '#f87171' : '#818cf8'}; font-size: 12px; font-weight: 700; text-decoration: none !important; font-family: Consolas, ui-monospace, monospace; background: rgba(99,102,241,0.12); padding: 2px 8px; border-radius: 6px; border: 1px solid rgba(99,102,241,0.28);">${escapeHtml(ordUtr)}</code>
+                  ${isDupUtr ? `<span class="badge" style="background: rgba(239,68,68,0.2); color: #f87171; border: 1px solid rgba(239,68,68,0.4); font-size: 10px; padding: 1px 6px;">⚠️ DUPLICATE</span>` : ''}
+                ` : `<span style="color: var(--muted); font-style: italic;">Not submitted</span>`}
               </span>
+            </div>
+            ${(() => {
+              const rawTxn = candidateText(item, ['transactionId', 'txnId', 'paymentId', 'referenceId'], '');
+              const cleanTxn = rawTxn && rawTxn !== '-' && rawTxn !== ordUtr && !/^(ord[-_])/i.test(rawTxn) ? rawTxn : '';
+              return cleanTxn ? `
+            <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12.5px; border-bottom: 1px solid rgba(255,255,255,0.06); padding-bottom: 6px;">
+              <span style="color: var(--muted);">Transaction ID:</span>
+              <code onclick="copyText('${escapeHtml(cleanTxn)}'); showToast('Transaction ID copied!');" title="Click to copy Transaction ID" style="cursor: pointer; color: #38bdf8; font-size: 12px; font-weight: 700; text-decoration: none !important; font-family: Consolas, ui-monospace, monospace; background: rgba(56,189,248,0.1); padding: 2px 8px; border-radius: 6px; border: 1px solid rgba(56,189,248,0.25);">${escapeHtml(cleanTxn)}</code>
+            </div>` : '';
+            })()}
+            <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12.5px; border-bottom: 1px solid rgba(255,255,255,0.06); padding-bottom: 6px;">
+              <span style="color: var(--muted);">Order Ref ID:</span>
+              <code onclick="copyText('${escapeHtml(item.orderId || item.id || '')}'); showToast('Order ID copied!');" title="Click to copy Order ID" style="cursor: pointer; color: #cbd5e1; font-size: 12px; font-weight: 600; text-decoration: none !important; font-family: Consolas, ui-monospace, monospace;">#${escapeHtml(item.orderId || item.id || '-')}</code>
             </div>
             <div style="display: flex; justify-content: space-between; font-size: 12.5px;">
               <span style="color: var(--muted);">Payment State:</span>

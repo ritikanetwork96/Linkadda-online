@@ -11383,60 +11383,6 @@
         }, 1100);
       }, 280);
     }, { passive: true });
-
-    // Telegram Mini App Native Integration: Greeting Bar, Haptic Feedback & Native BackButton
-    (function initTgMiniAppNativeUx() {
-      const wa = window.Telegram && window.Telegram.WebApp;
-      const isTg = Boolean(wa && (wa.initData || wa.platform || wa.initDataUnsafe?.user)) ||
-        (window.location.search && (window.location.search.includes('tgWebApp') || window.location.search.includes('botId')));
-
-      window.tgHaptic = function(style = 'light') {
-        try {
-          if (wa && wa.HapticFeedback && typeof wa.HapticFeedback.impactOccurred === 'function') {
-            wa.HapticFeedback.impactOccurred(style);
-          }
-        } catch (_) {}
-      };
-
-      if (isTg) {
-        document.body.classList.add('tg-miniapp-mode');
-        const user = wa?.initDataUnsafe?.user || null;
-        const bar = document.getElementById('tgVipGreetingBar');
-        const helloEl = document.getElementById('tgVipHello');
-        const avatarEl = document.getElementById('tgVipAvatar');
-        const storedName = localStorage.getItem('linkadda_tg_name') || '';
-            setTimeout(syncBackBtn, 80);
-          });
-          new MutationObserver(syncBackBtn).observe(document.body, { attributes: true, subtree: true, attributeFilter: ['class', 'style'] });
-        }
-      }
-      // Handle ?addCart=<productId> deep-link from Telegram Demo Bot
-      const urlParams = new URLSearchParams(window.location.search || '');
-      const addCartPid = urlParams.get('addCart');
-      if (addCartPid) {
-        const tryAutoAddCart = (tries = 0) => {
-          const allRecs = (typeof getLiveRecords === 'function' ? getLiveRecords() : []) || [];
-          const targetProd = allRecs.find(r => r && (String(r.id) === String(addCartPid) || String(r.slug || '') === String(addCartPid)));
-          if (targetProd && typeof window.addToCart === 'function') {
-            const media = (typeof resolveMediaList === 'function') ? resolveMediaList(targetProd) : { images: [] };
-            const imgUrl = (media && media.images && media.images[0]) || targetProd.image || targetProd.thumbnail || '';
-            const { inr, usd } = resolveProductPrice(targetProd);
-            window.addToCart({
-              id: targetProd.id,
-              name: targetProd.title || targetProd.name || 'VIP Pack',
-              tier: '',
-              inr,
-              usd,
-              img: imgUrl
-            });
-            if (typeof window.openCartDrawer === 'function') window.openCartDrawer();
-          } else if (tries < 20) {
-            setTimeout(() => tryAutoAddCart(tries + 1), 250);
-          }
-        };
-        setTimeout(() => tryAutoAddCart(0), 300);
-      }
-    })();
   </script>
 </body>
 </html>
