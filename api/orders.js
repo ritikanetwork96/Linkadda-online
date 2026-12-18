@@ -277,6 +277,15 @@ export default async function handler(req, res) {
       delete safeData.fileUrl;
       delete safeData.approvedAt;
 
+      const existingOrder = await d1First(
+        'SELECT id, status, data FROM orders WHERE id = ? OR order_id = ? LIMIT 1',
+        [orderId, orderId],
+        'orders'
+      ).catch(() => null);
+      const existingSt = String(existingOrder?.status || existingOrder?.data?.status || '').toLowerCase();
+      const alreadyApproved = ['approved', 'paid', 'completed'].includes(existingSt);
+      const preservedStatus = alreadyApproved ? existingSt : 'pending';
+
       const nowIso = new Date().toISOString();
       const orderRow = {
         id: orderId,
@@ -291,8 +300,14 @@ export default async function handler(req, res) {
         payment_method: payload.paymentMethod || 'UPI',
         payment_proof: payload.paymentProof || payload.screenshotUrl || '',
         utr: cleanUtr,
-        status: 'pending',
-        data: { ...safeData, utr: cleanUtr, transactionId: cleanUtr, status: 'pending', approved: false },
+        status: preservedStatus,
+        data: {
+          ...safeData,
+          utr: cleanUtr,
+          transactionId: cleanUtr,
+          status: preservedStatus,
+          approved: alreadyApproved,
+        },
       };
 
       await d1Run(

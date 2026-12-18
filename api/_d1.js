@@ -1037,14 +1037,21 @@ export async function d1RestFetch(urlOrPath, options = {}) {
     }
 
     if (method === 'PATCH') {
+      const allowedCols = TABLE_COLUMNS[table] || new Set();
       const patch = { ...(bodyObj || {}) };
       delete patch.id;
       delete patch.key;
       patch.updated_at = new Date().toISOString();
-      const cols = Object.keys(patch).map((c) => c.replace(/[^a-zA-Z0-9_]/g, '')).filter(Boolean);
+      const cols = Object.keys(patch)
+        .map((c) => c.replace(/[^a-zA-Z0-9_]/g, ''))
+        .filter((c) => c && (!allowedCols.size || allowedCols.has(c)));
       if (cols.length && whereSql) {
         const setSql = cols.map((c) => `${c} = ?`).join(',');
-        const setParams = cols.map((c) => patch[c]);
+        const setParams = cols.map((c) => {
+          const v = patch[c];
+          if (v !== null && typeof v === 'object') return JSON.stringify(v);
+          return v;
+        });
         await d1Run(`UPDATE ${table} SET ${setSql} ${whereSql}`, [...setParams, ...params]);
         if (table === 'products' || table === 'categories' || table === 'orders') {
           syncStoreCacheToR2().catch(() => {});

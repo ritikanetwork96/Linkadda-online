@@ -17989,7 +17989,7 @@ function attachGlobalHandlers() {
             try {
               telegramApiFetch('/api/telegram/broadcast', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: { 'Content-Type': 'application/json', ...getAdminAuthHeaders() },
                 body: JSON.stringify({ product: next, targetBotIds, autoDeleteSeconds })
               }).catch(() => {});
             } catch (_) {}

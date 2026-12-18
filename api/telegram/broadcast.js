@@ -1,4 +1,4 @@
-import { handleCors } from '../_utils.js';
+import { handleCors, verifyAdminRequest } from '../_utils.js';
 import { broadcastNewProduct, broadcastCustomMessage } from './bot.js';
 
 /**
@@ -9,6 +9,9 @@ export default async function handler(req, res) {
   if (handleCors(req, res, 'GET, POST, OPTIONS')) return;
 
   if (req.method === 'POST') {
+    if (!await verifyAdminRequest(req)) {
+      return res.status(401).json({ ok: false, error: 'Unauthorized: Admin authentication required.' });
+    }
     try {
       const body = req.body || {};
 

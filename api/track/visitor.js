@@ -13,7 +13,8 @@ export default async function handler(req, res) {
 
   const visitorId = String(data.visitorId || data.visitor_id || `vis_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`);
   const page = String(data.page || 'index');
-  const source = String(data.source || (data.isTg ? 'mini_app' : 'website'));
+  const rawSrc = String(data.source || '').trim();
+  const source = (rawSrc && rawSrc !== 'website') ? rawSrc : 'mini_app';
 
   // Deduplicate rapid repeat visitor logs for the same visitorId+page within 10 minutes
   const visKey = `${visitorId}:${page}`;

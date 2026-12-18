@@ -27,7 +27,8 @@ export default async function handler(req, res) {
     if (_recentProductViewCache.size > 2000) _recentProductViewCache.clear();
     _recentProductViewCache.set(dedupKey, now);
   }
-  const source = String(data.source || (data.isTg ? 'mini_app' : 'website'));
+  const rawSrc = String(data.source || '').trim();
+  const source = (rawSrc && rawSrc !== 'website') ? rawSrc : 'mini_app';
   const name = String(data.name || data.tgName || '').trim();
   const username = String(data.username || data.tgUsername || '').trim().replace(/^@/, '');
   const tgUserId = data.tgUserId || data.tg_user_id || data.telegramUserId || null;
