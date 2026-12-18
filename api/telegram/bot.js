@@ -166,6 +166,178 @@ function writeBotStore(data) {
   }
 }
 
+async function getPendingAdminAction(userId) {
+  const uid = String(userId || '').trim();
+  if (!uid) return null;
+  const store = readBotStore();
+  const local = store.pendingAdminActions?.[uid];
+  if (local && (!local.expiresAt || local.expiresAt > Date.now())) return local;
+  try {
+    const { url, key } = getSupabaseConfig();
+    const res = await fetch(`${url}/rest/v1/site_settings?key=eq.tg_pending_admin_actions&select=value&limit=1`, {
+      headers: { 'apikey': key, 'Authorization': `Bearer ${key}` },
+      signal: AbortSignal.timeout(3500)
+    });
+    if (res.ok) {
+      const rows = await res.json().catch(() => []);
+      const map = (rows?.[0]?.value && typeof rows[0].value === 'object') ? rows[0].value : {};
+      const remote = map[uid];
+      if (remote && (!remote.expiresAt || remote.expiresAt > Date.now())) {
+        if (!store.pendingAdminActions) store.pendingAdminActions = {};
+        store.pendingAdminActions[uid] = remote;
+        writeBotStore(store);
+        return remote;
+      }
+    }
+  } catch (_) {}
+  return null;
+}
+
+async function setPendingAdminAction(userId, actionObj) {
+  const uid = String(userId || '').trim();
+  if (!uid) return;
+  const store = readBotStore();
+  if (!store.pendingAdminActions) store.pendingAdminActions = {};
+  store.pendingAdminActions[uid] = actionObj;
+  writeBotStore(store);
+  try {
+    const { url, key } = getSupabaseConfig();
+    const getRes = await fetch(`${url}/rest/v1/site_settings?key=eq.tg_pending_admin_actions&select=value&limit=1`, {
+      headers: { 'apikey': key, 'Authorization': `Bearer ${key}` },
+      signal: AbortSignal.timeout(3000)
+    }).catch(() => null);
+    const rows = (getRes && getRes.ok) ? await getRes.json().catch(() => []) : [];
+    const map = (rows?.[0]?.value && typeof rows[0].value === 'object') ? { ...rows[0].value } : {};
+    map[uid] = actionObj;
+    await fetch(`${url}/rest/v1/site_settings`, {
+      method: 'POST',
+      headers: { 'apikey': key, 'Authorization': `Bearer ${key}`, 'Content-Type': 'application/json', 'Prefer': 'resolution=merge-duplicates' },
+      body: JSON.stringify([{ key: 'tg_pending_admin_actions', value: map, updated_at: new Date().toISOString() }]),
+      signal: AbortSignal.timeout(3500)
+    }).catch(() => {});
+  } catch (_) {}
+}
+
+async function clearPendingAdminAction(userId) {
+  const uid = String(userId || '').trim();
+  if (!uid) return;
+  const store = readBotStore();
+  if (store.pendingAdminActions) {
+    delete store.pendingAdminActions[uid];
+    writeBotStore(store);
+  }
+  try {
+    const { url, key } = getSupabaseConfig();
+    const getRes = await fetch(`${url}/rest/v1/site_settings?key=eq.tg_pending_admin_actions&select=value&limit=1`, {
+      headers: { 'apikey': key, 'Authorization': `Bearer ${key}` },
+      signal: AbortSignal.timeout(3000)
+    }).catch(() => null);
+    const rows = (getRes && getRes.ok) ? await getRes.json().catch(() => []) : [];
+    const map = (rows?.[0]?.value && typeof rows[0].value === 'object') ? { ...rows[0].value } : {};
+    if (uid in map) {
+      delete map[uid];
+      await fetch(`${url}/rest/v1/site_settings`, {
+        method: 'POST',
+        headers: { 'apikey': key, 'Authorization': `Bearer ${key}`, 'Content-Type': 'application/json', 'Prefer': 'resolution=merge-duplicates' },
+        body: JSON.stringify([{ key: 'tg_pending_admin_actions', value: map, updated_at: new Date().toISOString() }]),
+        signal: AbortSignal.timeout(3500)
+      }).catch(() => {});
+    }
+  } catch (_) {}
+}
+
+async function sendDemoProductPicker(chatId, page = 0, botToken, editMessageId = null, cleanBotId = '') {
+  const pageSize = 8;
+  let products = [];
+  try {
+    const { url, key } = getSupabaseConfig();
+    const res = await fetch(`${url}/rest/v1/products?status=neq.deleted&select=id,slug,title,data&order=created_at.desc&limit=100`, {
+      headers: { 'apikey': key, 'Authorization': `Bearer ${key}` },
+      signal: AbortSignal.timeout(4500)
+    });
+    if (res.ok) products = await res.json().catch(() => []);
+  } catch (_) {}
+
+  const total = products.length;
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const safePage = Math.max(0, Math.min(Number(page) || 0, totalPages - 1));
+  const slice = products.slice(safePage * pageSize, (safePage + 1) * pageSize);
+
+  const keyboard = slice.map((p) => {
+    const cnt = Array.isArray(p?.data?.demoVideos) ? p.data.demoVideos.length : 0;
+    const rawTitle = String(p.title || p.data?.title || p.slug || p.id).trim();
+    const shortTitle = rawTitle.length > 34 ? `${rawTitle.slice(0, 32)}…` : rawTitle;
+    return [{ text: `🎬 ${shortTitle}${cnt ? ` (${cnt})` : ''}`, callback_data: `adp_${p.id}` }];
+  });
+
+  const navRow = [];
+  if (safePage > 0) navRow.push({ text: '⬅️ Prev', callback_data: `demo_menu_${safePage - 1}` });
+  if (safePage < totalPages - 1) navRow.push({ text: 'Next ➡️', callback_data: `demo_menu_${safePage + 1}` });
+  if (navRow.length) keyboard.push(navRow);
+  keyboard.push([{ text: '⚙️ Back to Admin Menu', callback_data: `admin_menu_${cleanBotId}` }]);
+
+  const text = total
+    ? `🎬 <b>Demo Video Uploader</b>\n\nSelect a product below to upload or forward demo videos (Page ${safePage + 1}/${totalPages}):`
+    : `🎬 <b>Demo Video Uploader</b>\n\nNo active products found in catalog yet.`;
+
+  if (editMessageId) {
+    await callTelegram('editMessageText', {
+      chat_id: chatId,
+      message_id: editMessageId,
+      text,
+      parse_mode: 'HTML',
+      reply_markup: { inline_keyboard: keyboard }
+    }, botToken);
+  } else {
+    await callTelegram('sendMessage', {
+      chat_id: chatId,
+      text,
+      parse_mode: 'HTML',
+      reply_markup: { inline_keyboard: keyboard }
+    }, botToken);
+  }
+}
+
+async function startDemoUploadSession(chatId, userIdStr, targetProdId, botId, botToken) {
+  let prodTitle = targetProdId;
+  let existingCount = 0;
+  try {
+    const { url, key } = getSupabaseConfig();
+    const res = await fetch(`${url}/rest/v1/products?or=(id.eq.${encodeURIComponent(targetProdId)},slug.eq.${encodeURIComponent(targetProdId)})&select=id,title,data&limit=1`, {
+      headers: { 'apikey': key, 'Authorization': `Bearer ${key}` },
+      signal: AbortSignal.timeout(3500)
+    });
+    const rows = res.ok ? await res.json().catch(() => []) : [];
+    if (rows?.[0]) {
+      prodTitle = rows[0].title || rows[0].data?.title || targetProdId;
+      existingCount = Array.isArray(rows[0].data?.demoVideos) ? rows[0].data.demoVideos.length : 0;
+    }
+  } catch (_) {}
+
+  await setPendingAdminAction(userIdStr, {
+    action: 'awaiting_demo_videos',
+    productId: targetProdId,
+    productTitle: prodTitle,
+    botId: botId || '',
+    expiresAt: Date.now() + 1800000
+  });
+
+  await callTelegram('sendMessage', {
+    chat_id: chatId,
+    text: `🎬 <b>Send / Forward Demo Videos Now</b>\n\n📦 <b>Product:</b> ${escapeTelegramHtml(prodTitle)}\n🎞️ <b>Already Saved:</b> ${existingCount} video(s)\n\nAb is chat me 1 ya multiple demo videos (ya video URLs) send/forward karein. Complete hone par neeche <b>Done</b> dabayein ya <code>/done</code> bhejein.`,
+    parse_mode: 'HTML',
+    reply_markup: {
+      inline_keyboard: [
+        [
+          { text: '✅ Done Uploading', callback_data: 'demo_done_upload' },
+          { text: '🔄 Switch Product', callback_data: 'demo_menu_0' }
+        ],
+        [{ text: '❌ Cancel', callback_data: 'cancel_admin_action' }]
+      ]
+    }
+  }, botToken);
+}
+
 export async function syncBotsToSupabase(botsMap) {
   try {
     const { url, key } = getSupabaseConfig();
@@ -4639,23 +4811,27 @@ export default async function handler(req, res) {
         // ═══════════════════════════════════════════════════════════════════
         if (isFromAdmin) {
           const store = readBotStore();
-          const pending = store.pendingAdminActions?.[fromIdStr];
+          const pending = await getPendingAdminAction(fromIdStr);
 
-          // 1b. Pending Interactive Input: Add Demo Videos for a Product (/start adddemo_<productId>)
+          // 1b. Pending Interactive Input: Add Demo Videos for a Product (/start adddemo_<productId> or /demo)
           if (pending && pending.action === 'awaiting_demo_videos' && (!pending.expiresAt || pending.expiresAt > Date.now())) {
             const lowerTxt = String(text || '').trim().toLowerCase();
             if (lowerTxt === '/done' || lowerTxt === 'done' || lowerTxt === '/cancel' || lowerTxt === 'cancel') {
-              delete store.pendingAdminActions[fromIdStr];
-              writeBotStore(store);
+              await clearPendingAdminAction(fromIdStr);
               await callTelegram('sendMessage', {
                 chat_id: msg.chat.id,
-                text: `✅ <b>Demo Video Upload Finished!</b>\nSaved for product <code>${escapeTelegramHtml(pending.productId)}</code>. Videos never expire — only user chat messages auto-delete.`,
-                parse_mode: 'HTML'
+                text: `✅ <b>Demo Video Upload Finished!</b>\nSaved for <b>${escapeTelegramHtml(pending.productTitle || pending.productId)}</b>. Videos never expire — only user chat messages auto-delete.`,
+                parse_mode: 'HTML',
+                reply_markup: {
+                  inline_keyboard: [
+                    [{ text: '🎬 Upload More / Other Product', callback_data: 'demo_menu_0' }]
+                  ]
+                }
               }, currentToken);
               return res.status(200).json({ ok: true });
             }
 
-            const mediaFileId = msg.video?.file_id || msg.animation?.file_id || (msg.document && String(msg.document.mime_type || '').startsWith('video/') ? msg.document.file_id : '');
+            const mediaFileId = msg.video?.file_id || msg.video_note?.file_id || msg.animation?.file_id || (msg.document && String(msg.document.mime_type || '').startsWith('video/') ? msg.document.file_id : '');
             const mediaUrl = (!mediaFileId && text && /^https?:\/\//i.test(text.trim())) ? text.trim() : '';
             if (mediaFileId || mediaUrl) {
               try {
@@ -4682,14 +4858,37 @@ export default async function handler(req, res) {
                   });
                   await callTelegram('sendMessage', {
                     chat_id: msg.chat.id,
-                    text: `🎬 <b>Demo Video #${list.length} Saved!</b>\nProduct: <b>${escapeTelegramHtml(prodRow.title || pending.productId)}</b>\n\nSend/forward more videos or send <code>/done</code> when finished.`,
-                    parse_mode: 'HTML'
+                    text: `🎬 <b>Demo Video #${list.length} Saved!</b>\n📦 Product: <b>${escapeTelegramHtml(prodRow.title || pending.productId)}</b>\n\nSend/forward more videos or tap <b>Done Uploading</b>.`,
+                    parse_mode: 'HTML',
+                    reply_markup: {
+                      inline_keyboard: [
+                        [
+                          { text: '✅ Done Uploading', callback_data: 'demo_done_upload' },
+                          { text: '🔄 Switch Product', callback_data: 'demo_menu_0' }
+                        ]
+                      ]
+                    }
                   }, currentToken);
                   return res.status(200).json({ ok: true });
                 }
               } catch (saveDemoErr) {
                 console.warn('awaiting_demo_videos save error:', saveDemoErr.message);
               }
+            } else if (!text.startsWith('/')) {
+              await callTelegram('sendMessage', {
+                chat_id: msg.chat.id,
+                text: `⚠️ Please send or forward a <b>Video</b> (or a valid <code>https://</code> video URL) for <b>${escapeTelegramHtml(pending.productTitle || pending.productId)}</b>, or tap Done.`,
+                parse_mode: 'HTML',
+                reply_markup: {
+                  inline_keyboard: [
+                    [
+                      { text: '✅ Done Uploading', callback_data: 'demo_done_upload' },
+                      { text: '❌ Cancel', callback_data: 'cancel_admin_action' }
+                    ]
+                  ]
+                }
+              }, currentToken);
+              return res.status(200).json({ ok: true });
             }
           }
 
@@ -4905,11 +5104,19 @@ export default async function handler(req, res) {
                     { text: '👥 Subscribers Overview', callback_data: `view_subs_${cleanCurrentId}` }
                   ],
                   [
+                    { text: '🎬 Upload Demo Videos', callback_data: 'demo_menu_0' },
                     { text: '🛍️ Open Store (VIP Content)', web_app: { url: storeWebUrl } }
                   ]
                 ]
               }
             }, currentToken);
+            return res.status(200).json({ ok: true });
+          }
+
+          // 4b. Command: /demo or /adddemo or /demos
+          if (/^\/(?:demo|adddemo|demos|uploaddemo)(?:@[a-zA-Z0-9_]+)?$/i.test(text.trim())) {
+            const cleanCurrentId = String(currentBotId || '').replace(/^bot_/, '');
+            await sendDemoProductPicker(msg.chat.id, 0, currentToken, null, cleanCurrentId);
             return res.status(200).json({ ok: true });
           }
 
@@ -5149,20 +5356,7 @@ export default async function handler(req, res) {
 
           if (payload && /^adddemo_/i.test(payload) && isFromAdmin) {
             const targetProdId = payload.replace(/^adddemo_/i, '').trim();
-            const store = readBotStore();
-            if (!store.pendingAdminActions) store.pendingAdminActions = {};
-            store.pendingAdminActions[fromIdStr] = {
-              action: 'awaiting_demo_videos',
-              productId: targetProdId,
-              botId: currentBotId || '',
-              expiresAt: Date.now() + 1800000
-            };
-            writeBotStore(store);
-            await callTelegram('sendMessage', {
-              chat_id: msg.chat.id,
-              text: `🎬 <b>Send / Forward Demo Videos Now</b>\n\nProduct ID: <code>${escapeTelegramHtml(targetProdId)}</code>\n\nSend 1 ya multiple videos (ya video URLs) is chat me. Jab complete ho jaye toh <code>/done</code> bhej dein.\n\n<i>Tip: Ye videos kabhi expire/delete nahi honge — user ko sirf temporary protected message dikhega!</i>`,
-              parse_mode: 'HTML'
-            }, currentToken);
+            await startDemoUploadSession(msg.chat.id, fromIdStr, targetProdId, currentBotId || '', currentToken);
             return res.status(200).json({ ok: true });
           }
 
@@ -5365,7 +5559,10 @@ export default async function handler(req, res) {
               { text: '📢 Send / Broadcast', callback_data: `start_broadcast_${cleanCurrentId}` }
             ],
             [
-              { text: '⚙️ Admin Control Center', callback_data: `admin_menu_${cleanCurrentId}` },
+              { text: '🎬 Upload Demo Videos', callback_data: 'demo_menu_0' },
+              { text: '⚙️ Admin Control Center', callback_data: `admin_menu_${cleanCurrentId}` }
+            ],
+            [
               { text: `💬 ${getSupportContact(receivingBot).label}`, url: getSupportContact(receivingBot).url }
             ]
           ] : [
@@ -5806,8 +6003,42 @@ export default async function handler(req, res) {
                   { text: '👥 Subscribers Overview', callback_data: `view_subs_${tgtBotId}` }
                 ],
                 [
+                  { text: '🎬 Upload Demo Videos', callback_data: 'demo_menu_0' },
                   { text: '🛍️ Open Store (VIP Content)', web_app: { url: getAppUrl(req) } }
                 ]
+              ]
+            }
+          }, currentToken);
+          return res.status(200).json({ ok: true });
+        }
+
+        if (data.startsWith('demo_menu_')) {
+          const page = parseInt(data.replace('demo_menu_', ''), 10) || 0;
+          const cleanCurrentId = String(currentBotId || '').replace(/^bot_/, '');
+          await callTelegram('answerCallbackQuery', { callback_query_id: cq.id }, currentToken);
+          await sendDemoProductPicker(cq.message.chat.id, page, currentToken, cq.message.message_id, cleanCurrentId);
+          return res.status(200).json({ ok: true });
+        }
+
+        if (data.startsWith('adp_')) {
+          const targetProdId = data.replace('adp_', '').trim();
+          await callTelegram('answerCallbackQuery', { callback_query_id: cq.id, text: '🎬 Ready for demo videos!' }, currentToken);
+          await startDemoUploadSession(cq.message.chat.id, userIdStr, targetProdId, currentBotId || '', currentToken);
+          return res.status(200).json({ ok: true });
+        }
+
+        if (data === 'demo_done_upload') {
+          const pending = await getPendingAdminAction(userIdStr);
+          await clearPendingAdminAction(userIdStr);
+          await callTelegram('answerCallbackQuery', { callback_query_id: cq.id, text: '✅ Upload completed!' }, currentToken);
+          await callTelegram('sendMessage', {
+            chat_id: cq.message.chat.id,
+            text: `✅ <b>Demo Video Upload Finished!</b>\n${pending?.productTitle ? `Saved for <b>${escapeTelegramHtml(pending.productTitle)}</b>.` : ''} Videos never expire — only user chat messages auto-delete.`,
+            parse_mode: 'HTML',
+            reply_markup: {
+              inline_keyboard: [
+                [{ text: '🎬 Upload More / Other Product', callback_data: 'demo_menu_0' }],
+                [{ text: '⚙️ Admin Control Center', callback_data: `admin_menu_${String(currentBotId || '').replace(/^bot_/, '')}` }]
               ]
             }
           }, currentToken);
@@ -5846,9 +6077,7 @@ export default async function handler(req, res) {
         }
 
         if (data === 'cancel_admin_action' || data === 'cancel_bc') {
-          const store = readBotStore();
-          if (store.pendingAdminActions) delete store.pendingAdminActions[userIdStr];
-          writeBotStore(store);
+          await clearPendingAdminAction(userIdStr);
 
           await callTelegram('answerCallbackQuery', {
             callback_query_id: cq.id,
