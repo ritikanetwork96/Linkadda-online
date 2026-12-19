@@ -1240,6 +1240,7 @@ export function stats() {
     serverEventsCount: STORE.serverEventsCount || 0,
     serverOrdersCount: STORE.serverOrdersCount || 0,
     serverOrderClicksCount: STORE.serverOrderClicksCount || 0,
+    dailyStats: STORE.dailyStats || {},
   };
 }
 

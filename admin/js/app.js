@@ -3728,12 +3728,13 @@ function summarizeDashboard(range = ui.dashboardRange) {
   };
   const activeOrders = orders.filter((o) => !isTrashOrder(o));
   const isAllRange = range === 'all';
-  const serverVisitors = (typeof STORE !== 'undefined' && STORE.serverVisitorsCount) ? STORE.serverVisitorsCount : 0;
-  const serverClicks = (typeof STORE !== 'undefined' && STORE.serverOrderClicksCount) ? STORE.serverOrderClicksCount : 0;
-  const serverOrders = (typeof STORE !== 'undefined' && STORE.serverOrdersCount) ? STORE.serverOrdersCount : 0;
-  const allVisitorsCount = Math.max(visitors.length, stats().visitors || 0, serverVisitors);
-  const allClicksCount = Math.max(events.filter(clickPredicate).length, stats().clicks || 0, serverClicks);
-  const allOrdersCount = Math.max(activeOrders.length, stats().orders || 0, serverOrders);
+  const stTotals = stats();
+  const serverVisitors = stTotals.serverVisitorsCount || 0;
+  const serverClicks = stTotals.serverOrderClicksCount || 0;
+  const serverOrders = stTotals.serverOrdersCount || 0;
+  const allVisitorsCount = Math.max(visitors.length, stTotals.visitors || 0, serverVisitors);
+  const allClicksCount = Math.max(events.filter(clickPredicate).length, stTotals.clicks || 0, serverClicks);
+  const allOrdersCount = Math.max(activeOrders.length, stTotals.orders || 0, serverOrders);
 
   // Source segmentation: Website vs Telegram Bot / Mini App (Range Aware)
   let websiteVisitors = 0;
@@ -3935,12 +3936,12 @@ function summarizeDashboard(range = ui.dashboardRange) {
     conversionRate: storeConversionRate,
     clickConversionRate,
     ctr,
-    visitorSeries: ((s, m) => (range === 'day' || !m) ? s : s.map(b => ({ ...b, count: Math.max(Number(b.count || 0), Number(m[b.date] || 0)) })))(buildSeries(visitors, range), STORE?.dailyStats?.visitors),
-    clickSeries: ((s, m) => (range === 'day' || !m) ? s : s.map(b => ({ ...b, count: Math.max(Number(b.count || 0), Number(m[b.date] || 0)) })))(buildSeries(events, range, clickPredicate), STORE?.dailyStats?.clicks),
-    viewSeries: ((s, m) => (range === 'day' || !m) ? s : s.map(b => ({ ...b, count: Math.max(Number(b.count || 0), Number(m[b.date] || 0)) })))(buildSeries(events, range, isViewEvent), STORE?.dailyStats?.views),
-    likeSeries: ((s, m) => (range === 'day' || !m) ? s : s.map(b => ({ ...b, count: Math.max(Number(b.count || 0), Number(m[b.date] || 0)) })))(buildSeries(events, range, isLikeEvent), STORE?.dailyStats?.likes),
+    visitorSeries: ((s, m) => (range === 'day' || !m) ? s : s.map(b => ({ ...b, count: Math.max(Number(b.count || 0), Number(m[b.date] || 0)) })))(buildSeries(visitors, range), stTotals.dailyStats?.visitors),
+    clickSeries: ((s, m) => (range === 'day' || !m) ? s : s.map(b => ({ ...b, count: Math.max(Number(b.count || 0), Number(m[b.date] || 0)) })))(buildSeries(events, range, clickPredicate), stTotals.dailyStats?.clicks),
+    viewSeries: ((s, m) => (range === 'day' || !m) ? s : s.map(b => ({ ...b, count: Math.max(Number(b.count || 0), Number(m[b.date] || 0)) })))(buildSeries(events, range, isViewEvent), stTotals.dailyStats?.views),
+    likeSeries: ((s, m) => (range === 'day' || !m) ? s : s.map(b => ({ ...b, count: Math.max(Number(b.count || 0), Number(m[b.date] || 0)) })))(buildSeries(events, range, isLikeEvent), stTotals.dailyStats?.likes),
     affiliateSeries: buildSeries(events, range, isAffiliateEvent),
-    orderSeries: ((s, m) => (range === 'day' || !m) ? s : s.map(b => ({ ...b, count: Math.max(Number(b.count || 0), Number(m[b.date] || 0)) })))(buildSeries(orders, range), STORE?.dailyStats?.orders),
+    orderSeries: ((s, m) => (range === 'day' || !m) ? s : s.map(b => ({ ...b, count: Math.max(Number(b.count || 0), Number(m[b.date] || 0)) })))(buildSeries(orders, range), stTotals.dailyStats?.orders),
     revenueSeries: buildValueSeries(paidOrders, range, (item) => {
       const info = getOrderCurrencyAndAmount(item);
       return !info.isUsdt ? info.amount : 0;
