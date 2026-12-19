@@ -6912,33 +6912,163 @@ function renderMonthlyGoalsCard(summary) {
   `;
 }
 
-function renderClicksVsOrdersChart(summary) {
-  const clickSeries = Array.isArray(summary?.clickSeries) ? summary.clickSeries : [];
-  const orderSeries = Array.isArray(summary?.orderSeries) ? summary.orderSeries : [];
-  const buckets = clickSeries.length ? clickSeries : orderSeries;
-  const maxVal = Math.max(1, ...buckets.map((_, i) => Math.max(Number(clickSeries[i]?.count || 0), Number(orderSeries[i]?.count || 0))));
+function renderTpTrafficOverviewCard(summary) {
+  const metricMap = {
+    visitors: { label: 'Visitors', value: summary.visitors, series: summary.visitorSeries, color: '#3b82f6' },
+    clicks:   { label: 'Clicks',   value: summary.clicks,   series: summary.clickSeries,   color: '#6366f1' },
+    views:    { label: 'Views',    value: summary.totalViews, series: summary.viewSeries,  color: '#a855f7' },
+    likes:    { label: 'Likes',    value: summary.totalLikes, series: summary.likeSeries,  color: '#ec4899' },
+    orders:   { label: 'Orders',   value: summary.orders,   series: summary.orderSeries,   color: '#10b981' },
+  };
+  const activeKey = metricMap[ui.dashboardMetric] ? ui.dashboardMetric : 'visitors';
+  const cfg = metricMap[activeKey];
 
-  const W = 540;
-  const H = 220;
-  const pL = 36;
-  const pR = 12;
-  const pT = 14;
+  let rawSeries = Array.isArray(cfg.series) ? cfg.series : [];
+  // Trim leading empty zeros so the curve fills the chart cleanly
+  const firstNonZero = rawSeries.findIndex((s) => Number(s?.count || 0) > 0);
+  if (firstNonZero > 2 && rawSeries.length - firstNonZero >= 6) {
+    rawSeries = rawSeries.slice(firstNonZero - 1);
+  } else if (rawSeries.length > 16) {
+    rawSeries = rawSeries.slice(-16);
+  }
+
+  const vals = rawSeries.map((s) => Number(s?.count || 0));
+  const maxVal = Math.max(1, ...vals);
+  const total = vals.reduce((a, b) => a + b, 0);
+  const peak = vals.length ? Math.max(...vals) : 0;
+  const avg = vals.length ? (total / vals.length).toFixed(1) : '0';
+  const latest = vals.length ? vals[vals.length - 1] : 0;
+
+  const W = 560;
+  const H = 210;
+  const pL = 38;
+  const pR = 14;
+  const pT = 16;
   const pB = 28;
   const innerW = W - pL - pR;
   const innerH = H - pT - pB;
-  const n = Math.max(1, buckets.length);
-  const slotW = innerW / n;
-  const barW = Math.max(6, Math.min(18, slotW * 0.34));
+  const n = Math.max(2, rawSeries.length);
+
+  const pts = rawSeries.map((s, i) => {
+    const x = pL + (i / (n - 1)) * innerW;
+    const y = pT + (1 - Number(s?.count || 0) / maxVal) * innerH;
+    return [x, y, s];
+  });
+
+  // Smooth cubic bezier path
+  let lineD = '';
+  if (pts.length) {
+    lineD = `M${pts[0][0].toFixed(1)},${pts[0][1].toFixed(1)}`;
+    for (let i = 1; i < pts.length; i++) {
+      const [x0, y0] = pts[i - 1];
+      const [x1, y1] = pts[i];
+      const cx = ((x0 + x1) / 2).toFixed(1);
+      lineD += ` C${cx},${y0.toFixed(1)} ${cx},${y1.toFixed(1)} ${x1.toFixed(1)},${y1.toFixed(1)}`;
+    }
+  }
+  const areaD = pts.length ? `${lineD} L${pts[pts.length - 1][0].toFixed(1)},${pT + innerH} L${pts[0][0].toFixed(1)},${pT + innerH} Z` : '';
 
   const gridLines = [0, 0.25, 0.5, 0.75, 1].map((r) => {
     const y = pT + innerH * (1 - r);
     const val = Math.round(maxVal * r);
     return `
-      <line x1="${pL}" y1="${y.toFixed(1)}" x2="${W - pR}" y2="${y.toFixed(1)}" stroke="rgba(148,163,184,0.16)" stroke-dasharray="3 3" />
+      <line x1="${pL}" y1="${y.toFixed(1)}" x2="${W - pR}" y2="${y.toFixed(1)}" stroke="rgba(148,163,184,0.14)" stroke-dasharray="3 3" />
       <text x="${pL - 6}" y="${(y + 3.5).toFixed(1)}" text-anchor="end" font-size="10" fill="#94a3b8">${val}</text>
     `;
   }).join('');
 
+  const labelIndices = new Set();
+  const step = Math.max(1, Math.ceil(pts.length / 5));
+  for (let i = 0; i < pts.length; i += step) labelIndices.add(i);
+  if (pts.length > 1) {
+    const lastIdx = pts.length - 1;
+    // Remove any label too close to lastIdx so dates never overlap
+    for (const idx of Array.from(labelIndices)) {
+      if (idx !== lastIdx && lastIdx - idx < Math.max(2, Math.floor(pts.length / 6))) {
+        labelIndices.delete(idx);
+      }
+    }
+    labelIndices.add(lastIdx);
+  }
+
+  const xLabels = Array.from(labelIndices).map((i) => {
+    const [x, , s] = pts[i];
+    const lbl = String(s?.label || s?.date || '').slice(-5);
+    return `<text x="${x.toFixed(1)}" y="${H - 8}" text-anchor="middle" font-size="10" fill="#94a3b8">${escapeHtml(lbl)}</text>`;
+  }).join('');
+
+  const tabsHtml = Object.entries(metricMap).map(([k, m]) => `
+    <button type="button" data-action="metric" data-metric="${k}" style="padding:5px 11px;border-radius:8px;font-size:11.5px;font-weight:700;cursor:pointer;border:1px solid ${k === activeKey ? 'rgba(99,102,241,0.5)' : 'transparent'};background:${k === activeKey ? 'rgba(99,102,241,0.18)' : 'transparent'};color:${k === activeKey ? '#ffffff' : 'var(--muted)'};transition:all 0.15s ease;">
+      ${escapeHtml(m.label)}
+    </button>
+  `).join('');
+
+  return `
+    <div class="tp-card">
+      <div class="tp-card-head">
+        <div>
+          <h3 class="tp-card-title">Traffic Overview</h3>
+          <p class="section-subtitle" style="margin:2px 0 0;">${escapeHtml(cfg.label)}: <strong style="color:var(--text);">${formatNumber(cfg.value)}</strong> · Peak ${peak} · Avg ${avg} · Latest ${latest}</p>
+        </div>
+        <div style="display:inline-flex;align-items:center;gap:2px;padding:3px;border-radius:10px;background:rgba(255,255,255,0.04);border:1px solid var(--border);flex-wrap:wrap;">
+          ${tabsHtml}
+        </div>
+      </div>
+      <div style="width:100%;overflow:hidden;">
+        <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block;">
+          <defs>
+            <linearGradient id="tpAreaGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="${cfg.color}" stop-opacity="0.32" />
+              <stop offset="100%" stop-color="${cfg.color}" stop-opacity="0.01" />
+            </linearGradient>
+          </defs>
+          ${gridLines}
+          ${areaD ? `<path d="${areaD}" fill="url(#tpAreaGrad)" />` : ''}
+          ${lineD ? `<path d="${lineD}" fill="none" stroke="${cfg.color}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />` : ''}
+          ${xLabels}
+        </svg>
+      </div>
+    </div>
+  `;
+}
+
+function renderClicksVsOrdersChart(summary) {
+  let clickSeries = Array.isArray(summary?.clickSeries) ? summary.clickSeries : [];
+  let orderSeries = Array.isArray(summary?.orderSeries) ? summary.orderSeries : [];
+  const rawLen = Math.max(clickSeries.length, orderSeries.length);
+  const firstActive = Array.from({ length: rawLen }).findIndex((_, i) => Number(clickSeries[i]?.count || 0) > 0 || Number(orderSeries[i]?.count || 0) > 0);
+  const startIdx = firstActive > 2 ? Math.max(0, firstActive - 1) : Math.max(0, rawLen - 14);
+  clickSeries = clickSeries.slice(startIdx);
+  orderSeries = orderSeries.slice(startIdx);
+  if (clickSeries.length > 14) {
+    clickSeries = clickSeries.slice(-14);
+    orderSeries = orderSeries.slice(-14);
+  }
+  const buckets = clickSeries.length ? clickSeries : orderSeries;
+  const maxVal = Math.max(1, ...buckets.map((_, i) => Math.max(Number(clickSeries[i]?.count || 0), Number(orderSeries[i]?.count || 0))));
+
+  const W = 560;
+  const H = 210;
+  const pL = 36;
+  const pR = 14;
+  const pT = 16;
+  const pB = 28;
+  const innerW = W - pL - pR;
+  const innerH = H - pT - pB;
+  const n = Math.max(1, buckets.length);
+  const slotW = innerW / n;
+  const barW = Math.max(7, Math.min(16, slotW * 0.34));
+
+  const gridLines = [0, 0.25, 0.5, 0.75, 1].map((r) => {
+    const y = pT + innerH * (1 - r);
+    const val = Math.round(maxVal * r);
+    return `
+      <line x1="${pL}" y1="${y.toFixed(1)}" x2="${W - pR}" y2="${y.toFixed(1)}" stroke="rgba(148,163,184,0.14)" stroke-dasharray="3 3" />
+      <text x="${pL - 6}" y="${(y + 3.5).toFixed(1)}" text-anchor="end" font-size="10" fill="#94a3b8">${val}</text>
+    `;
+  }).join('');
+
+  const labelStep = Math.max(1, Math.ceil(n / 6));
   const bars = buckets.map((b, i) => {
     const cVal = Number(clickSeries[i]?.count || 0);
     const oVal = Number(orderSeries[i]?.count || 0);
@@ -6946,7 +7076,9 @@ function renderClicksVsOrdersChart(summary) {
     const cH = Math.max(cVal > 0 ? 4 : 2, (cVal / maxVal) * innerH);
     const oH = Math.max(oVal > 0 ? 4 : 2, (oVal / maxVal) * innerH);
     const label = String(b?.label || b?.date || '').slice(-5);
-    const showLabel = n <= 10 || i % Math.ceil(n / 8) === 0 || i === n - 1;
+    const isLast = i === n - 1;
+    const tooCloseToLast = !isLast && (n - 1 - i) < Math.max(2, Math.floor(labelStep * 0.8));
+    const showLabel = isLast || (i % labelStep === 0 && !tooCloseToLast);
     return `
       <rect x="${(cx - barW - 1.5).toFixed(1)}" y="${(pT + innerH - cH).toFixed(1)}" width="${barW.toFixed(1)}" height="${cH.toFixed(1)}" rx="4" fill="#3b82f6">
         <title>${escapeHtml(label)} · Clicks: ${cVal}</title>
@@ -7095,7 +7227,7 @@ function renderDashboard(data) {
 
       <!-- Row 2: 2 Side-by-Side Visual Charts -->
       <div class="tp-charts-grid">
-        ${renderTrafficChart(summary)}
+        ${renderTpTrafficOverviewCard(summary)}
         ${renderClicksVsOrdersChart(summary)}
       </div>
 
