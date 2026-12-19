@@ -393,9 +393,9 @@ const singleEditors = {
 function showToast(message, type = 'info') {
   const node = document.createElement('div');
   const typeIcons = {
-    success: 'check-circle-2',
-    danger: 'alert-circle',
-    warning: 'alert-triangle',
+    success: 'circle-check',
+    danger: 'circle-alert',
+    warning: 'triangle-alert',
     info: 'bell',
   };
   const icon = typeIcons[type] || 'info';
@@ -971,7 +971,7 @@ function renderMediaStudioCard(item, index) {
       </div>
 
       ${isMainImg ? '<span class="media-card-main-tag img-tag"><i data-lucide="star" style="width:11px;height:11px;"></i> Main Cover</span>' : ''}
-      ${isMainVid ? '<span class="media-card-main-tag vid-tag"><i data-lucide="play-circle" style="width:11px;height:11px;"></i> Main Video</span>' : ''}
+      ${isMainVid ? '<span class="media-card-main-tag vid-tag"><i data-lucide="circle-play" style="width:11px;height:11px;"></i> Main Video</span>' : ''}
 
       <div class="media-card-preview-wrap">
         ${isVideo
@@ -1028,7 +1028,7 @@ function renderMediaStudio(record = {}) {
         <div class="media-upload-progress-box" data-role="media-upload-progress-box" style="display: none;">
           <div class="media-upload-progress-header">
             <span class="media-upload-progress-text" data-role="media-upload-progress-text">
-              <i data-lucide="loader-2" class="spin" style="width:15px;height:15px;color:#06b6d4;"></i> Uploading...
+              <i data-lucide="loader-circle" class="spin" style="width:15px;height:15px;color:#06b6d4;"></i> Uploading...
             </span>
             <span class="media-upload-progress-pct" data-role="media-upload-progress-pct">0%</span>
           </div>
@@ -1464,7 +1464,7 @@ function renderProductEditor(record = {}, schema = null) {
 
               <div class="field full" style="margin-top: 10px;">
                 <label for="channelLink" style="font-weight: 700; color: #38bdf8;">
-                  <i class="fa-brands fa-telegram" style="color: #38bdf8;"></i> Product Channel / Group Link (Optional)
+                  <i data-lucide="send" style="color: #38bdf8;"></i> Product Channel / Group Link (Optional)
                 </label>
                 <input class="input" type="text" name="channelLink" id="channelLink" value="${escapeHtml(data.channelLink || data.deliveryLink || '')}" placeholder="https://t.me/+joinchat... or Mega Link (Leave blank if user must contact @TRUSTED_BROTHER1234)" style="border-color: rgba(56, 189, 248, 0.4);" />
                 <small class="field-hint">If provided, customer receives this direct access link upon approval. If left empty, customer is directed to contact Admin on Telegram (@TRUSTED_BROTHER1234).</small>
@@ -1473,7 +1473,7 @@ function renderProductEditor(record = {}, schema = null) {
               <div class="field full" style="margin-top: 10px; padding: 12px; border-radius: 12px; background: rgba(56, 189, 248, 0.06); border: 1px solid rgba(56, 189, 248, 0.25);">
                 <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
                   <label for="demoBotUsername" style="font-weight: 750; color: #38bdf8; margin: 0;">
-                    <i class="fa-solid fa-clapperboard"></i> Video Demo Bot &amp; Demo Videos
+                    <i data-lucide="clapperboard"></i> Video Demo Bot &amp; Demo Videos
                   </label>
                   ${data.id ? (() => {
                     const gCfg = getDefaultGrowthConfig(ui.data?.growth_config || {});
@@ -1670,7 +1670,7 @@ function renderProductEditor(record = {}, schema = null) {
               <div class="field">
                 <label>Realtime Sync Status</label>
                 <div style="padding: 10px 14px; border-radius: 10px; background: rgba(16, 185, 129, 0.1); border: 1px solid rgba(16, 185, 129, 0.25); color: #34d399; font-size: 12.5px; font-weight: 600; display: flex; align-items: center; gap: 8px;">
-                  <i data-lucide="check-circle-2" style="width: 16px; height: 16px;"></i> Firebase Realtime Sync Enabled
+                  <i data-lucide="circle-check" style="width: 16px; height: 16px;"></i> Firebase Realtime Sync Enabled
                 </div>
               </div>
             </div>
@@ -2337,7 +2337,7 @@ function attachProductEditorBehaviors(form) {
     try {
       if (uploadBtn) {
         uploadBtn.disabled = true;
-        uploadBtn.innerHTML = '<i data-lucide="loader-2" class="spin"></i> <span>Uploading...</span>';
+        uploadBtn.innerHTML = '<i data-lucide="loader-circle" class="spin"></i> <span>Uploading...</span>';
       }
       if (progressBox) progressBox.style.display = 'block';
       if (progressPct) progressPct.textContent = '0%';
@@ -2354,11 +2354,11 @@ function attachProductEditorBehaviors(form) {
         const onFileProgress = (pct) => {
           const overall = Math.round(((idx + (pct / 100)) / files.length) * 100);
           if (progressText) {
-            progressText.innerHTML = `<i data-lucide="loader-2" class="spin" style="width:14px;height:14px;color:#06b6d4;"></i> Uploading ${idx + 1} of ${files.length} (${escapeHtml(file.name)})...`;
+            progressText.innerHTML = `<i data-lucide="loader-circle" class="spin" style="width:14px;height:14px;color:#06b6d4;"></i> Uploading ${idx + 1} of ${files.length} (${escapeHtml(file.name)})...`;
           }
           if (progressPct) progressPct.textContent = `${overall}%`;
           if (progressFill) progressFill.style.width = `${overall}%`;
-          if (uploadBtn) uploadBtn.innerHTML = `<i data-lucide="loader-2" class="spin"></i> <span>${overall}%</span>`;
+          if (uploadBtn) uploadBtn.innerHTML = `<i data-lucide="loader-circle" class="spin"></i> <span>${overall}%</span>`;
           if (window.lucide) lucide.createIcons();
         };
 
@@ -2538,7 +2538,7 @@ function attachProductEditorBehaviors(form) {
         (async () => {
           try {
             quickSaveBtn.disabled = true;
-            quickSaveBtn.innerHTML = '<i data-lucide="loader-2" class="spin"></i> Saving...';
+            quickSaveBtn.innerHTML = '<i data-lucide="loader-circle" class="spin"></i> Saving...';
             await updateRecord('products', prodId, { tiers });
             if (ui.data?.products?.[prodId]) {
               ui.data.products[prodId].tiers = tiers;
@@ -2842,7 +2842,7 @@ function attachTierQuickEditorBehaviors(form, product) {
     const saveBtns = modalRoot.querySelectorAll('[data-role="modal-save-tiers-btn"]');
     saveBtns.forEach((btn) => {
       btn.disabled = true;
-      btn.innerHTML = '<i data-lucide="loader-2" class="spin"></i> Saving...';
+      btn.innerHTML = '<i data-lucide="loader-circle" class="spin"></i> Saving...';
     });
 
     try {
@@ -4639,7 +4639,7 @@ function renderConversionFunnel(summary) {
     { label: 'Store Visitors', count: summary.visitors || 0, pct: 100, icon: 'users', color: '#818cf8', note: 'Top of funnel (100%)' },
     { label: 'Product Card Clicks', count: clicks, pct: clkPct || (visitors > 0 ? 1 : 0), icon: 'mouse-pointer-click', color: '#38bdf8', note: `${clkPct}% click-through rate` },
     { label: 'Checkout Inquiries', count: orders, pct: ordPct || (clicks > 0 ? 1 : 0), icon: 'shopping-cart', color: '#fbbf24', note: `${ordPct}% initiated orders` },
-    { label: 'Verified Paid Orders', count: paid, pct: paidPct || (orders > 0 ? 1 : 0), icon: 'check-circle-2', color: '#34d399', note: `${paidPct}% final customer conversion` }
+    { label: 'Verified Paid Orders', count: paid, pct: paidPct || (orders > 0 ? 1 : 0), icon: 'circle-check', color: '#34d399', note: `${paidPct}% final customer conversion` }
   ];
 
   return `
@@ -4706,7 +4706,7 @@ function renderAcquisitionChannels(summary) {
         <div class="pipeline-status-grid">
           <div class="pipeline-status-box success">
             <span class="status-num">${formatNumber(paid)}</span>
-            <span class="status-lbl"><i data-lucide="check-circle"></i> Approved (${paidPct}%)</span>
+            <span class="status-lbl"><i data-lucide="circle-check"></i> Approved (${paidPct}%)</span>
           </div>
           <div class="pipeline-status-box warning">
             <span class="status-num">${formatNumber(pending)}</span>
@@ -4714,7 +4714,7 @@ function renderAcquisitionChannels(summary) {
           </div>
           <div class="pipeline-status-box danger">
             <span class="status-num">${formatNumber(rejected)}</span>
-            <span class="status-lbl"><i data-lucide="x-circle"></i> Rejected (${rejectedPct}%)</span>
+            <span class="status-lbl"><i data-lucide="circle-x"></i> Rejected (${rejectedPct}%)</span>
           </div>
         </div>
       </div>
@@ -4809,7 +4809,7 @@ function renderPaymentMethodBreakdown(summary) {
           </span>
           ${duplicateUtrTotal > 0 ? `
             <span class="badge" style="background: rgba(239,68,68,0.18); color: #f87171; border: 1px solid rgba(239,68,68,0.35); font-weight: 700;">
-              <i data-lucide="alert-triangle" style="width: 13px; height: 13px;"></i> ${duplicateUtrTotal} Duplicate UTR Flagged
+              <i data-lucide="triangle-alert" style="width: 13px; height: 13px;"></i> ${duplicateUtrTotal} Duplicate UTR Flagged
             </span>
           ` : `
             <span class="badge" style="background: rgba(99,102,241,0.16); color: #a5b4fc; font-weight: 700;">
@@ -7123,7 +7123,7 @@ function renderCatalogView(data) {
               <button class="btn btn-ghost" data-action="goto" data-route="media"><i data-lucide="image-plus"></i> Media Library</button>
             </div>
             <details class="catalog-mobile-actions">
-              <summary class="btn btn-ghost"><i data-lucide="more-horizontal"></i> More</summary>
+              <summary class="btn btn-ghost"><i data-lucide="ellipsis"></i> More</summary>
               <div class="catalog-mobile-actions-panel">
                 <button class="catalog-mobile-actions-item" type="button" onclick="window.openDemoBotManagerModal && window.openDemoBotManagerModal()"><i data-lucide="clapperboard"></i> Demo Bots &amp; Swap</button>
                 <button class="catalog-mobile-actions-item" type="button" data-action="add" data-node="categories"><i data-lucide="tag"></i> Add Category</button>
@@ -7360,7 +7360,7 @@ function openMovePositionModal(itemId) {
 
     if (btnSubmit) {
       btnSubmit.disabled = true;
-      btnSubmit.innerHTML = '<i data-lucide="loader-2" class="spin"></i> Moving...';
+      btnSubmit.innerHTML = '<i data-lucide="loader-circle" class="spin"></i> Moving...';
       if (window.lucide) lucide.createIcons();
     }
 
@@ -7906,7 +7906,7 @@ function renderSingleEditorPage(node, schema, data = {}) {
             <section class="panel glass" style="padding: 24px; border-radius: 16px; border: 1px solid var(--border);">
               <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 18px; padding-bottom: 12px; border-bottom: 1px solid rgba(255,255,255,0.06);">
                 <div style="width: 32px; height: 32px; border-radius: 8px; background: linear-gradient(135deg, #10b981, #059669); display: flex; align-items: center; justify-content: center; color: white;">
-                  <i data-lucide="bar-chart-2" style="width: 16px; height: 16px;"></i>
+                  <i data-lucide="chart-bar" style="width: 16px; height: 16px;"></i>
                 </div>
                 <div>
                   <h4 style="margin: 0; font-size: 15px; font-weight: 700; color: var(--text);">Trust Badges / Counter Stats</h4>
@@ -10055,7 +10055,7 @@ function renderTelegramBotsFleetCards(bots = []) {
             <!-- Primary 2 Action Buttons (Pause/Activate + View Subscribers) -->
             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px;">
               <button type="button" class="btn btn-sm ${isActive ? 'btn-ghost' : 'btn-primary'}" data-action="toggle-bot-status-action" data-bot-id="${escapeHtml(botIdStr)}" data-status="${isActive ? 'inactive' : 'active'}" style="font-size: 12px; font-weight: 700; padding: 8px 10px; border-radius: 8px; display: flex; align-items: center; justify-content: center; gap: 5px; ${isActive ? 'border: 1px solid rgba(239, 68, 68, 0.35); color: #fca5a5; background: rgba(239, 68, 68, 0.08);' : 'background: linear-gradient(135deg, #10b981, #059669) !important; color: white !important; font-weight: 800; box-shadow: 0 4px 12px rgba(16, 185, 129, 0.35);'}">
-                <i data-lucide="${isActive ? 'pause-circle' : 'play-circle'}" style="width: 14px; height: 14px;"></i>
+                <i data-lucide="${isActive ? 'circle-pause' : 'circle-play'}" style="width: 14px; height: 14px;"></i>
                 ${isActive ? 'Pause Bot' : 'Turn On Bot'}
               </button>
 
@@ -10214,7 +10214,7 @@ function renderTelegramAdminsCards(admins = []) {
               </span>
               <div style="display: flex; gap: 6px;">
                 <button type="button" class="btn btn-ghost btn-sm" data-action="edit-admin-action" data-chat-id="${escapeHtml(cleanId)}" data-name="${escapeHtml(profile.name)}" data-username="${escapeHtml(profile.username || '')}" data-assigned-bot="${escapeHtml(profile.assignedBotId || 'all')}" title="Edit Name, Username & Bot Channel" style="font-size: 11.5px; padding: 5px 10px; border-radius: 6px; border: 1px solid rgba(56, 189, 248, 0.4); color: #38bdf8; display: inline-flex; align-items: center; gap: 4px;">
-                  <i data-lucide="edit-3" style="width: 12px; height: 12px;"></i> Edit
+                  <i data-lucide="square-pen" style="width: 12px; height: 12px;"></i> Edit
                 </button>
                 <button type="button" class="btn btn-ghost btn-sm" data-action="ping-admin-action" data-chat-id="${escapeHtml(cleanId)}" title="Send test ping to this admin" style="font-size: 11.5px; padding: 5px 10px; border-radius: 6px; border: 1px solid rgba(245, 158, 11, 0.4); color: #fbbf24; display: inline-flex; align-items: center; gap: 4px;">
                   <i data-lucide="send" style="width: 12px; height: 12px;"></i> Ping
@@ -11317,8 +11317,8 @@ function renderPaymentManagementView(data = {}, fullData = {}) {
             <p class="section-subtitle">Add custom payment options, upload brand logos and QR codes, toggle active, set recommended choice, and update credentials.</p>
           </div>
           <div class="toolbar management-actions">
-            <button class="btn btn-primary" type="button" data-action="add-payment-method"><i data-lucide="plus-circle"></i> Add Payment Method</button>
-            <button class="btn btn-ghost" type="button" data-action="edit-single" data-node="payment"><i data-lucide="sliders"></i> Gateway Settings</button>
+            <button class="btn btn-primary" type="button" data-action="add-payment-method"><i data-lucide="circle-plus"></i> Add Payment Method</button>
+            <button class="btn btn-ghost" type="button" data-action="edit-single" data-node="payment"><i data-lucide="sliders-horizontal"></i> Gateway Settings</button>
             <button class="btn btn-ghost" type="button" data-action="goto" data-route="orders"><i data-lucide="receipt-text"></i> Open Orders</button>
           </div>
         </div>
@@ -11346,7 +11346,7 @@ function renderPaymentManagementView(data = {}, fullData = {}) {
                   </div>
                 </div>
                 <button class="payment-toggle-btn ${m.status === 'active' ? 'is-active' : 'is-disabled'}" data-action="toggle-payment-method" data-id="${escapeHtml(m.id)}" title="Click to Toggle Active/Disabled">
-                  <i data-lucide="${m.status === 'active' ? 'check-circle' : 'x-circle'}"></i> ${m.status === 'active' ? 'Active' : 'Disabled'}
+                  <i data-lucide="${m.status === 'active' ? 'circle-check' : 'circle-x'}"></i> ${m.status === 'active' ? 'Active' : 'Disabled'}
                 </button>
               </div>
 
@@ -11693,10 +11693,10 @@ function renderOrderDetailsModal(item = {}) {
             Close
           </button>
           <button class="btn btn-ghost" type="button" data-action="reject-order" data-id="${escapeHtml(item.id || item.orderId || '')}" onclick="event.stopPropagation(); window.renderRejectOrderModal && window.renderRejectOrderModal('${escapeHtml(item.id || item.orderId || '')}')" style="font-size: 13px; padding: 8px 16px; color: #f87171; border-color: rgba(239, 68, 68, 0.3);">
-            <i data-lucide="x-circle" style="width: 15px; height: 15px;"></i> Reject Payment
+            <i data-lucide="circle-x" style="width: 15px; height: 15px;"></i> Reject Payment
           </button>
           <button class="btn btn-primary" type="button" data-action="approve-order" data-id="${escapeHtml(item.id || item.orderId || '')}" style="font-size: 13px; padding: 8px 20px; font-weight: 700; background: linear-gradient(135deg, #10b981, #059669) !important; border: none !important; color: white !important; box-shadow: 0 4px 14px rgba(16, 185, 129, 0.4);">
-            <i data-lucide="check-circle" style="width: 16px; height: 16px;"></i> Approve & Verify Order
+            <i data-lucide="circle-check" style="width: 16px; height: 16px;"></i> Approve & Verify Order
           </button>
         </div>
       </div>
@@ -11716,7 +11716,7 @@ function renderRejectOrderModal(orderId) {
       <div class="panel-head" style="padding: 18px 24px; border-bottom: 1px solid rgba(255,255,255,0.08); display: flex; align-items: center; justify-content: space-between;">
         <div style="display: flex; align-items: center; gap: 12px;">
           <div style="width: 40px; height: 40px; border-radius: 12px; background: rgba(239, 68, 68, 0.15); border: 1px solid rgba(239, 68, 68, 0.35); display: flex; align-items: center; justify-content: center; color: #ef4444; font-size: 20px;">
-            <i data-lucide="x-circle" style="width: 22px; height: 22px;"></i>
+            <i data-lucide="circle-x" style="width: 22px; height: 22px;"></i>
           </div>
           <div>
             <h2 class="section-title" style="font-size: 18px; font-weight: 800; color: #ffffff; margin: 0;">Reject Order</h2>
@@ -11777,7 +11777,7 @@ function renderRejectOrderModal(orderId) {
         <div style="display: flex; gap: 10px; justify-content: flex-end;">
           <button type="button" class="btn btn-ghost" data-close-modal onclick="closeModal()" style="font-weight: 600; padding: 9px 18px;">Cancel</button>
           <button type="button" class="btn btn-danger" id="btnConfirmOrderReject" data-id="${escapeHtml(orderId)}" style="background: linear-gradient(135deg, #ef4444, #dc2626); border: none; font-weight: 750; padding: 9px 20px; border-radius: 10px; display: inline-flex; align-items: center; gap: 6px; box-shadow: 0 4px 14px rgba(239,68,68,0.4); cursor: pointer;">
-            <i data-lucide="x-circle" style="width: 15px; height: 15px;"></i> Confirm Rejection
+            <i data-lucide="circle-x" style="width: 15px; height: 15px;"></i> Confirm Rejection
           </button>
         </div>
       </div>
@@ -11807,7 +11807,7 @@ function renderRejectOrderModal(orderId) {
       confirmBtn.addEventListener('click', async () => {
         const reason = (textarea ? textarea.value.trim() : '') || 'Payment verification failed. Please contact Telegram support.';
         confirmBtn.disabled = true;
-        confirmBtn.innerHTML = '<i data-lucide="loader-2" class="spin" style="width: 15px; height: 15px;"></i> Rejecting...';
+        confirmBtn.innerHTML = '<i data-lucide="loader-circle" class="spin" style="width: 15px; height: 15px;"></i> Rejecting...';
         if (window.lucide) lucide.createIcons();
         await executeRejectOrder(orderId, reason);
       });
@@ -12425,7 +12425,7 @@ function renderScreenshotsGalleryView(data = {}, fullData = {}) {
 
                   ${isPaid ? `
                     <span style="flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 4px; font-size: 12px; font-weight: 700; color: #10b981; padding: 8px 12px; background: rgba(16, 185, 129, 0.1); border-radius: 8px; border: 1px solid rgba(16, 185, 129, 0.2);">
-                      <i data-lucide="check-circle" style="width: 14px; height: 14px;"></i> Approved
+                      <i data-lucide="circle-check" style="width: 14px; height: 14px;"></i> Approved
                     </span>
                   ` : ''}
                 </div>
@@ -12624,7 +12624,7 @@ function renderReviewsManagementView(reviewsData = {}, fullData = {}) {
               <i data-lucide="clock"></i> Pending (${pendingCount})
             </button>
             <button class="btn ${activeTab === 'approved' ? 'btn-primary' : 'btn-ghost'}" type="button" data-action="filter-reviews-status" data-status="approved">
-              <i data-lucide="check-circle"></i> Approved (${approvedCount})
+              <i data-lucide="circle-check"></i> Approved (${approvedCount})
             </button>
           </div>
 
@@ -13602,11 +13602,11 @@ function renderMediaView(data) {
                 <i data-lucide="trash-2" style="width: 14px; height: 14px;"></i> Permanently Purge Selected (${selectedCount})
               </button>
               <button class="btn btn-sm btn-ghost" data-action="empty-trash-media" ${stats.deleted === 0 ? 'disabled style="opacity: 0.5; cursor: not-allowed;"' : ''} type="button" style="display: inline-flex; align-items: center; gap: 6px; color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.35); background: rgba(239, 68, 68, 0.1);">
-                <i data-lucide="alert-triangle" style="width: 14px; height: 14px;"></i> Empty Trash (${stats.deleted})
+                <i data-lucide="triangle-alert" style="width: 14px; height: 14px;"></i> Empty Trash (${stats.deleted})
               </button>
             ` : `
               <button class="btn btn-sm btn-success" data-action="bulk-set-active-media" ${selectedCount === 0 ? 'disabled style="opacity: 0.5; cursor: not-allowed;"' : ''} type="button" style="display: inline-flex; align-items: center; gap: 6px;">
-                <i data-lucide="check-circle" style="width: 14px; height: 14px;"></i> Set Active
+                <i data-lucide="circle-check" style="width: 14px; height: 14px;"></i> Set Active
               </button>
               <button class="btn btn-sm btn-ghost" data-action="bulk-set-inactive-media" ${selectedCount === 0 ? 'disabled style="opacity: 0.5; cursor: not-allowed;"' : ''} type="button" style="display: inline-flex; align-items: center; gap: 6px; background: rgba(245, 158, 11, 0.15); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.3);">
                 <i data-lucide="eye-off" style="width: 14px; height: 14px;"></i> Set Inactive
@@ -13670,8 +13670,8 @@ function renderOrdersView(data) {
                   <td>${escapeHtml(formatDateTime(item.timestamp))}</td>
                   <td>
                     <div class="item-actions">
-                      <button class="icon-btn" data-action="approve-order" data-id="${escapeHtml(item.id)}"><i data-lucide="check-circle"></i> Approve</button>
-                      <button class="icon-btn" data-action="reject-order" data-id="${escapeHtml(item.id)}"><i data-lucide="x-circle"></i> Reject</button>
+                      <button class="icon-btn" data-action="approve-order" data-id="${escapeHtml(item.id)}"><i data-lucide="circle-check"></i> Approve</button>
+                      <button class="icon-btn" data-action="reject-order" data-id="${escapeHtml(item.id)}"><i data-lucide="circle-x"></i> Reject</button>
                       <button class="icon-btn" data-action="view-order" data-id="${escapeHtml(item.id)}"><i data-lucide="eye"></i> View</button>
                       <button class="icon-btn" data-action="delete-order" data-id="${escapeHtml(item.id)}"><i data-lucide="trash-2"></i> Delete</button>
                     </div>
@@ -13767,7 +13767,7 @@ function renderAnalyticsView(data) {
         <div class="analytics-header-left">
           <div class="analytics-title-row">
             <h2 class="section-title" style="margin: 0; display: flex; align-items: center; gap: 10px;">
-              <span class="analytics-icon-badge"><i data-lucide="bar-chart-3"></i></span>
+              <span class="analytics-icon-badge"><i data-lucide="chart-bar"></i></span>
               Analytics & Store Intelligence
             </h2>
             <span class="analytics-live-tag"><span class="pulse-dot"></span> Live Sync Active</span>
@@ -13940,7 +13940,7 @@ function renderFlashDealHistoryTab() {
   if (_flashHistoryState.loading && !items.length) {
     return `
       <div class="panel glass gr-anim-in" style="padding:36px;text-align:center;">
-        <i data-lucide="loader-2" class="spin" style="width:28px;height:28px;color:#fbbf24;margin-bottom:10px;"></i>
+        <i data-lucide="loader-circle" class="spin" style="width:28px;height:28px;color:#fbbf24;margin-bottom:10px;"></i>
         <div style="font-size:14px;font-weight:700;">Loading Flash Deal History &amp; syncing auto-delete status...</div>
       </div>
     `;
@@ -15652,7 +15652,7 @@ function attachGlobalHandlers() {
 
       actionBtn.disabled = true;
       const origHtml = actionBtn.innerHTML;
-      actionBtn.innerHTML = '<i data-lucide="loader-2" class="spin-icon"></i> Saving...';
+      actionBtn.innerHTML = '<i data-lucide="loader-circle" class="spin-icon"></i> Saving...';
       if (window.lucide) lucide.createIcons();
 
       try {
@@ -15994,7 +15994,7 @@ function attachGlobalHandlers() {
     if (action === 'refresh-tg-users') {
       const originalHtml = actionBtn.innerHTML;
       actionBtn.disabled = true;
-      actionBtn.innerHTML = '<i data-lucide="loader-2" class="spin" style="width: 13px; height: 13px;"></i> Syncing...';
+      actionBtn.innerHTML = '<i data-lucide="loader-circle" class="spin" style="width: 13px; height: 13px;"></i> Syncing...';
       if (window.lucide) lucide.createIcons();
       try {
         await loadTelegramBotAdminFullData(true);
@@ -17325,7 +17325,7 @@ function attachGlobalHandlers() {
     if (action === 'approve-order') {
       actionBtn.disabled = true;
       const originalBtnHtml = actionBtn.innerHTML;
-      actionBtn.innerHTML = '<i data-lucide="loader-2" class="spin" style="width: 16px; height: 16px;"></i> Approving...';
+      actionBtn.innerHTML = '<i data-lucide="loader-circle" class="spin" style="width: 16px; height: 16px;"></i> Approving...';
       if (window.lucide) lucide.createIcons();
 
       try {
@@ -17471,7 +17471,7 @@ function attachGlobalHandlers() {
         const deliveryBotLabel = order.sourceBotUsername ? `@${order.sourceBotUsername}` : 'Telegram';
         showToast(`✅ Order #${id} approved! VIP access link dispatched via ${deliveryBotLabel}.`, 'success');
         actionBtn.disabled = true;
-        actionBtn.innerHTML = '<i data-lucide="check-circle" style="width: 14px; height: 14px;"></i> Approved';
+        actionBtn.innerHTML = '<i data-lucide="circle-check" style="width: 14px; height: 14px;"></i> Approved';
         actionBtn.classList.remove('is-loading');
         actionBtn.classList.add('btn-success');
         renderView(ui.data || {});
@@ -17558,7 +17558,7 @@ function attachGlobalHandlers() {
 
       actionBtn.disabled = true;
       const origHtml = actionBtn.innerHTML;
-      actionBtn.innerHTML = '<i data-lucide="loader-2" class="spin" style="width: 14px; height: 14px;"></i> Moving...';
+      actionBtn.innerHTML = '<i data-lucide="loader-circle" class="spin" style="width: 14px; height: 14px;"></i> Moving...';
       if (window.lucide) lucide.createIcons();
 
       try {
@@ -17598,7 +17598,7 @@ function attachGlobalHandlers() {
 
       actionBtn.disabled = true;
       const origHtml = actionBtn.innerHTML;
-      actionBtn.innerHTML = '<i data-lucide="loader-2" class="spin" style="width: 14px; height: 14px;"></i> Restoring...';
+      actionBtn.innerHTML = '<i data-lucide="loader-circle" class="spin" style="width: 14px; height: 14px;"></i> Restoring...';
       if (window.lucide) lucide.createIcons();
 
       try {
@@ -17640,7 +17640,7 @@ function attachGlobalHandlers() {
 
       actionBtn.disabled = true;
       const origHtml = actionBtn.innerHTML;
-      actionBtn.innerHTML = '<i data-lucide="loader-2" class="spin" style="width: 14px; height: 14px;"></i> Deleting...';
+      actionBtn.innerHTML = '<i data-lucide="loader-circle" class="spin" style="width: 14px; height: 14px;"></i> Deleting...';
       if (window.lucide) lucide.createIcons();
 
       try {
@@ -17709,7 +17709,7 @@ function attachGlobalHandlers() {
       }
 
       actionBtn.disabled = true;
-      actionBtn.innerHTML = '<i data-lucide="loader-2" class="spin" style="width: 14px; height: 14px;"></i> Emptying Trash...';
+      actionBtn.innerHTML = '<i data-lucide="loader-circle" class="spin" style="width: 14px; height: 14px;"></i> Emptying Trash...';
       if (window.lucide) lucide.createIcons();
 
       try {
@@ -17914,7 +17914,7 @@ function attachGlobalHandlers() {
       const originalSaveHtml = saveBtn ? saveBtn.innerHTML : '';
       if (saveBtn) {
         saveBtn.disabled = true;
-        saveBtn.innerHTML = '<i data-lucide="loader-2" class="spin" style="width:16px;height:16px;"></i> <span>Saving...</span>';
+        saveBtn.innerHTML = '<i data-lucide="loader-circle" class="spin" style="width:16px;height:16px;"></i> <span>Saving...</span>';
         if (window.lucide) lucide.createIcons();
       }
 
@@ -18086,7 +18086,7 @@ function attachGlobalHandlers() {
       const btn = form.querySelector('#saveSettingsSubmitBtn');
       if (btn) {
         btn.disabled = true;
-        btn.innerHTML = '<i data-lucide="loader-2" class="spin"></i> Saving...';
+        btn.innerHTML = '<i data-lucide="loader-circle" class="spin"></i> Saving...';
       }
 
       try {
@@ -18137,7 +18137,7 @@ function attachGlobalHandlers() {
       }
       if (btn) {
         btn.disabled = true;
-        btn.innerHTML = '<i data-lucide="loader-2" class="spin"></i> Updating...';
+        btn.innerHTML = '<i data-lucide="loader-circle" class="spin"></i> Updating...';
       }
 
       try {
@@ -18221,7 +18221,7 @@ function attachGlobalHandlers() {
       const btn = form.querySelector('#saveSingleSubmitBtn');
       if (btn) {
         btn.disabled = true;
-        btn.innerHTML = '<i data-lucide="loader-2" class="spin"></i> Saving...';
+        btn.innerHTML = '<i data-lucide="loader-circle" class="spin"></i> Saving...';
       }
 
       try {
@@ -18301,11 +18301,11 @@ function attachGlobalHandlers() {
           const d = await res.json();
           if (d && d.ok && d.found && d.user) {
             const unameStr = d.user.username ? ` (@${d.user.username})` : '';
-            badge.innerHTML = `<span style="color: #10b981; font-weight: 700;"><i data-lucide="check-circle" style="width:13px;height:13px;vertical-align:-2px;margin-right:3px;"></i> Verified Telegram User: <strong>${escapeHtml(d.user.name)}</strong>${escapeHtml(unameStr)}</span>`;
+            badge.innerHTML = `<span style="color: #10b981; font-weight: 700;"><i data-lucide="circle-check" style="width:13px;height:13px;vertical-align:-2px;margin-right:3px;"></i> Verified Telegram User: <strong>${escapeHtml(d.user.name)}</strong>${escapeHtml(unameStr)}</span>`;
           } else {
             const activeBot = (_tgBotData.bot?.username || '').replace(/^@/, '');
             const botLabel = activeBot ? `@${escapeHtml(activeBot)}` : 'connected bot';
-            badge.innerHTML = `<span style="color: #fbbf24;"><i data-lucide="alert-circle" style="width:13px;height:13px;vertical-align:-2px;margin-right:3px;"></i> Telegram ID not registered yet. Ask user to send <strong>/start</strong> to ${botLabel} to sync their profile name and username automatically.</span>`;
+            badge.innerHTML = `<span style="color: #fbbf24;"><i data-lucide="circle-alert" style="width:13px;height:13px;vertical-align:-2px;margin-right:3px;"></i> Telegram ID not registered yet. Ask user to send <strong>/start</strong> to ${botLabel} to sync their profile name and username automatically.</span>`;
           }
           if (typeof lucide !== 'undefined') lucide.createIcons();
         } catch (_) {
@@ -18739,7 +18739,7 @@ async function handleBatchMediaUpload(form, files = []) {
 
   if (submitBtn) {
     submitBtn.disabled = true;
-    submitBtn.innerHTML = '<i data-lucide="loader-2" class="spin"></i> Uploading...';
+    submitBtn.innerHTML = '<i data-lucide="loader-circle" class="spin"></i> Uploading...';
     if (window.lucide) lucide.createIcons();
   }
 
@@ -19001,7 +19001,7 @@ function renderTelegramWelcomeFleetCards(fleetBots = []) {
               </button>
             ` : ''}
             <button type="button" class="btn btn-primary btn-sm" data-action="customize-bot-welcome" data-bot-id="${escapeHtml(rawId)}" style="font-size: 11.5px; padding: 5px 12px; border-radius: 6px; background: linear-gradient(135deg, #6366f1, #8b5cf6) !important; color: white !important;">
-              <i data-lucide="edit-3" style="width: 12px; height: 12px;"></i> ${isCustom ? 'Edit Override' : 'Customize Bot'}
+              <i data-lucide="square-pen" style="width: 12px; height: 12px;"></i> ${isCustom ? 'Edit Override' : 'Customize Bot'}
             </button>
           </div>
         </div>
@@ -19081,7 +19081,7 @@ function renderTelegramWelcomeSection() {
           <!-- Save Toolbar -->
           <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 18px; padding-top: 16px; border-top: 1px solid rgba(255,255,255,0.06);">
             <button type="button" data-action="save-global-welcome" class="btn btn-primary" style="font-size: 13px; padding: 10px 22px; border-radius: 10px; background: linear-gradient(135deg, #10b981, #059669) !important; color: white !important; font-weight: 700; display: inline-flex; align-items: center; gap: 7px; box-shadow: 0 4px 16px rgba(16, 185, 129, 0.4);">
-              <i data-lucide="check-circle" style="width: 15px; height: 15px;"></i> Save Global Template
+              <i data-lucide="circle-check" style="width: 15px; height: 15px;"></i> Save Global Template
             </button>
             <button type="button" data-action="force-apply-welcome-all" class="btn btn-ghost" title="Resets all per-bot customizations and applies this global message to every bot" style="font-size: 12.5px; padding: 10px 16px; border-radius: 10px; background: rgba(99,102,241,0.12); border: 1px solid rgba(99,102,241,0.3); color: #a5b4fc; font-weight: 700; display: inline-flex; align-items: center; gap: 6px;">
               <i data-lucide="zap" style="width: 14px; height: 14px; color: #818cf8;"></i> Force Apply to All Bots
