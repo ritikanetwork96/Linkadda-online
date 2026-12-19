@@ -7040,7 +7040,7 @@ function renderTpTrafficOverviewCard(summary) {
   `).join('');
 
   return `
-    <div class="tp-card">
+    <div class="tp-card" id="tpTrafficOverviewHost" style="animation:none;">
       <div class="tp-card-head">
         <div>
           <h3 class="tp-card-title">Traffic Overview</h3>
@@ -14098,7 +14098,7 @@ function renderAnalyticsTailBarChart(summary) {
   `).join('');
 
   return `
-    <div class="tp-card">
+    <div class="tp-card" id="tpAnalyticsBarHost" style="animation:none;">
       <div class="tp-card-head">
         <div>
           <h3 class="tp-card-title">Analytics Overview</h3>
@@ -15899,11 +15899,21 @@ function attachGlobalHandlers() {
     }
     if (action === 'set-dashboard-metric') {
       ui.dashboardMetric = actionBtn.dataset.metric || 'visitors';
+      const host = document.getElementById('tpTrafficOverviewHost');
+      if (host && typeof renderTpTrafficOverviewCard === 'function') {
+        host.outerHTML = renderTpTrafficOverviewCard(summarizeDashboard());
+        return;
+      }
       renderView(ui.data || {});
       return;
     }
     if (action === 'set-analytics-traffic-tab') {
       ui.analyticsTrafficTab = actionBtn.dataset.tab || 'visitors';
+      const host = document.getElementById('tpAnalyticsBarHost');
+      if (host && typeof renderAnalyticsTailBarChart === 'function') {
+        host.outerHTML = renderAnalyticsTailBarChart(summarizeDashboard());
+        return;
+      }
       renderView(ui.data || {});
       return;
     }
