@@ -246,17 +246,32 @@ async function clearPendingAdminAction(userId) {
   } catch (_) {}
 }
 
-async function sendDemoProductPicker(chatId, page = 0, botToken, editMessageId = null, cleanBotId = '') {
+async function sendDemoProductPicker(chatId, page = 0, botToken, editMessageId = null, cleanBotId = '', searchQuery = '') {
   const pageSize = 8;
   let products = [];
   try {
     const { url, key } = getSupabaseConfig();
-    const res = await fetch(`${url}/rest/v1/products?status=neq.deleted&select=id,slug,title,data&order=created_at.desc&limit=100`, {
+    const res = await fetch(`${url}/rest/v1/products?select=id,slug,title,status,data&order=created_at.desc&limit=1000`, {
       headers: { 'apikey': key, 'Authorization': `Bearer ${key}` },
-      signal: AbortSignal.timeout(4500)
+      signal: AbortSignal.timeout(5000)
     });
-    if (res.ok) products = await res.json().catch(() => []);
+    if (res.ok) {
+      const rows = await res.json().catch(() => []);
+      products = (Array.isArray(rows) ? rows : []).filter((p) => {
+        if (!p) return false;
+        const st = String(p.status || p.data?.status || 'active').toLowerCase();
+        return st !== 'deleted';
+      });
+    }
   } catch (_) {}
+
+  const q = String(searchQuery || '').trim().toLowerCase();
+  if (q) {
+    products = products.filter((p) => {
+      const hay = `${p.title || ''} ${p.data?.title || ''} ${p.slug || ''} ${p.id || ''}`.toLowerCase();
+      return hay.includes(q);
+    });
+  }
 
   const total = products.length;
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
@@ -267,7 +282,8 @@ async function sendDemoProductPicker(chatId, page = 0, botToken, editMessageId =
     const cnt = Array.isArray(p?.data?.demoVideos) ? p.data.demoVideos.length : 0;
     const rawTitle = String(p.title || p.data?.title || p.slug || p.id).trim();
     const shortTitle = rawTitle.length > 34 ? `${rawTitle.slice(0, 32)}…` : rawTitle;
-    return [{ text: `🎬 ${shortTitle}${cnt ? ` (${cnt})` : ''}`, callback_data: `adp_${p.id}` }];
+    const cbTarget = Buffer.byteLength(`adp_${p.id}`, 'utf8') <= 64 ? p.id : (p.slug || String(p.id).slice(0, 58));
+    return [{ text: `🎬 ${shortTitle}${cnt ? ` (${cnt})` : ''}`, callback_data: `adp_${cbTarget}` }];
   });
 
   const navRow = [];
@@ -277,8 +293,10 @@ async function sendDemoProductPicker(chatId, page = 0, botToken, editMessageId =
   keyboard.push([{ text: '⚙️ Back to Admin Menu', callback_data: `admin_menu_${cleanBotId}` }]);
 
   const text = total
-    ? `🎬 <b>Demo Video Uploader</b>\n\nSelect a product below to upload or forward demo videos (Page ${safePage + 1}/${totalPages}):`
-    : `🎬 <b>Demo Video Uploader</b>\n\nNo active products found in catalog yet.`;
+    ? `🎬 <b>Demo Video Uploader</b>\n\nSelect a product below (${total} products · Page ${safePage + 1}/${totalPages}):\n<i>Tip: Direct search ke liye <code>/demo naam</code> bhejein.</i>`
+    : (q
+      ? `🎬 <b>Demo Video Uploader</b>\n\nNo products matched "<code>${escapeTelegramHtml(searchQuery)}</code>".`
+      : `🎬 <b>Demo Video Uploader</b>\n\nNo active products found in catalog yet.`);
 
   if (editMessageId) {
     await callTelegram('editMessageText', {
@@ -5113,10 +5131,11 @@ export default async function handler(req, res) {
             return res.status(200).json({ ok: true });
           }
 
-          // 4b. Command: /demo or /adddemo or /demos
-          if (/^\/(?:demo|adddemo|demos|uploaddemo)(?:@[a-zA-Z0-9_]+)?$/i.test(text.trim())) {
+          // 4b. Command: /demo [search] or /adddemo or /demos
+          if (/^\/(?:demo|adddemo|demos|uploaddemo)(?:@[a-zA-Z0-9_]+)?(?:\s+.*)?$/i.test(text.trim())) {
             const cleanCurrentId = String(currentBotId || '').replace(/^bot_/, '');
-            await sendDemoProductPicker(msg.chat.id, 0, currentToken, null, cleanCurrentId);
+            const searchQuery = text.trim().replace(/^\/(?:demo|adddemo|demos|uploaddemo)(?:@[a-zA-Z0-9_]+)?\s*/i, '').trim();
+            await sendDemoProductPicker(msg.chat.id, 0, currentToken, null, cleanCurrentId, searchQuery);
             return res.status(200).json({ ok: true });
           }
 
