@@ -3,7 +3,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { handleCors, verifyAdminRequest } from '../_utils.js';
 import { uploadBase64ToR2 } from '../_r2.js';
-import { d1RestFetch, d1First, d1Run, syncStoreCacheToR2 } from '../_d1.js';
+import { d1RestFetch, d1First, d1Run, d1GetSetting, d1SetSetting, syncStoreCacheToR2 } from '../_d1.js';
 
 const fetch = (input, init) => (typeof input === 'string' && input.includes('/rest/v1/')) ? d1RestFetch(input, init) : globalThis.fetch(input, init);
 
@@ -4956,8 +4956,7 @@ export default async function handler(req, res) {
           if (pending && pending.action === 'awaiting_welcome_text') {
             if (!pending.expiresAt || pending.expiresAt > Date.now()) {
               if (text && text.trim().toLowerCase() === '/cancel') {
-                delete store.pendingAdminActions[fromIdStr];
-                writeBotStore(store);
+                await clearPendingAdminAction(fromIdStr);
                 await callTelegram('sendMessage', {
                   chat_id: msg.chat.id,
                   text: '❌ <b>Edit Cancelled.</b>\nYour welcome message remains unchanged.',
@@ -4972,17 +4971,12 @@ export default async function handler(req, res) {
               const cleanTgtId = String(targetBotId).replace(/^bot_/, '');
               if (!store.botWelcomeMessages) store.botWelcomeMessages = {};
               store.botWelcomeMessages[`bot_${cleanTgtId}`] = formattedHtml;
-              delete store.pendingAdminActions[fromIdStr];
               writeBotStore(store);
+              await clearPendingAdminAction(fromIdStr);
 
-              // Sync to Supabase site_settings
+              // Persist to D1 site_settings before responding
               try {
-                const { url: sUrl, key: sKey } = getSupabaseConfig();
-                fetch(`${sUrl}/rest/v1/site_settings`, {
-                  method: 'POST',
-                  headers: { 'apikey': sKey, 'Authorization': `Bearer ${sKey}`, 'Content-Type': 'application/json', 'Prefer': 'resolution=merge-duplicates' },
-                  body: JSON.stringify([{ key: 'tg_bot_welcome_messages', value: store.botWelcomeMessages, updated_at: new Date().toISOString() }])
-                }).catch(() => {});
+                await d1SetSetting('tg_bot_welcome_messages', store.botWelcomeMessages);
               } catch (_) {}
 
               const preview = formatWelcomeTemplate(formattedHtml, {
@@ -5013,8 +5007,7 @@ export default async function handler(req, res) {
               }, currentToken);
               return res.status(200).json({ ok: true });
             } else {
-              delete store.pendingAdminActions[fromIdStr];
-              writeBotStore(store);
+              await clearPendingAdminAction(fromIdStr);
             }
           }
 
@@ -5022,8 +5015,7 @@ export default async function handler(req, res) {
           if (pending && pending.action === 'awaiting_global_welcome_text') {
             if (!pending.expiresAt || pending.expiresAt > Date.now()) {
               if (text && text.trim().toLowerCase() === '/cancel') {
-                delete store.pendingAdminActions[fromIdStr];
-                writeBotStore(store);
+                await clearPendingAdminAction(fromIdStr);
                 await callTelegram('sendMessage', {
                   chat_id: msg.chat.id,
                   text: '❌ <b>Edit Cancelled.</b>',
@@ -5035,16 +5027,11 @@ export default async function handler(req, res) {
               const rawText = msg.text || text || '';
               const formattedHtml = telegramEntitiesToHtml(rawText, msg.entities);
               store.globalWelcomeMessage = formattedHtml;
-              delete store.pendingAdminActions[fromIdStr];
               writeBotStore(store);
+              await clearPendingAdminAction(fromIdStr);
 
               try {
-                const { url: sUrl, key: sKey } = getSupabaseConfig();
-                fetch(`${sUrl}/rest/v1/site_settings`, {
-                  method: 'POST',
-                  headers: { 'apikey': sKey, 'Authorization': `Bearer ${sKey}`, 'Content-Type': 'application/json', 'Prefer': 'resolution=merge-duplicates' },
-                  body: JSON.stringify([{ key: 'tg_global_welcome_message', value: formattedHtml, updated_at: new Date().toISOString() }])
-                }).catch(() => {});
+                await d1SetSetting('tg_global_welcome_message', formattedHtml);
               } catch (_) {}
 
               await callTelegram('sendMessage', {
@@ -5060,8 +5047,7 @@ export default async function handler(req, res) {
               }, currentToken);
               return res.status(200).json({ ok: true });
             } else {
-              delete store.pendingAdminActions[fromIdStr];
-              writeBotStore(store);
+              await clearPendingAdminAction(fromIdStr);
             }
           }
 
@@ -5069,8 +5055,7 @@ export default async function handler(req, res) {
           if (pending && pending.action === 'awaiting_broadcast_msg') {
             if (!pending.expiresAt || pending.expiresAt > Date.now()) {
               if (text && text.trim().toLowerCase() === '/cancel') {
-                delete store.pendingAdminActions[fromIdStr];
-                writeBotStore(store);
+                await clearPendingAdminAction(fromIdStr);
                 await callTelegram('sendMessage', {
                   chat_id: msg.chat.id,
                   text: '❌ <b>Broadcast Cancelled.</b>',
@@ -5091,14 +5076,20 @@ export default async function handler(req, res) {
 
               if (!store.pendingBroadcasts) store.pendingBroadcasts = {};
               const broadcastId = `bc_${Date.now()}`;
-              store.pendingBroadcasts[broadcastId] = {
+              const bcPayload = {
                 fromChatId: msg.chat.id,
                 messageId: msg.message_id,
                 targetBotId: `bot_${cleanTgtId}`,
                 expiresAt: Date.now() + 600000
               };
-              delete store.pendingAdminActions[fromIdStr];
+              store.pendingBroadcasts[broadcastId] = bcPayload;
               writeBotStore(store);
+              await clearPendingAdminAction(fromIdStr);
+              try {
+                const bcMap = (await d1GetSetting('tg_pending_broadcasts')) || {};
+                bcMap[broadcastId] = bcPayload;
+                await d1SetSetting('tg_pending_broadcasts', bcMap);
+              } catch (_) {}
 
               await callTelegram('sendMessage', {
                 chat_id: msg.chat.id,
@@ -5184,13 +5175,11 @@ export default async function handler(req, res) {
           // 5. Command: /broadcast or /send or /announce
           if (/^\/(?:broadcast|send|announce|post)$/i.test(text.trim())) {
             const cleanCurrentId = String(currentBotId || '').replace(/^bot_/, '');
-            if (!store.pendingAdminActions) store.pendingAdminActions = {};
-            store.pendingAdminActions[fromIdStr] = {
+            await setPendingAdminAction(fromIdStr, {
               action: 'awaiting_broadcast_msg',
               botId: `bot_${cleanCurrentId}`,
               expiresAt: Date.now() + 900000
-            };
-            writeBotStore(store);
+            });
 
             await callTelegram('sendMessage', {
               chat_id: msg.chat.id,
@@ -5217,12 +5206,10 @@ export default async function handler(req, res) {
           if (/^\/setglobalwelcome(?:\s+.*)?$/i.test(text)) {
             const customText = text.replace(/^\/setglobalwelcome\s*/i, '').trim();
             if (!customText) {
-              if (!store.pendingAdminActions) store.pendingAdminActions = {};
-              store.pendingAdminActions[fromIdStr] = {
+              await setPendingAdminAction(fromIdStr, {
                 action: 'awaiting_global_welcome_text',
                 expiresAt: Date.now() + 900000
-              };
-              writeBotStore(store);
+              });
 
               await callTelegram('sendMessage', {
                 chat_id: msg.chat.id,
@@ -5269,13 +5256,11 @@ export default async function handler(req, res) {
             const customText = text.replace(/^\/setwelcome\s*/i, '').trim();
             const cleanCurrentId = String(currentBotId || '').replace(/^bot_/, '');
             if (!customText) {
-              if (!store.pendingAdminActions) store.pendingAdminActions = {};
-              store.pendingAdminActions[fromIdStr] = {
+              await setPendingAdminAction(fromIdStr, {
                 action: 'awaiting_welcome_text',
                 botId: `bot_${cleanCurrentId}`,
                 expiresAt: Date.now() + 900000
-              };
-              writeBotStore(store);
+              });
 
               await callTelegram('sendMessage', {
                 chat_id: msg.chat.id,
@@ -5772,14 +5757,11 @@ export default async function handler(req, res) {
           const bMatch = allBots.find(b => b.botId === tgtBotId || b.id === tgtBotId || b.botId === `bot_${tgtBotId}`);
           const bUname = bMatch?.username || currentBotUsername || tgtBotId;
 
-          const store = readBotStore();
-          if (!store.pendingAdminActions) store.pendingAdminActions = {};
-          store.pendingAdminActions[userIdStr] = {
+          await setPendingAdminAction(userIdStr, {
             action: 'awaiting_welcome_text',
             botId: `bot_${tgtBotId}`,
             expiresAt: Date.now() + 900000
-          };
-          writeBotStore(store);
+          });
 
           await callTelegram('answerCallbackQuery', { callback_query_id: cq.id }, currentToken);
 
@@ -5808,13 +5790,10 @@ export default async function handler(req, res) {
         }
 
         if (data === 'edit_global_welcome') {
-          const store = readBotStore();
-          if (!store.pendingAdminActions) store.pendingAdminActions = {};
-          store.pendingAdminActions[userIdStr] = {
+          await setPendingAdminAction(userIdStr, {
             action: 'awaiting_global_welcome_text',
             expiresAt: Date.now() + 900000
-          };
-          writeBotStore(store);
+          });
 
           await callTelegram('answerCallbackQuery', { callback_query_id: cq.id }, currentToken);
 
@@ -5908,14 +5887,11 @@ export default async function handler(req, res) {
           const bMatch = allBots.find(b => b.botId === tgtBotId || b.id === tgtBotId || b.botId === `bot_${tgtBotId}`);
           const bUname = bMatch?.username || currentBotUsername || tgtBotId;
 
-          const store = readBotStore();
-          if (!store.pendingAdminActions) store.pendingAdminActions = {};
-          store.pendingAdminActions[userIdStr] = {
+          await setPendingAdminAction(userIdStr, {
             action: 'awaiting_broadcast_msg',
             botId: `bot_${tgtBotId}`,
             expiresAt: Date.now() + 900000
-          };
-          writeBotStore(store);
+          });
 
           await callTelegram('answerCallbackQuery', { callback_query_id: cq.id }, currentToken);
 
@@ -5944,7 +5920,13 @@ export default async function handler(req, res) {
           const isAll = data.startsWith('exec_bc_all_');
           const bcId = data.replace('exec_bc_all_', '').replace('exec_bc_this_', '');
           const store = readBotStore();
-          const bcInfo = store.pendingBroadcasts?.[bcId];
+          let bcInfo = store.pendingBroadcasts?.[bcId];
+          if (!bcInfo) {
+            try {
+              const bcMap = (await d1GetSetting('tg_pending_broadcasts')) || {};
+              bcInfo = bcMap[bcId];
+            } catch (_) {}
+          }
 
           if (!bcInfo) {
             await callTelegram('answerCallbackQuery', {
@@ -5955,8 +5937,15 @@ export default async function handler(req, res) {
             return res.status(200).json({ ok: true });
           }
 
-          delete store.pendingBroadcasts[bcId];
+          if (store.pendingBroadcasts) delete store.pendingBroadcasts[bcId];
           writeBotStore(store);
+          try {
+            const bcMap = (await d1GetSetting('tg_pending_broadcasts')) || {};
+            if (bcMap[bcId]) {
+              delete bcMap[bcId];
+              await d1SetSetting('tg_pending_broadcasts', bcMap);
+            }
+          } catch (_) {}
 
           await callTelegram('answerCallbackQuery', {
             callback_query_id: cq.id,
