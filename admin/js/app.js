@@ -6912,6 +6912,27 @@ function renderMonthlyGoalsCard(summary) {
   `;
 }
 
+window.showTpChartTip = function(evt, text, tipId) {
+  const tip = document.getElementById(tipId);
+  if (!tip) return;
+  const host = tip.parentElement;
+  if (!host) return;
+  const rect = host.getBoundingClientRect();
+  const clientX = evt?.touches?.[0]?.clientX ?? evt?.clientX ?? (rect.left + rect.width / 2);
+  const clientY = evt?.touches?.[0]?.clientY ?? evt?.clientY ?? (rect.top + 20);
+  const relX = Math.max(60, Math.min(rect.width - 60, clientX - rect.left));
+  const relY = Math.max(8, clientY - rect.top - 34);
+  tip.textContent = text;
+  tip.style.left = `${relX}px`;
+  tip.style.top = `${relY}px`;
+  tip.style.opacity = '1';
+};
+
+window.hideTpChartTip = function(tipId) {
+  const tip = document.getElementById(tipId);
+  if (tip) tip.style.opacity = '0';
+};
+
 function renderTpTrafficOverviewCard(summary) {
   const metricMap = {
     visitors: { label: 'Visitors', value: summary.visitors, series: summary.visitorSeries, color: '#3b82f6' },
@@ -6924,12 +6945,15 @@ function renderTpTrafficOverviewCard(summary) {
   const cfg = metricMap[activeKey];
 
   let rawSeries = Array.isArray(cfg.series) ? cfg.series : [];
-  // Trim leading empty zeros so the curve fills the chart cleanly
   const firstNonZero = rawSeries.findIndex((s) => Number(s?.count || 0) > 0);
-  if (firstNonZero > 2 && rawSeries.length - firstNonZero >= 6) {
-    rawSeries = rawSeries.slice(firstNonZero - 1);
-  } else if (rawSeries.length > 16) {
+  if (firstNonZero > 0) {
+    rawSeries = rawSeries.slice(Math.max(0, firstNonZero - 1));
+  }
+  if (rawSeries.length > 16) {
     rawSeries = rawSeries.slice(-16);
+  }
+  if (rawSeries.length === 1) {
+    rawSeries = [{ label: '', count: 0 }, ...rawSeries];
   }
 
   const vals = rawSeries.map((s) => Number(s?.count || 0));
@@ -6955,7 +6979,6 @@ function renderTpTrafficOverviewCard(summary) {
     return [x, y, s];
   });
 
-  // Smooth cubic bezier path
   let lineD = '';
   if (pts.length) {
     lineD = `M${pts[0][0].toFixed(1)},${pts[0][1].toFixed(1)}`;
@@ -6982,7 +7005,6 @@ function renderTpTrafficOverviewCard(summary) {
   for (let i = 0; i < pts.length; i += step) labelIndices.add(i);
   if (pts.length > 1) {
     const lastIdx = pts.length - 1;
-    // Remove any label too close to lastIdx so dates never overlap
     for (const idx of Array.from(labelIndices)) {
       if (idx !== lastIdx && lastIdx - idx < Math.max(2, Math.floor(pts.length / 6))) {
         labelIndices.delete(idx);
@@ -6997,8 +7019,21 @@ function renderTpTrafficOverviewCard(summary) {
     return `<text x="${x.toFixed(1)}" y="${H - 8}" text-anchor="middle" font-size="10" fill="#94a3b8">${escapeHtml(lbl)}</text>`;
   }).join('');
 
+  const hitW = innerW / Math.max(1, pts.length);
+  const hitZones = pts.map(([x, y, s]) => {
+    const lbl = String(s?.label || s?.date || '').slice(-5);
+    const cnt = Number(s?.count || 0);
+    const msg = `${lbl || 'Day'} · ${cfg.label}: ${cnt}`;
+    return `
+      <g style="cursor:pointer;" onmouseenter="window.showTpChartTip(event,'${escapeHtml(msg)}','tpTip_traffic')" onmouseleave="window.hideTpChartTip('tpTip_traffic')" onclick="window.showTpChartTip(event,'${escapeHtml(msg)}','tpTip_traffic')">
+        <rect x="${(x - hitW / 2).toFixed(1)}" y="${pT}" width="${hitW.toFixed(1)}" height="${innerH}" fill="transparent" />
+        <circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${cnt > 0 ? 3.5 : 2}" fill="${cfg.color}" stroke="#0f172a" stroke-width="1.5" />
+      </g>
+    `;
+  }).join('');
+
   const tabsHtml = Object.entries(metricMap).map(([k, m]) => `
-    <button type="button" data-action="metric" data-metric="${k}" style="padding:5px 11px;border-radius:8px;font-size:11.5px;font-weight:700;cursor:pointer;border:1px solid ${k === activeKey ? 'rgba(99,102,241,0.5)' : 'transparent'};background:${k === activeKey ? 'rgba(99,102,241,0.18)' : 'transparent'};color:${k === activeKey ? '#ffffff' : 'var(--muted)'};transition:all 0.15s ease;">
+    <button type="button" data-action="set-dashboard-metric" data-metric="${k}" style="padding:5px 11px;border-radius:8px;font-size:11.5px;font-weight:700;cursor:pointer;border:1px solid ${k === activeKey ? 'rgba(99,102,241,0.5)' : 'transparent'};background:${k === activeKey ? 'rgba(99,102,241,0.18)' : 'transparent'};color:${k === activeKey ? '#ffffff' : 'var(--muted)'};transition:all 0.15s ease;">
       ${escapeHtml(m.label)}
     </button>
   `).join('');
@@ -7014,7 +7049,8 @@ function renderTpTrafficOverviewCard(summary) {
           ${tabsHtml}
         </div>
       </div>
-      <div style="width:100%;overflow:hidden;">
+      <div style="width:100%;overflow:visible;position:relative;">
+        <div id="tpTip_traffic" style="position:absolute;transform:translateX(-50%);padding:5px 10px;border-radius:8px;background:rgba(15,23,42,0.95);border:1px solid rgba(99,102,241,0.45);color:#f8fafc;font-size:11.5px;font-weight:700;white-space:nowrap;pointer-events:none;opacity:0;transition:opacity 0.15s ease;z-index:20;box-shadow:0 6px 18px rgba(0,0,0,0.45);"></div>
         <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block;">
           <defs>
             <linearGradient id="tpAreaGrad" x1="0" y1="0" x2="0" y2="1">
@@ -7025,6 +7061,7 @@ function renderTpTrafficOverviewCard(summary) {
           ${gridLines}
           ${areaD ? `<path d="${areaD}" fill="url(#tpAreaGrad)" />` : ''}
           ${lineD ? `<path d="${lineD}" fill="none" stroke="${cfg.color}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />` : ''}
+          ${hitZones}
           ${xLabels}
         </svg>
       </div>
@@ -7079,13 +7116,13 @@ function renderClicksVsOrdersChart(summary) {
     const isLast = i === n - 1;
     const tooCloseToLast = !isLast && (n - 1 - i) < Math.max(2, Math.floor(labelStep * 0.8));
     const showLabel = isLast || (i % labelStep === 0 && !tooCloseToLast);
+    const tipMsg = `${label} · Clicks: ${cVal} · Orders: ${oVal}`;
     return `
-      <rect x="${(cx - barW - 1.5).toFixed(1)}" y="${(pT + innerH - cH).toFixed(1)}" width="${barW.toFixed(1)}" height="${cH.toFixed(1)}" rx="4" fill="#3b82f6">
-        <title>${escapeHtml(label)} · Clicks: ${cVal}</title>
-      </rect>
-      <rect x="${(cx + 1.5).toFixed(1)}" y="${(pT + innerH - oH).toFixed(1)}" width="${barW.toFixed(1)}" height="${oH.toFixed(1)}" rx="4" fill="#64748b" opacity="0.85">
-        <title>${escapeHtml(label)} · Orders: ${oVal}</title>
-      </rect>
+      <g style="cursor:pointer;" onmouseenter="window.showTpChartTip(event,'${escapeHtml(tipMsg)}','tpTip_bars')" onmouseleave="window.hideTpChartTip('tpTip_bars')" onclick="window.showTpChartTip(event,'${escapeHtml(tipMsg)}','tpTip_bars')">
+        <rect x="${(cx - slotW / 2).toFixed(1)}" y="${pT}" width="${slotW.toFixed(1)}" height="${innerH}" fill="transparent" />
+        <rect x="${(cx - barW - 1.5).toFixed(1)}" y="${(pT + innerH - cH).toFixed(1)}" width="${barW.toFixed(1)}" height="${cH.toFixed(1)}" rx="4" fill="#3b82f6" />
+        <rect x="${(cx + 1.5).toFixed(1)}" y="${(pT + innerH - oH).toFixed(1)}" width="${barW.toFixed(1)}" height="${oH.toFixed(1)}" rx="4" fill="#64748b" opacity="0.85" />
+      </g>
       ${showLabel ? `<text x="${cx.toFixed(1)}" y="${H - 8}" text-anchor="middle" font-size="10" fill="#94a3b8">${escapeHtml(label)}</text>` : ''}
     `;
   }).join('');
@@ -7095,14 +7132,15 @@ function renderClicksVsOrdersChart(summary) {
       <div class="tp-card-head">
         <div>
           <h3 class="tp-card-title">Clicks vs Orders</h3>
-          <p class="section-subtitle" style="margin:2px 0 0;">Order intent vs completed orders</p>
+          <p class="section-subtitle" style="margin:2px 0 0;">Hover or tap any bar to inspect exact counts</p>
         </div>
         <div style="display:flex;align-items:center;gap:12px;font-size:11.5px;color:var(--muted);">
           <span style="display:inline-flex;align-items:center;gap:5px;"><span style="width:9px;height:9px;border-radius:3px;background:#3b82f6;display:inline-block;"></span>Clicks</span>
           <span style="display:inline-flex;align-items:center;gap:5px;"><span style="width:9px;height:9px;border-radius:3px;background:#64748b;display:inline-block;"></span>Orders</span>
         </div>
       </div>
-      <div style="width:100%;overflow:hidden;">
+      <div style="width:100%;overflow:visible;position:relative;">
+        <div id="tpTip_bars" style="position:absolute;transform:translateX(-50%);padding:5px 10px;border-radius:8px;background:rgba(15,23,42,0.95);border:1px solid rgba(59,130,246,0.45);color:#f8fafc;font-size:11.5px;font-weight:700;white-space:nowrap;pointer-events:none;opacity:0;transition:opacity 0.15s ease;z-index:20;box-shadow:0 6px 18px rgba(0,0,0,0.45);"></div>
         <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block;">
           ${gridLines}
           ${bars}
