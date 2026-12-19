@@ -14031,131 +14031,318 @@ function renderOrdersView(data) {
   `;
 }
 
+function renderAnalyticsTailBarChart(summary) {
+  const tabKey = ui.analyticsTrafficTab || 'visitors';
+  const cfgMap = {
+    visitors: { label: 'Visitors', series: summary.visitorSeries, color: '#465fff', total: formatNumber(summary.visitors) },
+    clicks:   { label: 'Clicks',   series: summary.clickSeries,   color: '#3b82f6', total: formatNumber(summary.clicks) },
+    orders:   { label: 'Orders',   series: summary.orderSeries,   color: '#10b981', total: formatNumber(summary.orders) },
+    revenue:  { label: 'Revenue',  series: summary.revenueSeries, color: '#8b5cf6', total: `₹${formatNumber(summary.revenueINR)}` },
+  };
+  const active = cfgMap[tabKey] ? tabKey : 'visitors';
+  const cfg = cfgMap[active];
+
+  let raw = Array.isArray(cfg.series) ? cfg.series : [];
+  const firstNz = raw.findIndex((s) => Number(s?.count || 0) > 0);
+  if (firstNz > 2 && raw.length - firstNz >= 8) raw = raw.slice(firstNz - 1);
+  if (raw.length > 20) raw = raw.slice(-20);
+  if (!raw.length) raw = [{ label: 'Today', count: 0 }];
+
+  const vals = raw.map((s) => Number(s?.count || 0));
+  const maxVal = Math.max(1, ...vals);
+  const W = 640;
+  const H = 225;
+  const pL = 40;
+  const pR = 12;
+  const pT = 16;
+  const pB = 28;
+  const innerW = W - pL - pR;
+  const innerH = H - pT - pB;
+  const n = raw.length;
+  const slotW = innerW / n;
+  const barW = Math.max(8, Math.min(18, slotW * 0.52));
+
+  const gridLines = [0, 0.25, 0.5, 0.75, 1].map((r) => {
+    const y = pT + innerH * (1 - r);
+    const val = Math.round(maxVal * r);
+    return `
+      <line x1="${pL}" y1="${y.toFixed(1)}" x2="${W - pR}" y2="${y.toFixed(1)}" stroke="rgba(148,163,184,0.14)" stroke-dasharray="3 3" />
+      <text x="${pL - 6}" y="${(y + 3.5).toFixed(1)}" text-anchor="end" font-size="10" fill="#94a3b8">${val}</text>
+    `;
+  }).join('');
+
+  const labelStep = Math.max(1, Math.ceil(n / 7));
+  const bars = raw.map((s, i) => {
+    const v = Number(s?.count || 0);
+    const cx = pL + slotW * i + slotW / 2;
+    const h = Math.max(v > 0 ? 5 : 2, (v / maxVal) * innerH);
+    const lbl = String(s?.label || s?.date || '').slice(-5);
+    const isLast = i === n - 1;
+    const tooClose = !isLast && (n - 1 - i) < Math.max(2, Math.floor(labelStep * 0.8));
+    const showLbl = isLast || (i % labelStep === 0 && !tooClose);
+    const tip = `${lbl || 'Day'} · ${cfg.label}: ${active === 'revenue' ? '₹' : ''}${formatNumber(v)}`;
+    return `
+      <g style="cursor:pointer;" onmouseenter="window.showTpChartTip(event,'${escapeHtml(tip)}','tpTip_anBar')" onmouseleave="window.hideTpChartTip('tpTip_anBar')" onclick="window.showTpChartTip(event,'${escapeHtml(tip)}','tpTip_anBar')">
+        <rect x="${(cx - slotW / 2).toFixed(1)}" y="${pT}" width="${slotW.toFixed(1)}" height="${innerH}" fill="transparent" />
+        <rect x="${(cx - barW / 2).toFixed(1)}" y="${(pT + innerH - h).toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" rx="5" fill="${cfg.color}" />
+      </g>
+      ${showLbl ? `<text x="${cx.toFixed(1)}" y="${H - 8}" text-anchor="middle" font-size="10" fill="#94a3b8">${escapeHtml(lbl)}</text>` : ''}
+    `;
+  }).join('');
+
+  const tabsHtml = Object.entries(cfgMap).map(([k, m]) => `
+    <button type="button" data-action="set-analytics-traffic-tab" data-tab="${k}" style="padding:5px 11px;border-radius:8px;font-size:11.5px;font-weight:700;cursor:pointer;border:1px solid ${k === active ? 'rgba(70,95,255,0.5)' : 'transparent'};background:${k === active ? 'rgba(70,95,255,0.18)' : 'transparent'};color:${k === active ? '#ffffff' : 'var(--muted)'};transition:all 0.15s ease;">
+      ${escapeHtml(m.label)}
+    </button>
+  `).join('');
+
+  return `
+    <div class="tp-card">
+      <div class="tp-card-head">
+        <div>
+          <h3 class="tp-card-title">Analytics Overview</h3>
+          <p class="section-subtitle" style="margin:2px 0 0;">${escapeHtml(cfg.label)} Total: <strong style="color:var(--text);">${escapeHtml(cfg.total)}</strong> · Hover or tap bars</p>
+        </div>
+        <div style="display:inline-flex;align-items:center;gap:2px;padding:3px;border-radius:10px;background:rgba(255,255,255,0.04);border:1px solid var(--border);flex-wrap:wrap;">
+          ${tabsHtml}
+        </div>
+      </div>
+      <div style="width:100%;overflow:visible;position:relative;">
+        <div id="tpTip_anBar" style="position:absolute;transform:translateX(-50%);padding:5px 10px;border-radius:8px;background:rgba(15,23,42,0.95);border:1px solid rgba(70,95,255,0.5);color:#f8fafc;font-size:11.5px;font-weight:700;white-space:nowrap;pointer-events:none;opacity:0;transition:opacity 0.15s ease;z-index:20;box-shadow:0 6px 18px rgba(0,0,0,0.45);"></div>
+        <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block;">
+          ${gridLines}
+          ${bars}
+        </svg>
+      </div>
+    </div>
+  `;
+}
+
+function renderUsedDevicesDonutCard(summary) {
+  const visitors = listCollection('visitors') || [];
+  let android = 0;
+  let ios = 0;
+  let desktop = 0;
+  visitors.forEach((v) => {
+    const ua = String(v?.user_agent || v?.userAgent || v?.data?.userAgent || '').toLowerCase();
+    if (ua.includes('android')) android++;
+    else if (ua.includes('iphone') || ua.includes('ipad') || ua.includes('ios')) ios++;
+    else desktop++;
+  });
+  const totalSample = Math.max(1, android + ios + desktop);
+  const items = [
+    { label: 'Android', count: android, pct: Math.round((android / totalSample) * 100), color: '#60a5fa' },
+    { label: 'iOS / iPhone', count: ios, pct: Math.round((ios / totalSample) * 100), color: '#c084fc' },
+    { label: 'Desktop / Web', count: desktop, pct: Math.round((desktop / totalSample) * 100), color: '#818cf8' },
+  ];
+  const r = 42;
+  const C = 2 * Math.PI * r;
+  let off = 0;
+  const segs = items.map((it) => {
+    const dash = (it.count / totalSample) * C;
+    const s = `<circle cx="56" cy="56" r="${r}" fill="none" stroke="${it.color}" stroke-width="13" stroke-dasharray="${dash.toFixed(2)} ${(C - dash).toFixed(2)}" stroke-dashoffset="${(-off).toFixed(2)}" transform="rotate(-90 56 56)" />`;
+    off += dash;
+    return s;
+  }).join('');
+
+  return `
+    <div class="tp-card">
+      <div class="tp-card-head">
+        <div>
+          <h3 class="tp-card-title">Used Devices</h3>
+          <p class="section-subtitle" style="margin:2px 0 0;">Mini App &amp; Storefront platforms</p>
+        </div>
+      </div>
+      <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;flex:1;">
+        <div style="position:relative;width:120px;height:120px;">
+          <svg viewBox="0 0 112 112" style="width:120px;height:120px;display:block;">
+            <circle cx="56" cy="56" r="${r}" fill="none" stroke="rgba(148,163,184,0.14)" stroke-width="13" />
+            ${segs}
+          </svg>
+          <div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none;">
+            <strong style="font-size:16px;font-weight:800;color:var(--text);font-variant-numeric:tabular-nums;">${formatNumber(summary.visitors)}</strong>
+            <span style="font-size:10.5px;color:var(--muted);">Visitors</span>
+          </div>
+        </div>
+        <div style="width:100%;display:flex;justify-content:space-around;gap:8px;flex-wrap:wrap;font-size:12px;">
+          ${items.map((it) => `
+            <span style="display:inline-flex;align-items:center;gap:5px;color:var(--text);font-weight:600;font-variant-numeric:tabular-nums;">
+              <span style="width:8px;height:8px;border-radius:50%;background:${it.color};"></span>
+              ${it.label} ${it.pct}%
+            </span>
+          `).join('')}
+        </div>
+      </div>
+    </div>
+  `;
+}
+
 function renderAnalyticsView(data) {
   const summary = summarizeDashboard();
   const topProducts = buildTopProducts(summary);
-  const clicksDisplay = summary.clicks;
+  const convPct = summary.clicks > 0 ? ((summary.orders / summary.clicks) * 100).toFixed(1) : '0.0';
+  const rangeSub = summary.range === 'all'
+    ? 'all-time'
+    : (summary.range === 'day' ? 'vs prev 24h' : (summary.range === 'week' ? 'vs last 7d' : 'vs last 30d'));
 
-  // Traffic Chart config based on active tab
-  const trafficTab = ui.analyticsTrafficTab || 'visitors';
-  const trafficConfig = {
-    visitors: {
-      id: 'visitors',
-      title: 'Store Visitors Trajectory',
-      copy: 'Unique user traffic recorded over the selected time period.',
-      series: summary.visitorSeries,
-      tone: 'primary',
-      metricLabel: 'visitors'
-    },
-    clicks: {
-      id: 'clicks',
-      title: 'Order Clicks & Inquiries',
-      copy: 'Buyer interactions and product clicks over time.',
-      series: summary.clickSeries,
-      tone: 'secondary',
-      metricLabel: 'clicks'
-    }
-  }[trafficTab] || {
-    id: 'visitors',
-    title: 'Store Visitors Trajectory',
-    copy: 'Unique user traffic recorded over the selected time period.',
-    series: summary.visitorSeries,
-    tone: 'primary',
-    metricLabel: 'visitors'
-  };
+  // Top Bots / Channels
+  const visitorsList = listCollection('visitors') || [];
+  const botMap = new Map();
+  visitorsList.forEach((v) => {
+    const raw = String(v?.botUsername || v?.data?.botUsername || v?.source_bot_username || '').replace(/^@/, '').trim();
+    const key = raw ? `@${raw}` : 'Mini App Direct';
+    botMap.set(key, (botMap.get(key) || 0) + 1);
+  });
+  const topBots = Array.from(botMap.entries()).sort((a, b) => b[1] - a[1]).slice(0, 5);
 
-  // Revenue Chart config based on active tab
-  const revTab = ui.analyticsRevenueTab || 'inr';
-  const revConfig = {
-    inr: {
-      id: 'revenue-inr',
-      title: 'Verified Revenue Run-Rate (₹ INR)',
-      copy: 'Approved payments timeline in Indian Rupees.',
-      series: summary.revenueSeries,
-      tone: 'accent',
-      metricLabel: 'INR',
-      valuePrefix: '₹'
-    },
-    usdt: {
-      id: 'revenue-usdt',
-      title: 'Verified Revenue Run-Rate ($ USDT)',
-      copy: 'Approved payments timeline in Crypto USDT.',
-      series: summary.revenueSeriesUSDT || summary.revenueSeries,
-      tone: 'success',
-      metricLabel: 'USDT',
-      valuePrefix: '$'
-    },
-    orders: {
-      id: 'orders-volume',
-      title: 'Customer Order Volume',
-      copy: 'Total order submission frequency over time.',
-      series: summary.orderSeries,
-      tone: 'purple',
-      metricLabel: 'orders',
-      valuePrefix: ''
-    }
-  }[revTab] || {
-    id: 'revenue-inr',
-    title: 'Verified Revenue Run-Rate (₹ INR)',
-    copy: 'Approved payments timeline in Indian Rupees.',
-    series: summary.revenueSeries,
-    tone: 'accent',
-    metricLabel: 'INR',
-    valuePrefix: '₹'
-  };
+  // Live active users (last 24h)
+  const cutoff24h = Date.now() - 86400000;
+  const active24h = new Set(
+    visitorsList.filter((v) => recordTimestamp(v) >= cutoff24h).map((v) => v?.data?.tgUserId || v?.visitor_id || v?.id).filter(Boolean)
+  ).size;
 
   return `
-    <div class="page active management-page-shell analytics-page-shell" style="max-width: 1360px; margin: 0 auto; padding-bottom: 70px;">
-      
-      <!-- Analytics Header & Control Bar -->
-      <section class="panel glass analytics-page-header">
-        <div class="analytics-header-left">
-          <div class="analytics-title-row">
-            <h2 class="section-title" style="margin: 0; display: flex; align-items: center; gap: 10px;">
-              <span class="analytics-icon-badge"><i data-lucide="chart-bar"></i></span>
-              Analytics & Store Intelligence
-            </h2>
-            <span class="analytics-live-tag"><span class="pulse-dot"></span> Live Sync Active</span>
+    <div class="page active tp-dash-wrap" style="max-width: 1360px; margin: 0 auto; padding-bottom: 70px;">
+      <!-- NextAdmin Header -->
+      <div class="tp-dash-head">
+        <div>
+          <div class="tp-breadcrumb">
+            <i data-lucide="home"></i>
+            <span>&rsaquo;</span>
+            <span>Analytics</span>
           </div>
-          <p class="section-subtitle" style="margin: 6px 0 0;">
-            Real-time store traffic, conversion funnels, order velocity, and revenue analytics across all devices.
-          </p>
+          <h2 class="tp-dash-title">Analytics</h2>
+          <p class="tp-dash-sub">Analyze trends, track growth, and make data-driven decisions.</p>
         </div>
-
-        <div class="toolbar analytics-toolbar">
+        <div class="toolbar analytics-toolbar" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
           ${renderRangeSwitch()}
           <button class="btn btn-ghost" data-action="export-analytics-csv" type="button" title="Download Analytics Summary CSV">
-            <i data-lucide="download"></i> Export Report
+            <i data-lucide="download"></i> Export
           </button>
-          <button class="btn btn-ghost" data-action="refresh" type="button" title="Fetch latest analytics">
+          <button class="btn btn-ghost" data-action="refresh" type="button">
             <i data-lucide="refresh-cw"></i> Refresh
           </button>
         </div>
-      </section>
+      </div>
 
-      <!-- 6-Card KPI Intelligence Grid -->
-      ${renderAnalyticsKpis(summary)}
+      <!-- Row 1: TailAdmin 4 KPI Cards -->
+      <div class="tp-kpi-grid">
+        <div class="tp-kpi-card">
+          <div class="tp-kpi-top">
+            <div>
+              <div class="tp-kpi-label">Unique Visitors</div>
+              <div class="tp-kpi-val">${formatNumber(summary.visitors)}</div>
+            </div>
+            <div class="tp-kpi-icon-box cyan"><i data-lucide="users"></i></div>
+          </div>
+          <div class="tp-kpi-foot">
+            ${renderTpTrendBadge(summary.range === 'all' ? null : summary.visitorsTrend, `${summary.totals.todaysVisitors || 0} today`)}
+            <span>${escapeHtml(rangeSub)}</span>
+          </div>
+        </div>
 
-      <!-- Multi-Chart Analytics Grid -->
-      <div class="analytics-chart-grid">
-        ${renderAnalyticsChart({
-          ...trafficConfig,
-          activeTab: trafficTab,
-          tabs: [
-            { id: 'visitors', label: 'Visitors', action: 'set-analytics-traffic-tab', icon: 'users' },
-            { id: 'clicks', label: 'Order Clicks', action: 'set-analytics-traffic-tab', icon: 'mouse-pointer-click' }
-          ]
-        })}
+        <div class="tp-kpi-card">
+          <div class="tp-kpi-top">
+            <div>
+              <div class="tp-kpi-label">Product Views</div>
+              <div class="tp-kpi-val">${formatNumber(summary.totalViews)}</div>
+            </div>
+            <div class="tp-kpi-icon-box indigo"><i data-lucide="eye"></i></div>
+          </div>
+          <div class="tp-kpi-foot">
+            ${renderTpTrendBadge(summary.range === 'all' ? null : summary.viewsTrend, `${summary.totalLikes || 0} likes`)}
+            <span>${escapeHtml(rangeSub)}</span>
+          </div>
+        </div>
 
-        ${renderAnalyticsChart({
-          ...revConfig,
-          activeTab: revTab,
-          tabs: [
-            { id: 'inr', label: 'Revenue (₹)', action: 'set-analytics-revenue-tab', icon: 'banknote' },
-            { id: 'usdt', label: 'Revenue ($)', action: 'set-analytics-revenue-tab', icon: 'coins' },
-            { id: 'orders', label: 'Orders', action: 'set-analytics-revenue-tab', icon: 'shopping-bag' }
-          ]
-        })}
+        <div class="tp-kpi-card">
+          <div class="tp-kpi-top">
+            <div>
+              <div class="tp-kpi-label">Order Clicks</div>
+              <div class="tp-kpi-val">${formatNumber(summary.clicks)}</div>
+            </div>
+            <div class="tp-kpi-icon-box rose"><i data-lucide="mouse-pointer-click"></i></div>
+          </div>
+          <div class="tp-kpi-foot">
+            ${renderTpTrendBadge(summary.range === 'all' ? null : summary.clicksTrend, `${summary.totals.todaysClicks || 0} today`)}
+            <span>${escapeHtml(rangeSub)}</span>
+          </div>
+        </div>
+
+        <div class="tp-kpi-card">
+          <div class="tp-kpi-top">
+            <div>
+              <div class="tp-kpi-label">Conversion Rate</div>
+              <div class="tp-kpi-val">${escapeHtml(convPct)}%</div>
+            </div>
+            <div class="tp-kpi-icon-box emerald"><i data-lucide="trending-up"></i></div>
+          </div>
+          <div class="tp-kpi-foot">
+            ${renderTpTrendBadge(summary.range === 'all' ? null : summary.ordersTrend, `${formatNumber(summary.orders)} orders`)}
+            <span>${formatNumber(summary.orders)} total orders</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Row 2: NextAdmin Split (Blue Rounded Bar Chart + Used Devices Donut) -->
+      <div class="an-split-grid">
+        ${renderAnalyticsTailBarChart(summary)}
+        ${renderUsedDevicesDonutCard(summary)}
+      </div>
+
+      <!-- Row 3: TailAdmin 3-Column Bottom Cards -->
+      <div class="an-three-grid">
+        <div class="tp-card">
+          <div class="tp-card-head">
+            <h3 class="tp-card-title">Top Bots / Channels</h3>
+            <span style="font-size:11.5px;color:var(--muted);">Visitors</span>
+          </div>
+          <div>
+            ${topBots.length ? topBots.map(([name, cnt]) => `
+              <div class="tp-list-row">
+                <span style="font-size:13px;font-weight:600;color:var(--text);">${escapeHtml(name)}</span>
+                <strong style="font-size:13px;color:#38bdf8;font-variant-numeric:tabular-nums;">${formatNumber(cnt)}</strong>
+              </div>
+            `).join('') : '<div class="empty-state">No bot traffic yet.</div>'}
+          </div>
+        </div>
+
+        <div class="tp-card">
+          <div class="tp-card-head">
+            <h3 class="tp-card-title">Top Products</h3>
+            <span style="font-size:11.5px;color:var(--muted);">Clicks / Orders</span>
+          </div>
+          <div>
+            ${topProducts.length ? topProducts.slice(0, 5).map((p) => `
+              <div class="tp-list-row">
+                <span style="font-size:13px;font-weight:600;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:190px;">${escapeHtml(p.title || p.slug || 'Product')}</span>
+                <strong style="font-size:12.5px;color:var(--text);font-variant-numeric:tabular-nums;white-space:nowrap;">${p.clicks || 0} / <span style="color:#10b981;">${p.orders || 0}</span></strong>
+              </div>
+            `).join('') : '<div class="empty-state">No product stats yet.</div>'}
+          </div>
+        </div>
+
+        <div class="tp-card">
+          <div class="tp-card-head">
+            <h3 class="tp-card-title">Active Users</h3>
+            <button class="btn btn-ghost btn-sm" type="button" data-action="open-notifications">Live Alerts</button>
+          </div>
+          <div style="display:flex;align-items:center;gap:10px;padding:6px 0;">
+            <span class="pulse-dot" style="width:10px;height:10px;border-radius:50%;background:#ef4444;display:inline-block;box-shadow:0 0 0 4px rgba(239,68,68,0.2);"></span>
+            <strong style="font-size:28px;font-weight:800;color:var(--text);font-variant-numeric:tabular-nums;">${formatNumber(active24h || summary.totals.todaysVisitors || 0)}</strong>
+            <span style="font-size:13px;color:var(--muted);">Active (24h)</span>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:auto;">
+            <div class="glass" style="padding:10px;border-radius:10px;text-align:center;">
+              <div style="font-size:10.5px;color:var(--muted);font-weight:700;">TODAY VISITS</div>
+              <div style="font-size:16px;font-weight:800;color:#38bdf8;margin-top:2px;">${formatNumber(summary.totals.todaysVisitors || 0)}</div>
+            </div>
+            <div class="glass" style="padding:10px;border-radius:10px;text-align:center;">
+              <div style="font-size:10.5px;color:var(--muted);font-weight:700;">TODAY ORDERS</div>
+              <div style="font-size:16px;font-weight:800;color:#10b981;margin-top:2px;">${formatNumber(summary.totals.todaysOrders || 0)}</div>
+            </div>
+          </div>
+        </div>
       </div>
 
       <!-- Funnel & Acquisition Row -->

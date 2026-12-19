@@ -15379,3 +15379,25 @@ body[data-theme="light"] {
     grid-template-columns: 1fr;
   }
 }
+
+/* ━━ TAILADMIN + NEXTADMIN MIXED ANALYTICS ━━ */
+.an-split-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: stretch;
+}
+
+.an-three-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  align-items: stretch;
+}
+
+@media (max-width: 1080px) {
+  .an-split-grid,
+  .an-three-grid {
+    grid-template-columns: 1fr;
+  }
+}
