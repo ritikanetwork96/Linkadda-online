@@ -14998,3 +14998,89 @@ body[data-theme="light"] {
   background: #ffffff;
   border-color: #e2e8f0;
 }
+
+/* ━━ MOBILE & TABLET RESPONSIVE POLISH (ALL PAGES) ━━ */
+@media (max-width: 768px) {
+  .view-root {
+    padding: 14px 12px 88px !important;
+  }
+
+  .panel,
+  .card,
+  .page section {
+    padding: 14px !important;
+    border-radius: 14px !important;
+  }
+
+  .panel-head {
+    gap: 10px !important;
+  }
+
+  .panel-head .btn,
+  .toolbar .btn {
+    flex: 1 1 auto;
+    min-height: 38px !important;
+  }
+
+  .table-wrap,
+  .orders-table-wrap,
+  .tg-subscribers-table-scroll {
+    width: 100% !important;
+    max-width: 100% !important;
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch !important;
+  }
+
+  .modal-card,
+  .modal-dialog {
+    width: calc(100vw - 20px) !important;
+    max-width: calc(100vw - 20px) !important;
+    max-height: 90dvh !important;
+    padding: 16px !important;
+    border-radius: 16px !important;
+  }
+
+  input.input,
+  select.input,
+  textarea.input,
+  input[type="search"],
+  input[type="text"],
+  input[type="number"] {
+    font-size: 16px !important;
+  }
+
+  .al-filter-btn,
+  .tg-tab-btn {
+    min-height: 36px;
+    padding: 7px 12px !important;
+  }
+}
+
+@media (max-width: 640px) {
+  .dashboard-kpi-grid,
+  .analytics-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 10px !important;
+  }
+
+  div[style*="grid-template-columns: 1fr 1fr"],
+  div[style*="grid-template-columns:1fr 1fr"],
+  div[style*="grid-template-columns: 1.2fr"],
+  div[style*="grid-template-columns: 1.3fr"] {
+    grid-template-columns: 1fr !important;
+  }
+
+  .kpi-card,
+  .metric-card {
+    padding: 12px !important;
+  }
+
+  .kpi-value,
+  .metric-card strong {
+    font-size: 1.25rem !important;
+  }
+
+  .section-title {
+    font-size: 1.08rem !important;
+  }
+}
