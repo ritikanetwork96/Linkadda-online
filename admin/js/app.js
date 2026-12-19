@@ -14180,6 +14180,7 @@ function renderUsedDevicesDonutCard(summary) {
 function renderAnalyticsView(data) {
   const summary = summarizeDashboard();
   const topProducts = buildTopProducts(summary);
+  const clicksDisplay = summary.clicks;
   const convPct = summary.clicks > 0 ? ((summary.orders / summary.clicks) * 100).toFixed(1) : '0.0';
   const rangeSub = summary.range === 'all'
     ? 'all-time'
