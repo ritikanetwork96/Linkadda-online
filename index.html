@@ -9010,58 +9010,28 @@
     }
     
     const { rawINR, rawUSD, bundlePct, discountINR, totalINR, totalUSD, totalCount, hasFlashItem } = getCartTotals();
-    const orderRef = push(ref(db, 'orders'));
+    const generatedOrderId = 'ORD-' + Date.now().toString(36).toUpperCase() + '-' + Math.random().toString(36).slice(2, 6).toUpperCase();
     const checkoutToken = createCheckoutToken();
     const activeCurr = (typeof window.getStoreCurrency === 'function') ? window.getStoreCurrency() : (localStorage.getItem('linkadda_store_currency') || 'INR');
-    
-    const productName = cart.length === 1 
-      ? `${cart[0].name}${cart[0].tier ? ' (' + cart[0].tier + ')' : ''}`
-      : `${cart.length} Items: ${cart.map(i => `${i.name}${i.tier ? ' [' + i.tier + ']' : ''}`).join(', ')}`;
-      
-    const payload = {
-      orderId: orderRef.key,
-      id: orderRef.key,
-      isCart: true,
-      items: cart,
-      itemCount: totalCount,
-      productId: cart.length === 1 ? cart[0].id : 'cart_multi',
-      productName: productName,
-      rawAmountINR: rawINR,
-      rawAmountUSD: rawUSD,
-      hasFlashDeal: Boolean(hasFlashItem),
-      bundleDiscountPct: bundlePct,
-      bundleDiscountINR: discountINR,
-      amount: totalINR,
-      amountINR: totalINR,
-      amountUSD: totalUSD,
-      lockedAmountINR: totalINR,
-      lockedAmountUSD: totalUSD,
-      checkoutToken,
-      currency: activeCurr,
-      paymentStatus: 'pending',
-      orderStatus: 'pending',
-      status: 'pending',
-      paymentMethod: '',
-      screenshotUrl: '',
-      createdAt: Date.now(),
-      updatedAt: Date.now(),
-      source: 'cart-checkout'
-    };
-    
+
     const isLocal = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1' || window.location.protocol === 'file:';
     const ext = isLocal ? '.html' : '';
-    const targetUrl = `payment${ext}?orderId=${encodeURIComponent(orderRef.key)}&cart=1&token=${encodeURIComponent(checkoutToken)}&inr=${encodeURIComponent(totalINR)}&usd=${encodeURIComponent(totalUSD)}&currency=${encodeURIComponent(activeCurr)}${hasFlashItem ? '&flash=1' : ''}${bundlePct > 0 ? '&bundle=' + encodeURIComponent(bundlePct) : ''}`;
+    const targetUrl = `payment${ext}?orderId=${encodeURIComponent(generatedOrderId)}&cart=1&token=${encodeURIComponent(checkoutToken)}&inr=${encodeURIComponent(totalINR)}&usd=${encodeURIComponent(totalUSD)}&currency=${encodeURIComponent(activeCurr)}${hasFlashItem ? '&flash=1' : ''}${bundlePct > 0 ? '&bundle=' + encodeURIComponent(bundlePct) : ''}`;
 
+    // Do NOT write a pending order to DB before payment proof / UTR is submitted on payment page
     try {
-      await Promise.race([
-        set(orderRef, payload),
-        new Promise(r => setTimeout(r, 200))
-      ]);
-    } catch (err) {
-      console.warn('Cart async save error:', err);
-    } finally {
-      window.location.href = targetUrl;
-    }
+      localStorage.setItem('linkadda_pending_cart_checkout', JSON.stringify({
+        orderId: generatedOrderId,
+        checkoutToken,
+        items: cart,
+        totalINR,
+        totalUSD,
+        bundlePct,
+        hasFlashDeal: Boolean(hasFlashItem),
+        createdAt: Date.now()
+      }));
+    } catch (_) {}
+    window.location.href = targetUrl;
   }
 
   // --- Cart System Global Listeners ---

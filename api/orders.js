@@ -239,6 +239,14 @@ export default async function handler(req, res) {
 
     try {
       const cleanUtr = String(payload.utr || payload.transactionId || '').replace(/\s+/g, '').trim();
+      const cleanProof = String(payload.paymentProof || payload.screenshotUrl || payload.proofUrl || '').trim();
+      if (!cleanUtr && !cleanProof) {
+        return res.status(400).json({
+          success: false,
+          code: 'PROOF_OR_UTR_REQUIRED',
+          error: 'Payment screenshot or UTR is required to submit an order.',
+        });
+      }
 
       if (cleanUtr) {
         const dupRows = await d1All(
