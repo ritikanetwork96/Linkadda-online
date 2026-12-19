@@ -14120,16 +14120,20 @@ function renderAnalyticsTailBarChart(summary) {
 }
 
 function renderUsedDevicesDonutCard(summary) {
-  const visitors = listCollection('visitors') || [];
-  let android = 0;
-  let ios = 0;
-  let desktop = 0;
-  visitors.forEach((v) => {
-    const ua = String(v?.user_agent || v?.userAgent || v?.data?.userAgent || '').toLowerCase();
-    if (ua.includes('android')) android++;
-    else if (ua.includes('iphone') || ua.includes('ipad') || ua.includes('ios')) ios++;
-    else desktop++;
-  });
+  const srvDev = summary?.totals?.dailyStats?.devices;
+  let android = Number(srvDev?.android || 0);
+  let ios = Number(srvDev?.ios || 0);
+  let desktop = Number(srvDev?.desktop || 0);
+  if ((android + ios + desktop) === 0) {
+    const visitors = listCollection('visitors') || [];
+    visitors.forEach((v) => {
+      const ua = String(v?.user_agent || v?.userAgent || v?.data?.userAgent || '').toLowerCase();
+      if (!ua) return;
+      if (ua.includes('android')) android++;
+      else if (ua.includes('iphone') || ua.includes('ipad') || ua.includes('ios')) ios++;
+      else desktop++;
+    });
+  }
   const totalSample = Math.max(1, android + ios + desktop);
   const items = [
     { label: 'Android', count: android, pct: Math.round((android / totalSample) * 100), color: '#60a5fa' },

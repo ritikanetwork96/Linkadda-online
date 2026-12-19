@@ -1371,7 +1371,7 @@ export async function syncOrdersEventsVisitors(isFull = false) {
       adminD1RestFetch(`/rest/v1/orders?select=id,order_id,customer_name,customer_email,customer_phone,product_id,product_title,amount,currency,payment_method,payment_proof,utr,status,created_at,updated_at,data&order=created_at.desc&limit=${ordersLimit}`, countHeaders),
       adminD1RestFetch(`/rest/v1/events?select=id,event_type,product_id,product_title,visitor_id,created_at,data&event_type=neq.product_view&order=created_at.desc&limit=${eventsLimit}`, countHeaders),
       adminD1RestFetch(`/rest/v1/events?select=id,event_type,product_id,product_title,visitor_id,created_at,data&event_type=eq.product_view&order=created_at.desc&limit=${Math.min(eventsLimit, 300)}`),
-      adminD1RestFetch(`/rest/v1/visitors?select=id,visitor_id,page,referrer,created_at,data&order=created_at.desc&limit=${visitorsLimit}`, countHeaders),
+      adminD1RestFetch(`/rest/v1/visitors?select=id,visitor_id,page,referrer,user_agent,created_at,data&order=created_at.desc&limit=${visitorsLimit}`, countHeaders),
       adminD1RestFetch(`/rest/v1/events?select=id&event_type=eq.order_click&limit=1`, countHeaders)
     ]);
 
