@@ -425,6 +425,7 @@ export async function bootstrapAdminStore(force = false) {
 
       if (boot.visitorsTotal > 0) STORE.serverVisitorsCount = boot.visitorsTotal;
       if (boot.eventsTotal > 0) STORE.serverEventsCount = boot.eventsTotal;
+      if (boot.dailyStats && typeof boot.dailyStats === 'object') STORE.dailyStats = boot.dailyStats;
 
       // Products & Categories (authoritative replace so deleted/updated items match D1 100%)
       if (Array.isArray(boot.products) && boot.products.length > 0) {

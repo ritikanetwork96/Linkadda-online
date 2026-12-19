@@ -3935,12 +3935,12 @@ function summarizeDashboard(range = ui.dashboardRange) {
     conversionRate: storeConversionRate,
     clickConversionRate,
     ctr,
-    visitorSeries: buildSeries(visitors, range),
-    clickSeries: buildSeries(events, range, clickPredicate),
-    viewSeries: buildSeries(events, range, isViewEvent),
-    likeSeries: buildSeries(events, range, isLikeEvent),
+    visitorSeries: ((s, m) => (range === 'day' || !m) ? s : s.map(b => ({ ...b, count: Math.max(Number(b.count || 0), Number(m[b.date] || 0)) })))(buildSeries(visitors, range), STORE?.dailyStats?.visitors),
+    clickSeries: ((s, m) => (range === 'day' || !m) ? s : s.map(b => ({ ...b, count: Math.max(Number(b.count || 0), Number(m[b.date] || 0)) })))(buildSeries(events, range, clickPredicate), STORE?.dailyStats?.clicks),
+    viewSeries: ((s, m) => (range === 'day' || !m) ? s : s.map(b => ({ ...b, count: Math.max(Number(b.count || 0), Number(m[b.date] || 0)) })))(buildSeries(events, range, isViewEvent), STORE?.dailyStats?.views),
+    likeSeries: ((s, m) => (range === 'day' || !m) ? s : s.map(b => ({ ...b, count: Math.max(Number(b.count || 0), Number(m[b.date] || 0)) })))(buildSeries(events, range, isLikeEvent), STORE?.dailyStats?.likes),
     affiliateSeries: buildSeries(events, range, isAffiliateEvent),
-    orderSeries: buildSeries(orders, range),
+    orderSeries: ((s, m) => (range === 'day' || !m) ? s : s.map(b => ({ ...b, count: Math.max(Number(b.count || 0), Number(m[b.date] || 0)) })))(buildSeries(orders, range), STORE?.dailyStats?.orders),
     revenueSeries: buildValueSeries(paidOrders, range, (item) => {
       const info = getOrderCurrencyAndAmount(item);
       return !info.isUsdt ? info.amount : 0;
@@ -14044,7 +14044,7 @@ function renderAnalyticsTailBarChart(summary) {
 
   let raw = Array.isArray(cfg.series) ? cfg.series : [];
   const firstNz = raw.findIndex((s) => Number(s?.count || 0) > 0);
-  if (firstNz > 2 && raw.length - firstNz >= 8) raw = raw.slice(firstNz - 1);
+  if (firstNz > 0) raw = raw.slice(Math.max(0, firstNz - 1));
   if (raw.length > 20) raw = raw.slice(-20);
   if (!raw.length) raw = [{ label: 'Today', count: 0 }];
 

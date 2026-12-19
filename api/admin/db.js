@@ -131,7 +131,8 @@ export default async function handler(req, res) {
     }
 
     if (action === 'bootstrap') {
-      const [prodRes, catRes, ordRes, visRes, intEvRes, viewEvRes, setRes] = await Promise.all([
+      const sinceIso = new Date(Date.now() - 35 * 86400000).toISOString().slice(0, 10);
+      const [prodRes, catRes, ordRes, visRes, intEvRes, viewEvRes, setRes, visDailyRows, evDailyRows, ordDailyRows] = await Promise.all([
         d1RestFetch('/rest/v1/products?select=id,slug,title,price_inr,price_usd,original_price_inr,original_price_usd,rating,badge,image,images,gallery_images,status,category,display_order,created_at,updated_at,data&order=display_order.asc&limit=1000'),
         d1RestFetch('/rest/v1/categories?select=id,slug,name,image,badge,display_order,updated_at,data&order=display_order.asc&limit=500'),
         d1RestFetch('/rest/v1/orders?select=id,order_id,customer_name,customer_email,customer_phone,product_id,product_title,amount,currency,payment_method,payment_proof,utr,status,created_at,updated_at,data&order=created_at.desc&limit=500'),
@@ -139,7 +140,26 @@ export default async function handler(req, res) {
         d1RestFetch('/rest/v1/events?select=id,event_type,product_id,product_title,visitor_id,created_at,data&event_type=neq.product_view&order=created_at.desc&limit=500', { headers: { Prefer: 'count=exact' } }),
         d1RestFetch('/rest/v1/events?select=id,event_type,product_id,product_title,visitor_id,created_at,data&event_type=eq.product_view&order=created_at.desc&limit=150'),
         d1RestFetch('/rest/v1/site_settings?select=key,value,updated_at'),
+        d1All(`SELECT substr(created_at, 1, 10) AS day, COUNT(*) AS cnt FROM visitors WHERE created_at >= ? GROUP BY day ORDER BY day ASC`, [sinceIso]).catch(() => []),
+        d1All(`SELECT substr(created_at, 1, 10) AS day, event_type, COUNT(*) AS cnt FROM events WHERE created_at >= ? GROUP BY day, event_type ORDER BY day ASC`, [sinceIso]).catch(() => []),
+        d1All(`SELECT substr(created_at, 1, 10) AS day, COUNT(*) AS cnt FROM orders WHERE created_at >= ? AND LOWER(COALESCE(status, 'pending')) NOT IN ('trash', 'deleted') GROUP BY day ORDER BY day ASC`, [sinceIso]).catch(() => []),
       ]);
+
+      const dailyStats = { visitors: {}, clicks: {}, views: {}, likes: {}, orders: {} };
+      (visDailyRows || []).forEach((r) => { if (r?.day) dailyStats.visitors[r.day] = Number(r.cnt) || 0; });
+      (ordDailyRows || []).forEach((r) => { if (r?.day) dailyStats.orders[r.day] = Number(r.cnt) || 0; });
+      (evDailyRows || []).forEach((r) => {
+        if (!r?.day) return;
+        const t = String(r.event_type || '').toLowerCase();
+        const c = Number(r.cnt) || 0;
+        if (t === 'order_click' || t === 'buy_click' || t === 'checkout_click') {
+          dailyStats.clicks[r.day] = (dailyStats.clicks[r.day] || 0) + c;
+        } else if (t === 'product_view') {
+          dailyStats.views[r.day] = (dailyStats.views[r.day] || 0) + c;
+        } else if (t === 'product_like') {
+          dailyStats.likes[r.day] = (dailyStats.likes[r.day] || 0) + c;
+        }
+      });
 
       const [products, categories, orders, visitors, nonViewEvents, viewEvents, siteSettings] = await Promise.all([
         prodRes.json().catch(() => []),
@@ -166,6 +186,7 @@ export default async function handler(req, res) {
         nonViewEvents: Array.isArray(nonViewEvents) ? nonViewEvents : [],
         viewEvents: Array.isArray(viewEvents) ? viewEvents : [],
         eventsTotal,
+        dailyStats,
         siteSettings: Array.isArray(siteSettings) ? siteSettings : [],
       });
     }
