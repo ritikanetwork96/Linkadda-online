@@ -1294,7 +1294,7 @@
         const qp = new URLSearchParams(window.location.search || '');
         activeBotUser = String(qp.get('botUser') || localStorage.getItem('linkadda_source_bot_user') || sessionStorage.getItem('linkadda_source_bot_user') || '').replace(/^@/, '').trim();
       } catch (_) {}
-      const prodBot = String(prod.demoBotUsername || prod.data?.demoBotUsername || activeBotUser || gCfg.demoDefaultBot || (Array.isArray(gCfg.demoBots) ? gCfg.demoBots[0] : '') || '').replace(/^@/, '').trim();
+      const prodBot = String(activeBotUser || gCfg.demoDefaultBot || (Array.isArray(gCfg.demoBots) ? gCfg.demoBots[0] : '') || prod.demoBotUsername || prod.data?.demoBotUsername || '').replace(/^@/, '').trim();
       const botVideosArr = Array.isArray(prod.demoVideos) ? prod.demoVideos : (Array.isArray(prod.data?.demoVideos) ? prod.data.demoVideos : []);
       const urlVideosArr = String(prod.demoVideoUrl || prod.data?.demoVideoUrl || '').split(/[\r\n,]+/).map(s => s.trim()).filter(Boolean);
       const demoCount = botVideosArr.length + urlVideosArr.length;

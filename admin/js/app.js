@@ -1470,25 +1470,24 @@ function renderProductEditor(record = {}, schema = null) {
                 <small class="field-hint">If provided, customer receives this direct access link upon approval. If left empty, customer is directed to contact Admin on Telegram (@TRUSTED_BROTHER1234).</small>
               </div>
 
-              <div class="field full" style="margin-top: 10px; padding: 12px; border-radius: 12px; background: rgba(56, 189, 248, 0.06); border: 1px solid rgba(56, 189, 248, 0.25);">
+              <div class="field full" style="margin-top: 10px; padding: 14px; border-radius: 12px; background: rgba(56, 189, 248, 0.06); border: 1px solid rgba(56, 189, 248, 0.25);">
                 <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
-                  <label for="demoBotUsername" style="font-weight: 750; color: #38bdf8; margin: 0;">
-                    <i data-lucide="clapperboard"></i> Video Demo Bot &amp; Demo Videos
+                  <label for="demoVideoUrl" style="font-weight: 750; color: #38bdf8; margin: 0; display:flex; align-items:center; gap:6px;">
+                    <i data-lucide="clapperboard"></i> Demo Videos (Works on All Bots)
                   </label>
-                  ${data.id ? (() => {
-                    const gCfg = getDefaultGrowthConfig(ui.data?.growth_config || {});
-                    const fleetFirst = getKnownFleetBotsForGrowth().find(b => b && b.username)?.username || '';
-                    const uploadBot = String(data.demoBotUsername || gCfg.demoDefaultBot || gCfg.demoBots?.[0] || fleetFirst || '').replace(/^@/, '').trim();
-                    const botSavedCount = Array.isArray(data.demoVideos) ? data.demoVideos.length : 0;
-                    return `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-                      ${botSavedCount ? `<span style="font-size:11px;font-weight:750;padding:3px 8px;border-radius:999px;background:rgba(16,185,129,0.16);color:#34d399;">${botSavedCount} Bot Video(s) Saved</span>` : ''}
-                      ${uploadBot ? `<a href="https://t.me/${escapeHtml(uploadBot)}?start=adddemo_${escapeHtml(data.id)}" target="_blank" rel="noopener" class="btn btn-primary" style="padding:5px 11px;font-size:11.5px;text-decoration:none;background:linear-gradient(135deg,#0284c7,#4f46e5);">🎬 Add Demo Videos via @${escapeHtml(uploadBot)}</a>` : ''}
-                    </div>`;
-                  })() : '<span style="font-size:11px;color:var(--muted);">Save product first to upload via Bot</span>'}
+                  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                    ${(() => {
+                      const botSavedCount = Array.isArray(data.demoVideos) ? data.demoVideos.length : 0;
+                      return botSavedCount ? `<span style="font-size:11px;font-weight:750;padding:3px 8px;border-radius:999px;background:rgba(16,185,129,0.16);color:#34d399;">${botSavedCount} Bot Video(s) Saved</span>` : '';
+                    })()}
+                    <label class="btn btn-primary btn-sm" style="cursor:pointer;margin:0;background:linear-gradient(135deg,#0284c7,#4f46e5);">
+                      <i data-lucide="upload"></i> Upload Video(s)
+                      <input type="file" accept="video/*" multiple style="display:none;" onchange="window.uploadDemoVideosToInput && window.uploadDemoVideosToInput(this, 'demoVideoUrl')" />
+                    </label>
+                  </div>
                 </div>
-                <input class="input" type="text" name="demoBotUsername" id="demoBotUsername" value="${escapeHtml(data.demoBotUsername || '')}" placeholder="Demo Bot @username (Blank = same Mini App bot / Default)" style="margin-bottom:8px;" />
-                <textarea class="input" name="demoVideoUrl" id="demoVideoUrl" rows="2" placeholder="Optional: Demo Video URLs (one per line) — ya upar Bot button se directly videos bhejein">${escapeHtml(data.demoVideoUrl || '')}</textarea>
-                <small class="field-hint">Bot se bheje gaye videos kabhi expire/delete nahi hote; user ko sirf temporary protected message (3 min auto-delete) dikhta hai.</small>
+                <textarea class="input" name="demoVideoUrl" id="demoVideoUrl" rows="3" placeholder="Demo Video URLs (one per line) — upar Upload Video(s) se direct upload karein ya URL paste karein">${escapeHtml(data.demoVideoUrl || '')}</textarea>
+                <small class="field-hint">User jis bhi Telegram Bot se Mini App kholega, Watch Demo click karte hi usi bot me ye videos play honge (Copy Off + auto-delete).</small>
               </div>
             </div>
           </div>
@@ -2041,7 +2040,6 @@ function getProductEditorRecord(form) {
     specMediaCount: form.querySelector('[name="specMediaCount"]')?.value || '',
     orderLink: form.querySelector('[name="orderLink"]')?.value || '',
     channelLink: String(form.querySelector('[name="channelLink"]')?.value || '').trim(),
-    demoBotUsername: String(form.querySelector('[name="demoBotUsername"]')?.value || '').replace(/^@/, '').trim(),
     demoVideoUrl: String(form.querySelector('[name="demoVideoUrl"]')?.value || '').trim(),
     status: form.querySelector('[name="status"]')?.value || 'active',
     displayOrder: (() => {
@@ -7464,7 +7462,6 @@ function renderCatalogView(data) {
           <div class="toolbar catalog-hero-actions">
             <button class="btn btn-primary catalog-primary-action" data-action="add" data-node="products"><i data-lucide="plus"></i> Add Product</button>
             <div class="catalog-secondary-actions">
-              <button class="btn btn-ghost" type="button" onclick="window.openDemoBotManagerModal && window.openDemoBotManagerModal()" style="border-color:rgba(56,189,248,0.35);color:#38bdf8;"><i data-lucide="clapperboard"></i> Demo Bots &amp; Swap</button>
               <button class="btn btn-ghost" data-action="add" data-node="categories"><i data-lucide="tag"></i> Add Category</button>
               <button class="btn btn-ghost" data-action="goto" data-route="media"><i data-lucide="image-plus"></i> Media Library</button>
             </div>
@@ -14556,6 +14553,14 @@ function renderGrowthManagementView(rawGrowth = {}, fullData = {}) {
   const selectedBots = Array.isArray(g.flashTargetBotIds) && g.flashTargetBotIds.length ? g.flashTargetBotIds : ['all'];
   const isAllBots = selectedBots.includes('all');
 
+  const activeCouponsCount = (g.coupons || []).filter(c => c && c.active !== false).length;
+  const totalCouponUses = (g.coupons || []).reduce((acc, c) => acc + (Number(c?.usedCount) || 0), 0);
+  const demoProdsCount = allProds.filter(p => {
+    const bv = Array.isArray(p.demoVideos) ? p.demoVideos.length : (Array.isArray(p.data?.demoVideos) ? p.data.demoVideos.length : 0);
+    const uv = String(p.demoVideoUrl || p.data?.demoVideoUrl || '').trim();
+    return bv > 0 || Boolean(uv);
+  }).length;
+
   if (!_flashHistoryState.loaded && !_flashHistoryState.loading) {
     setTimeout(() => window.loadFlashDealHistory && window.loadFlashDealHistory(false), 60);
   }
@@ -14566,37 +14571,101 @@ function renderGrowthManagementView(rawGrowth = {}, fullData = {}) {
       .gr-anim-in { animation: grPanelEnter 0.34s cubic-bezier(0.22, 1, 0.36, 1) both; }
       .gr-history-card { animation: grPanelEnter 0.32s cubic-bezier(0.22, 1, 0.36, 1) both; transition: transform 0.2s ease, border-color 0.2s ease; }
       .gr-history-card:hover { transform: translateY(-2px); border-color: rgba(251, 191, 36, 0.4) !important; }
-      .gr-tab-btn { padding: 8px 16px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.04); color: var(--muted); font-weight: 750; font-size: 13px; cursor: pointer; display: inline-flex; align-items: center; gap: 7px; transition: all 0.2s ease; }
-      .gr-tab-btn.active { background: linear-gradient(135deg, rgba(244,63,94,0.22), rgba(245,158,11,0.18)); border-color: rgba(244,63,94,0.5); color: #ffffff; box-shadow: 0 4px 14px rgba(244,63,94,0.2); }
+      .gr-tab-btn { padding: 8px 16px; border-radius: 10px; border: 1px solid var(--border); background: rgba(255,255,255,0.04); color: var(--muted); font-weight: 700; font-size: 13px; cursor: pointer; display: inline-flex; align-items: center; gap: 7px; transition: all 0.2s ease; }
+      .gr-tab-btn.active { background: linear-gradient(135deg, #6366f1, #4f46e5); border-color: #6366f1; color: #ffffff; box-shadow: 0 4px 14px rgba(99,102,241,0.28); }
     </style>
-    <div style="display:flex;flex-direction:column;gap:18px;">
-      <!-- Top Header & Discount Priority Banner + Sub-Tabs -->
-      <section class="panel glass gr-anim-in" style="padding:18px;">
-        <div class="panel-head" style="margin-bottom:12px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;">
-          <div>
-            <h2 class="section-title" style="display:flex;align-items:center;gap:8px;margin:0;"><i data-lucide="flame" style="color:#f43f5e;"></i> Growth &amp; Conversion Engine</h2>
-            <p class="section-subtitle" style="margin:4px 0 0;">Flash Deals, Bundle Bar, Promo Coupons &amp; Bot Auto-Delete — sab kuch ek jagah se ON/OFF aur track karein.</p>
+    <div class="tp-dash-wrap">
+      <!-- Top Header & Sub-Tabs -->
+      <div class="tp-dash-head">
+        <div>
+          <div class="tp-breadcrumb">
+            <i data-lucide="home"></i>
+            <span>&rsaquo;</span>
+            <span>Growth &amp; Offers</span>
           </div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button type="button" class="gr-tab-btn ${_growthSubTab === 'controls' ? 'active' : ''}" onclick="window.setGrowthSubTab('controls')">
-              <i data-lucide="sliders-horizontal" style="width:15px;"></i> Controls &amp; Offers
-            </button>
-            <button type="button" class="gr-tab-btn ${_growthSubTab === 'history' ? 'active' : ''}" onclick="window.setGrowthSubTab('history')">
-              <i data-lucide="history" style="width:15px;"></i> Flash Deal History
-              <span style="font-size:11px;padding:1px 7px;border-radius:999px;background:rgba(251,191,36,0.2);color:#fbbf24;">${_flashHistoryState.items.length}</span>
-            </button>
+          <h2 class="tp-dash-title">Growth &amp; Offers Engine</h2>
+          <p class="tp-dash-sub">Flash Deals, Bundle Discounts, Promo Coupons &amp; Demo Protection — sab kuch real data ke saath.</p>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="button" class="gr-tab-btn ${_growthSubTab === 'controls' ? 'active' : ''}" onclick="window.setGrowthSubTab('controls')">
+            <i data-lucide="sliders-horizontal" style="width:15px;"></i> Controls &amp; Offers
+          </button>
+          <button type="button" class="gr-tab-btn ${_growthSubTab === 'history' ? 'active' : ''}" onclick="window.setGrowthSubTab('history')">
+            <i data-lucide="history" style="width:15px;"></i> Flash Deal History
+            <span style="font-size:11px;padding:1px 7px;border-radius:999px;background:rgba(251,191,36,0.2);color:#fbbf24;">${_flashHistoryState.items.length}</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Real Live KPI Summary Strip -->
+      <div class="tp-kpi-grid">
+        <div class="tp-kpi-card">
+          <div class="tp-kpi-top">
+            <div>
+              <div class="tp-kpi-label">Bundle Bar</div>
+              <div class="tp-kpi-val">${g.bundleEnabled ? `${g.bundle2Pct}% / ${g.bundle3Pct}%` : 'Paused'}</div>
+            </div>
+            <div class="tp-kpi-icon-box indigo"><i data-lucide="layers"></i></div>
+          </div>
+          <div class="tp-kpi-foot">
+            <span class="tp-trend-pill ${g.bundleEnabled ? 'up' : 'flat'}">${g.bundleEnabled ? 'ACTIVE' : 'OFF'}</span>
+            <span>2+ / 3+ normal packs</span>
           </div>
         </div>
 
-        <div style="padding:10px 14px;border-radius:12px;background:linear-gradient(90deg,rgba(245,158,11,0.12),rgba(99,102,241,0.10),rgba(236,72,153,0.10));border:1px solid rgba(251,191,36,0.25);font-size:12.5px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+        <div class="tp-kpi-card">
+          <div class="tp-kpi-top">
+            <div>
+              <div class="tp-kpi-label">Flash Deal</div>
+              <div class="tp-kpi-val">${g.flashEnabled ? (g.flashEndsAt > Date.now() ? `${g.flashDiscountPct}% OFF` : 'Expired') : 'Paused'}</div>
+            </div>
+            <div class="tp-kpi-icon-box rose"><i data-lucide="zap"></i></div>
+          </div>
+          <div class="tp-kpi-foot">
+            <span class="tp-trend-pill ${g.flashEnabled && g.flashEndsAt > Date.now() ? 'up' : 'flat'}">${escapeHtml(flashRemaining)}</span>
+            <span>${(g.flashProductIds || []).filter(Boolean).length} featured packs</span>
+          </div>
+        </div>
+
+        <div class="tp-kpi-card">
+          <div class="tp-kpi-top">
+            <div>
+              <div class="tp-kpi-label">Promo Coupons</div>
+              <div class="tp-kpi-val">${activeCouponsCount} Active</div>
+            </div>
+            <div class="tp-kpi-icon-box emerald"><i data-lucide="ticket"></i></div>
+          </div>
+          <div class="tp-kpi-foot">
+            <span class="tp-trend-pill ${g.couponsEnabled ? 'up' : 'flat'}">${totalCouponUses} used</span>
+            <span>Total redemptions</span>
+          </div>
+        </div>
+
+        <div class="tp-kpi-card">
+          <div class="tp-kpi-top">
+            <div>
+              <div class="tp-kpi-label">Demo Videos</div>
+              <div class="tp-kpi-val">${demoProdsCount} Packs</div>
+            </div>
+            <div class="tp-kpi-icon-box cyan"><i data-lucide="clapperboard"></i></div>
+          </div>
+          <div class="tp-kpi-foot">
+            <span class="tp-trend-pill ${g.demoEnabled ? 'up' : 'flat'}">${Math.round(g.demoAutoDeleteSeconds / 60)}m auto-del</span>
+            <span>${g.demoProtectContent ? 'Copy Protected' : 'Open'}</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="tp-card" style="padding:12px 16px;flex-direction:row;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;border-left:3px solid #fbbf24;">
+        <div style="font-size:12.5px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
           <strong style="color:#fbbf24;"><i data-lucide="shield-check" style="width:14px;vertical-align:-2px;"></i> Auto Priority Rule (No Double Loss):</strong>
           <span><strong>1. Flash Deal</strong> (no bundle/promo)</span>
-          <span style="opacity:0.5;">→</span>
-          <span><strong>2. Bundle 10%/15%</strong> (no promo)</span>
-          <span style="opacity:0.5;">→</span>
+          <span style="opacity:0.5;">&rarr;</span>
+          <span><strong>2. Bundle ${g.bundle2Pct}%/${g.bundle3Pct}%</strong> (no promo)</span>
+          <span style="opacity:0.5;">&rarr;</span>
           <span><strong>3. Promo Code</strong> (when neither is active)</span>
         </div>
-      </section>
+      </div>
 
       ${_growthSubTab === 'history' ? renderFlashDealHistoryTab() : `
         <div class="gr-anim-in" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px;">
@@ -14791,23 +14860,18 @@ function renderGrowthManagementView(rawGrowth = {}, fullData = {}) {
           </div>
         </section>
 
-        <!-- 5. VIDEO DEMO BOT POOL & 3-5 BOT SWAP -->
+        <!-- 5. WATCH DEMO & PROTECTION SETTINGS -->
         <section class="panel glass gr-anim-in" style="padding:18px;border:1px solid rgba(56,189,248,0.28);">
           <div class="panel-head" style="margin-bottom:12px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">
             <div>
-              <h3 style="margin:0;font-size:15px;display:flex;align-items:center;gap:8px;"><i data-lucide="clapperboard" style="color:#38bdf8;"></i> 5. Video Demo Bot &amp; 3–5 Bot Swap</h3>
-              <p class="section-subtitle" style="margin:4px 0 0;">Har product open karte hi Watch Demo button dikhega · Copy Off (Protected) · Auto-delete after ${Math.round(g.demoAutoDeleteSeconds / 60)} min (${g.demoAutoDeleteSeconds}s).</p>
+              <h3 style="margin:0;font-size:15px;display:flex;align-items:center;gap:8px;"><i data-lucide="clapperboard" style="color:#38bdf8;"></i> 5. Watch Demo &amp; Protection Settings</h3>
+              <p class="section-subtitle" style="margin:4px 0 0;">User jis bot se Mini App open karega usi bot me Demo Videos play honge · Copy Off · Auto-delete after ${Math.round(g.demoAutoDeleteSeconds / 60)} min (${g.demoAutoDeleteSeconds}s).</p>
             </div>
-            <button type="button" class="btn btn-primary" style="background:linear-gradient(135deg,#0284c7,#4f46e5);" onclick="window.openDemoBotManagerModal()"><i data-lucide="layers"></i> Bulk Assign &amp; Swap Bots</button>
           </div>
 
           ${renderGrowthToggleSwitch('grDemoEnabled', g.demoEnabled, 'Show Watch Demo Button on Product Detail Page', 'window.saveGrowthDemoSettings()')}
 
-          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin-bottom:12px;">
-            <div>
-              <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">Default Demo Bot (@username)</label>
-              <input type="text" id="grDemoDefaultBot" class="input" value="${escapeHtml(g.demoDefaultBot)}" placeholder="e.g. DemoBot1" />
-            </div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin-bottom:12px;">
             <div>
               <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">Auto-Delete After (Seconds, 180 = 3m)</label>
               <input type="number" id="grDemoAutoDeleteSecs" class="input" min="30" max="86400" value="${g.demoAutoDeleteSeconds}" />
@@ -14819,14 +14883,12 @@ function renderGrowthManagementView(rawGrowth = {}, fullData = {}) {
                 <span>Copy &amp; Forward OFF</span>
               </label>
             </div>
+            <div>
+              <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">Fallback Bot (Only if opened outside TG)</label>
+              <input type="text" id="grDemoDefaultBot" class="input" value="${escapeHtml(g.demoDefaultBot)}" placeholder="Optional fallback @username" />
+            </div>
           </div>
-
-          <div style="margin-bottom:12px;">
-            <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">Demo Bot Pool (3–5+ Bot Usernames, comma separated)</label>
-            <input type="text" id="grDemoBotsPool" class="input" value="${escapeHtml((g.demoBots || []).join(', '))}" placeholder="DemoBot1, DemoBot2, DemoBot3, DemoBot4" />
-            <small style="display:block;color:var(--muted);font-size:11px;margin-top:4px;">Connected Fleet Bots: ${fleetBots.map(b => '@' + escapeHtml(b.username || b.name)).join(', ') || 'None'}</small>
-          </div>
-          <button type="button" class="btn btn-primary" onclick="window.saveGrowthDemoSettings()"><i data-lucide="save"></i> Save Demo Bot Settings</button>
+          <button type="button" class="btn btn-primary" onclick="window.saveGrowthDemoSettings()"><i data-lucide="save"></i> Save Demo Settings</button>
         </section>
       `}
     </div>
@@ -15015,57 +15077,78 @@ window.openDemoBotManagerModal = function() {
   `);
 };
 
+window.uploadDemoVideosToInput = async function(inputEl, targetTextareaId) {
+  const files = Array.from(inputEl?.files || []);
+  if (!files.length) return;
+  const ta = document.getElementById(targetTextareaId);
+  const label = inputEl.closest('label');
+  const origHtml = label ? label.innerHTML : '';
+  if (label) label.style.pointerEvents = 'none';
+  try {
+    const uploadedUrls = [];
+    for (let i = 0; i < files.length; i++) {
+      showToast(`Uploading demo video ${i + 1}/${files.length}...`, 'info');
+      const res = await uploadAsset(files[i], 'demos');
+      if (res?.publicUrl) uploadedUrls.push(res.publicUrl);
+    }
+    if (ta && uploadedUrls.length) {
+      const existing = String(ta.value || '').split(/[\r\n]+/).map(s => s.trim()).filter(Boolean);
+      ta.value = [...existing, ...uploadedUrls].join('\n');
+      showToast(`✅ ${uploadedUrls.length} demo video(s) uploaded!`, 'success');
+    } else if (!uploadedUrls.length) {
+      showToast('Upload failed — check file format/size.', 'error');
+    }
+  } catch (err) {
+    showToast('Upload error: ' + (err?.message || 'failed'), 'error');
+  } finally {
+    if (label) label.style.pointerEvents = '';
+    try { inputEl.value = ''; } catch (_) {}
+  }
+};
+
 window.openProductDemoQuickModal = function(productId) {
   const prod = getItem('products', productId) || listCollection('products').find(p => String(p.id) === String(productId));
   if (!prod) { showToast('Product not found', 'error'); return; }
-  const gCfg = getDefaultGrowthConfig(ui.data?.growth_config || {});
-  const fleetFirst = getKnownFleetBotsForGrowth().find(b => b && b.username)?.username || '';
-  const curBot = String(prod.demoBotUsername || prod.data?.demoBotUsername || '').replace(/^@/, '').trim();
-  const uploadBot = String(curBot || gCfg.demoDefaultBot || gCfg.demoBots?.[0] || fleetFirst || '').replace(/^@/, '').trim();
   const botVideos = Array.isArray(prod.demoVideos) ? prod.demoVideos : (Array.isArray(prod.data?.demoVideos) ? prod.data.demoVideos : []);
   const urlVal = String(prod.demoVideoUrl || prod.data?.demoVideoUrl || '').trim();
+  const urlList = urlVal.split(/[\r\n,]+/).map(s => s.trim()).filter(Boolean);
 
   openModal(`
-    <div style="max-width:560px;width:100%;margin:0 auto;">
+    <div style="max-width:580px;width:100%;margin:0 auto;">
       <div class="panel-head" style="margin-bottom:14px;">
         <div>
           <h2 class="section-title" style="margin:0;display:flex;align-items:center;gap:8px;"><i data-lucide="clapperboard" style="color:#38bdf8;"></i> Demo Videos: ${escapeHtml(prod.title || prod.name || prod.id)}</h2>
-          <p class="section-subtitle" style="margin:4px 0 0;">Bot me video bhejein ya URLs add karein — videos permanent rahenge, user chat msg 3 min me delete hoga.</p>
+          <p class="section-subtitle" style="margin:4px 0 0;">Yahan upload kiye videos har bot me chalenge — user jis bot se Mini App kholega usi bot me video play hoga.</p>
         </div>
         <button class="btn btn-ghost" data-close-modal type="button"><i data-lucide="x"></i></button>
       </div>
 
-      ${uploadBot ? `
-        <a href="https://t.me/${escapeHtml(uploadBot)}?start=adddemo_${escapeHtml(prod.id)}" target="_blank" rel="noopener" class="btn btn-primary" style="width:100%;justify-content:center;padding:11px 16px;margin-bottom:14px;text-decoration:none;background:linear-gradient(135deg,#0284c7,#4f46e5);">
-          <i data-lucide="send"></i> 🎬 Add / Forward Demo Videos via @${escapeHtml(uploadBot)}
-        </a>
-      ` : `<div style="padding:10px 12px;border-radius:10px;background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.3);color:#fbbf24;font-size:12px;margin-bottom:12px;">Tip: Growth &amp; Offers me Demo Bot ya Telegram Bot connect karein taaki 1-click Bot upload chale.</div>`}
+      <label class="btn btn-primary" style="width:100%;justify-content:center;padding:12px 16px;margin-bottom:14px;cursor:pointer;background:linear-gradient(135deg,#0284c7,#4f46e5);">
+        <i data-lucide="upload"></i> 📤 Upload Demo Video(s) (Works on All Bots)
+        <input type="file" accept="video/*" multiple style="display:none;" onchange="window.uploadDemoVideosToInput(this, 'qdDemoUrls')" />
+      </label>
 
       ${botVideos.length ? `
         <div style="margin-bottom:14px;">
           <div style="font-size:11.5px;font-weight:800;color:#34d399;margin-bottom:6px;text-transform:uppercase;">Bot Saved Videos (${botVideos.length})</div>
-          <div style="display:flex;flex-direction:column;gap:6px;max-height:160px;overflow-y:auto;">
+          <div style="display:flex;flex-direction:column;gap:6px;max-height:140px;overflow-y:auto;">
             ${botVideos.map((v, i) => `
               <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 10px;border-radius:9px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);font-size:12px;">
                 <span>🎬 Video #${i + 1} ${v.botUsername ? `<small style="color:#38bdf8;">(@${escapeHtml(v.botUsername)})</small>` : ''}</span>
-                <button type="button" class="btn btn-danger" style="padding:3px 8px;font-size:11px;" onclick="window.removeSingleBotDemoVideo('${escapeHtml(prod.id)}', ${i})">Remove</button>
+                <button type="button" class="btn btn-danger btn-xs" onclick="window.removeSingleBotDemoVideo('${escapeHtml(prod.id)}', ${i})">Remove</button>
               </div>
             `).join('')}
           </div>
         </div>
       ` : ''}
 
-      <div style="margin-bottom:12px;">
-        <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">Assigned Demo Bot (@username, optional)</label>
-        <input type="text" id="qdDemoBot" class="input" value="${escapeHtml(curBot)}" placeholder="Blank = same Mini App Bot / Default" />
-      </div>
       <div style="margin-bottom:14px;">
-        <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">Demo Video URLs (Optional, 1 per line)</label>
-        <textarea id="qdDemoUrls" class="input" rows="3" placeholder="https://.../demo1.mp4">${escapeHtml(urlVal)}</textarea>
+        <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">Demo Video URLs (${urlList.length} added — 1 URL per line)</label>
+        <textarea id="qdDemoUrls" class="input" rows="4" placeholder="https://.../demo1.mp4">${escapeHtml(urlVal)}</textarea>
       </div>
       <div style="display:flex;gap:8px;justify-content:flex-end;">
         <button type="button" class="btn btn-ghost" data-close-modal onclick="closeModal()">Close</button>
-        <button type="button" class="btn btn-primary" onclick="window.saveProductDemoQuickModal('${escapeHtml(prod.id)}')">Save Demo Settings</button>
+        <button type="button" class="btn btn-primary" onclick="window.saveProductDemoQuickModal('${escapeHtml(prod.id)}')">Save Demo Videos</button>
       </div>
     </div>
   `);
@@ -15082,10 +15165,9 @@ window.removeSingleBotDemoVideo = async function(productId, idx) {
 };
 
 window.saveProductDemoQuickModal = async function(productId) {
-  const botVal = String(document.getElementById('qdDemoBot')?.value || '').replace(/^@/, '').trim();
   const urlVal = String(document.getElementById('qdDemoUrls')?.value || '').trim();
-  await updateRecord('products', productId, { demoBotUsername: botVal, demoVideoUrl: urlVal });
-  showToast('Product demo settings saved!', 'success');
+  await updateRecord('products', productId, { demoBotUsername: '', demoVideoUrl: urlVal });
+  showToast('Demo videos saved!', 'success');
   closeModal();
   renderView(ui.data || {});
 };
