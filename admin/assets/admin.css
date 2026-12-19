@@ -15401,3 +15401,123 @@ body[data-theme="light"] {
     grid-template-columns: 1fr;
   }
 }
+
+/* ━━ LIGHT MODE COMPREHENSIVE POLISH (TAILPANEL / TAILADMIN CRISP WHITE) ━━ */
+[data-theme="light"] body,
+[data-theme="light"] .admin-shell,
+[data-theme="light"] .main {
+  background: #f1f5f9 !important;
+  color: #0f172a !important;
+}
+
+[data-theme="light"] .topbar {
+  background: rgba(255, 255, 255, 0.92) !important;
+  border-bottom: 1px solid #e2e8f0 !important;
+  backdrop-filter: blur(12px) !important;
+}
+
+[data-theme="light"] .sidebar {
+  background: #ffffff !important;
+  border-right: 1px solid #e2e8f0 !important;
+}
+
+[data-theme="light"] .panel,
+[data-theme="light"] .card,
+[data-theme="light"] .page section,
+[data-theme="light"] .tp-card,
+[data-theme="light"] .tp-kpi-card {
+  background: #ffffff !important;
+  border: 1px solid #e2e8f0 !important;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05), 0 6px 18px rgba(15, 23, 42, 0.04) !important;
+  color: #0f172a !important;
+}
+
+[data-theme="light"] .glass,
+[data-theme="light"] .al-row-card,
+[data-theme="light"] .compact-stat {
+  background: #ffffff !important;
+  border: 1px solid #e2e8f0 !important;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04) !important;
+  color: #0f172a !important;
+}
+
+[data-theme="light"] div[style*="rgba(255,255,255,0.03)"],
+[data-theme="light"] div[style*="rgba(255, 255, 255, 0.03)"],
+[data-theme="light"] div[style*="rgba(255,255,255,0.04)"],
+[data-theme="light"] div[style*="rgba(255, 255, 255, 0.04)"] {
+  background: #f8fafc !important;
+  border-color: #e2e8f0 !important;
+  color: #0f172a !important;
+}
+
+[data-theme="light"] .tp-kpi-icon-box.emerald { background: #dcfce7 !important; color: #059669 !important; }
+[data-theme="light"] .tp-kpi-icon-box.cyan    { background: #e0f2fe !important; color: #0284c7 !important; }
+[data-theme="light"] .tp-kpi-icon-box.rose    { background: #ffe4e6 !important; color: #e11d48 !important; }
+[data-theme="light"] .tp-kpi-icon-box.indigo  { background: #eef2ff !important; color: #4f46e5 !important; }
+
+[data-theme="light"] .tp-trend-pill.up   { background: #dcfce7 !important; color: #047857 !important; }
+[data-theme="light"] .tp-trend-pill.down { background: #fee2e2 !important; color: #b91c1c !important; }
+[data-theme="light"] .tp-trend-pill.flat { background: #f1f5f9 !important; color: #475569 !important; }
+
+[data-theme="light"] .btn-ghost,
+[data-theme="light"] .icon-btn {
+  background: #ffffff !important;
+  border: 1px solid #cbd5e1 !important;
+  color: #1e293b !important;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04) !important;
+}
+
+[data-theme="light"] .btn-ghost:hover,
+[data-theme="light"] .icon-btn:hover {
+  background: #f8fafc !important;
+  border-color: #6366f1 !important;
+  color: #4f46e5 !important;
+}
+
+[data-theme="light"] .al-filter-btn {
+  background: #ffffff !important;
+  border: 1px solid #cbd5e1 !important;
+  color: #475569 !important;
+}
+
+[data-theme="light"] .al-filter-btn.active {
+  background: linear-gradient(135deg, #6366f1, #4f46e5) !important;
+  border-color: #4f46e5 !important;
+  color: #ffffff !important;
+}
+
+[data-theme="light"] .tp-card button[data-action="set-dashboard-metric"],
+[data-theme="light"] .tp-card button[data-action="set-analytics-traffic-tab"] {
+  color: #475569 !important;
+}
+
+[data-theme="light"] .tp-card button[data-action="set-dashboard-metric"][style*="rgba(99,102,241,0.18)"],
+[data-theme="light"] .tp-card button[data-action="set-analytics-traffic-tab"][style*="rgba(70,95,255,0.18)"] {
+  background: #4f46e5 !important;
+  border-color: #4f46e5 !important;
+  color: #ffffff !important;
+}
+
+[data-theme="light"] .order-id-badge {
+  background: #eef2ff !important;
+  border-color: #c7d2fe !important;
+  color: #4338ca !important;
+}
+
+[data-theme="light"] .chip,
+[data-theme="light"] .badge {
+  background: #eef2ff !important;
+  border-color: #c7d2fe !important;
+  color: #4338ca !important;
+}
+
+[data-theme="light"] .apex-goal-track {
+  background: #e2e8f0 !important;
+}
+
+[data-theme="light"] .modal-card,
+[data-theme="light"] .modal-dialog {
+  background: #ffffff !important;
+  color: #0f172a !important;
+  border: 1px solid #cbd5e1 !important;
+}
