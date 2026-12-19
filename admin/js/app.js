@@ -6756,6 +6756,162 @@ function renderCollectionInner(node, schema, data) {
   `;
 }
 
+function renderApexSparkline(series = [], stroke = '#10b981', idSuffix = 'sp') {
+  const vals = (Array.isArray(series) ? series : []).map((s) => Number(s?.count ?? s ?? 0));
+  const pts = vals.length >= 2 ? vals : [0, 1, 0.6, 1.4, 1.1, 2];
+  const max = Math.max(1, ...pts);
+  const min = Math.min(0, ...pts);
+  const span = Math.max(1, max - min);
+  const W = 220;
+  const H = 30;
+  const coords = pts.map((v, i) => {
+    const x = (i / (pts.length - 1)) * W;
+    const y = H - 3 - ((v - min) / span) * (H - 6);
+    return [x, y];
+  });
+  const lineD = coords.map((p, i) => `${i === 0 ? 'M' : 'L'}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ');
+  const areaD = `${lineD} L${W},${H} L0,${H} Z`;
+  const gradId = `apexSp_${idSuffix}_${Math.abs(stroke.split('').reduce((a, c) => a + c.charCodeAt(0), 0))}`;
+  return `
+    <svg class="tp-kpi-spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">
+      <defs>
+        <linearGradient id="${gradId}" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="${stroke}" stop-opacity="0.26" />
+          <stop offset="100%" stop-color="${stroke}" stop-opacity="0.0" />
+        </linearGradient>
+      </defs>
+      <path d="${areaD}" fill="url(#${gradId})" />
+      <path d="${lineD}" fill="none" stroke="${stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+    </svg>
+  `;
+}
+
+function renderBotTrafficDonutCard(summary) {
+  const visitors = listCollection('visitors') || [];
+  const counts = new Map();
+  visitors.forEach((v) => {
+    if (!v) return;
+    const d = v.data || {};
+    const rawBot = String(v.botUsername || d.botUsername || v.source_bot_username || d.sourceBotUsername || '').replace(/^@/, '').trim();
+    const label = rawBot ? `@${rawBot}` : 'Mini App Direct';
+    counts.set(label, (counts.get(label) || 0) + 1);
+  });
+  const sorted = Array.from(counts.entries()).sort((a, b) => b[1] - a[1]);
+  const top = sorted.slice(0, 4);
+  if (sorted.length > 4) {
+    const rest = sorted.slice(4).reduce((acc, x) => acc + x[1], 0);
+    top.push(['Other Bots', rest]);
+  }
+  const sampleTotal = Math.max(1, top.reduce((s, x) => s + x[1], 0));
+  const palette = ['#10b981', '#06b6d4', '#3b82f6', '#a855f7', '#f59e0b'];
+  const r = 42;
+  const C = 2 * Math.PI * r;
+  let offset = 0;
+  const segments = (top.length ? top : [['Mini App', 1]]).map(([name, cnt], idx) => {
+    const pct = (cnt / sampleTotal) * 100;
+    const dash = (pct / 100) * C;
+    const seg = `<circle cx="56" cy="56" r="${r}" fill="none" stroke="${palette[idx % palette.length]}" stroke-width="14" stroke-dasharray="${dash.toFixed(2)} ${(C - dash).toFixed(2)}" stroke-dashoffset="${(-offset).toFixed(2)}" transform="rotate(-90 56 56)" />`;
+    offset += dash;
+    return { name, cnt, pct: Math.round(pct), color: palette[idx % palette.length], seg };
+  });
+
+  return `
+    <div class="tp-card">
+      <div class="tp-card-head">
+        <div>
+          <h3 class="tp-card-title">Bot Traffic Sources</h3>
+          <p class="section-subtitle" style="margin:2px 0 0;">Where your Mini App visitors come from</p>
+        </div>
+        <span class="chip" style="font-size:11px;">🤖 ${top.length || 1} source(s)</span>
+      </div>
+      <div class="apex-donut-wrap">
+        <div style="position:relative;width:112px;height:112px;flex-shrink:0;">
+          <svg viewBox="0 0 112 112" style="width:112px;height:112px;display:block;">
+            <circle cx="56" cy="56" r="${r}" fill="none" stroke="rgba(148,163,184,0.14)" stroke-width="14" />
+            ${segments.map(s => s.seg).join('')}
+          </svg>
+          <div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none;">
+            <strong style="font-size:15px;font-weight:800;color:var(--text);font-variant-numeric:tabular-nums;">${formatNumber(summary.visitors)}</strong>
+            <span style="font-size:10px;color:var(--muted);">Visits</span>
+          </div>
+        </div>
+        <div class="apex-donut-legend">
+          ${segments.map(s => `
+            <div class="apex-legend-row">
+              <span style="display:inline-flex;align-items:center;gap:7px;color:var(--text);font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
+                <span style="width:8px;height:8px;border-radius:50%;background:${s.color};flex-shrink:0;"></span>
+                ${escapeHtml(s.name)}
+              </span>
+              <strong style="color:var(--text);font-variant-numeric:tabular-nums;">${s.pct}%</strong>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderMonthlyGoalsCard(summary) {
+  const rev = Number(summary.revenueINR || 0);
+  const revTarget = rev > 100000 ? Math.ceil(rev / 50000) * 50000 + 50000 : (rev > 25000 ? 100000 : 50000);
+  const revPct = Math.min(100, Math.round((rev / Math.max(1, revTarget)) * 100));
+
+  const ords = Number(summary.orders || 0);
+  const ordTarget = ords > 100 ? Math.ceil(ords / 50) * 50 + 50 : 100;
+  const ordPct = Math.min(100, Math.round((ords / Math.max(1, ordTarget)) * 100));
+
+  const clk = Number(summary.clicks || 0);
+  const clkTarget = clk > 500 ? Math.ceil(clk / 250) * 250 + 250 : 500;
+  const clkPct = Math.min(100, Math.round((clk / Math.max(1, clkTarget)) * 100));
+
+  return `
+    <div class="tp-card">
+      <div class="tp-card-head">
+        <div>
+          <h3 class="tp-card-title">Store Milestones &amp; Goals</h3>
+          <p class="section-subtitle" style="margin:2px 0 0;">Track progress toward your revenue &amp; order targets</p>
+        </div>
+        <span class="chip" style="font-size:11px;color:#10b981;border-color:rgba(16,185,129,0.3);background:rgba(16,185,129,0.12);">Live Progress</span>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:14px;">
+        <div>
+          <div style="display:flex;justify-content:space-between;font-size:12.5px;font-weight:700;">
+            <span>Approved Revenue</span>
+            <span style="color:#10b981;font-variant-numeric:tabular-nums;">${revPct}%</span>
+          </div>
+          <div class="apex-goal-track"><div class="apex-goal-fill" style="width:${revPct}%;background:linear-gradient(90deg,#10b981,#34d399);"></div></div>
+          <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--muted);margin-top:4px;font-variant-numeric:tabular-nums;">
+            <span>₹${formatNumber(rev)}</span>
+            <span>Target: ₹${formatNumber(revTarget)}</span>
+          </div>
+        </div>
+        <div>
+          <div style="display:flex;justify-content:space-between;font-size:12.5px;font-weight:700;">
+            <span>Total Orders</span>
+            <span style="color:#818cf8;font-variant-numeric:tabular-nums;">${ordPct}%</span>
+          </div>
+          <div class="apex-goal-track"><div class="apex-goal-fill" style="width:${ordPct}%;background:linear-gradient(90deg,#6366f1,#818cf8);"></div></div>
+          <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--muted);margin-top:4px;font-variant-numeric:tabular-nums;">
+            <span>${formatNumber(ords)} orders</span>
+            <span>Target: ${formatNumber(ordTarget)}</span>
+          </div>
+        </div>
+        <div>
+          <div style="display:flex;justify-content:space-between;font-size:12.5px;font-weight:700;">
+            <span>Order Clicks</span>
+            <span style="color:#38bdf8;font-variant-numeric:tabular-nums;">${clkPct}%</span>
+          </div>
+          <div class="apex-goal-track"><div class="apex-goal-fill" style="width:${clkPct}%;background:linear-gradient(90deg,#0284c7,#38bdf8);"></div></div>
+          <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--muted);margin-top:4px;font-variant-numeric:tabular-nums;">
+            <span>${formatNumber(clk)} clicks</span>
+            <span>Target: ${formatNumber(clkTarget)}</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
 function renderClicksVsOrdersChart(summary) {
   const clickSeries = Array.isArray(summary?.clickSeries) ? summary.clickSeries : [];
   const orderSeries = Array.isArray(summary?.orderSeries) ? summary.orderSeries : [];
@@ -6888,6 +7044,7 @@ function renderDashboard(data) {
             ${renderTpTrendBadge(summary.range === 'all' ? null : summary.revenueTrend, `${summary.allPaidOrdersCount || 0} approved`)}
             <span>${escapeHtml(rangeSub)}</span>
           </div>
+          ${renderApexSparkline(summary.revenueSeries, '#10b981', 'rev')}
         </div>
 
         <div class="tp-kpi-card" data-action="open-notifications" style="cursor:pointer;">
@@ -6902,6 +7059,7 @@ function renderDashboard(data) {
             ${renderTpTrendBadge(summary.range === 'all' ? null : summary.visitorsTrend, `${summary.totals.todaysVisitors || 0} today`)}
             <span>${escapeHtml(rangeSub)}</span>
           </div>
+          ${renderApexSparkline(summary.visitorSeries, '#06b6d4', 'vis')}
         </div>
 
         <div class="tp-kpi-card" data-action="goto" data-route="orders" style="cursor:pointer;">
@@ -6916,6 +7074,7 @@ function renderDashboard(data) {
             ${renderTpTrendBadge(summary.range === 'all' ? null : summary.ordersTrend, `${summary.totals.todaysOrders || 0} today`)}
             <span>${escapeHtml(rangeSub)}</span>
           </div>
+          ${renderApexSparkline(summary.orderSeries, '#f43f5e', 'ord')}
         </div>
 
         <div class="tp-kpi-card" data-action="goto" data-route="analytics" style="cursor:pointer;">
@@ -6930,6 +7089,7 @@ function renderDashboard(data) {
             ${renderTpTrendBadge(summary.range === 'all' ? null : summary.clicksTrend, `${formatNumber(summary.clicks)} clicks`)}
             <span>${formatNumber(summary.clicks)} order clicks</span>
           </div>
+          ${renderApexSparkline(summary.clickSeries, '#6366f1', 'clk')}
         </div>
       </div>
 
@@ -6937,6 +7097,12 @@ function renderDashboard(data) {
       <div class="tp-charts-grid">
         ${renderTrafficChart(summary)}
         ${renderClicksVsOrdersChart(summary)}
+      </div>
+
+      <!-- Row 2b: Apex Bot Traffic Donut & Store Milestones -->
+      <div class="apex-insights-grid">
+        ${renderBotTrafficDonutCard(summary)}
+        ${renderMonthlyGoalsCard(summary)}
       </div>
 
       <!-- Row 3: Recent Orders & Top Products -->
