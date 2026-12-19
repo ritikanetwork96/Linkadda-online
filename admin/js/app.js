@@ -6756,257 +6756,266 @@ function renderCollectionInner(node, schema, data) {
   `;
 }
 
+function renderClicksVsOrdersChart(summary) {
+  const clickSeries = Array.isArray(summary?.clickSeries) ? summary.clickSeries : [];
+  const orderSeries = Array.isArray(summary?.orderSeries) ? summary.orderSeries : [];
+  const buckets = clickSeries.length ? clickSeries : orderSeries;
+  const maxVal = Math.max(1, ...buckets.map((_, i) => Math.max(Number(clickSeries[i]?.count || 0), Number(orderSeries[i]?.count || 0))));
+
+  const W = 540;
+  const H = 220;
+  const pL = 36;
+  const pR = 12;
+  const pT = 14;
+  const pB = 28;
+  const innerW = W - pL - pR;
+  const innerH = H - pT - pB;
+  const n = Math.max(1, buckets.length);
+  const slotW = innerW / n;
+  const barW = Math.max(6, Math.min(18, slotW * 0.34));
+
+  const gridLines = [0, 0.25, 0.5, 0.75, 1].map((r) => {
+    const y = pT + innerH * (1 - r);
+    const val = Math.round(maxVal * r);
+    return `
+      <line x1="${pL}" y1="${y.toFixed(1)}" x2="${W - pR}" y2="${y.toFixed(1)}" stroke="rgba(148,163,184,0.16)" stroke-dasharray="3 3" />
+      <text x="${pL - 6}" y="${(y + 3.5).toFixed(1)}" text-anchor="end" font-size="10" fill="#94a3b8">${val}</text>
+    `;
+  }).join('');
+
+  const bars = buckets.map((b, i) => {
+    const cVal = Number(clickSeries[i]?.count || 0);
+    const oVal = Number(orderSeries[i]?.count || 0);
+    const cx = pL + slotW * i + slotW / 2;
+    const cH = Math.max(cVal > 0 ? 4 : 2, (cVal / maxVal) * innerH);
+    const oH = Math.max(oVal > 0 ? 4 : 2, (oVal / maxVal) * innerH);
+    const label = String(b?.label || b?.date || '').slice(-5);
+    const showLabel = n <= 10 || i % Math.ceil(n / 8) === 0 || i === n - 1;
+    return `
+      <rect x="${(cx - barW - 1.5).toFixed(1)}" y="${(pT + innerH - cH).toFixed(1)}" width="${barW.toFixed(1)}" height="${cH.toFixed(1)}" rx="4" fill="#3b82f6">
+        <title>${escapeHtml(label)} · Clicks: ${cVal}</title>
+      </rect>
+      <rect x="${(cx + 1.5).toFixed(1)}" y="${(pT + innerH - oH).toFixed(1)}" width="${barW.toFixed(1)}" height="${oH.toFixed(1)}" rx="4" fill="#64748b" opacity="0.85">
+        <title>${escapeHtml(label)} · Orders: ${oVal}</title>
+      </rect>
+      ${showLabel ? `<text x="${cx.toFixed(1)}" y="${H - 8}" text-anchor="middle" font-size="10" fill="#94a3b8">${escapeHtml(label)}</text>` : ''}
+    `;
+  }).join('');
+
+  return `
+    <div class="tp-card">
+      <div class="tp-card-head">
+        <div>
+          <h3 class="tp-card-title">Clicks vs Orders</h3>
+          <p class="section-subtitle" style="margin:2px 0 0;">Order intent vs completed orders</p>
+        </div>
+        <div style="display:flex;align-items:center;gap:12px;font-size:11.5px;color:var(--muted);">
+          <span style="display:inline-flex;align-items:center;gap:5px;"><span style="width:9px;height:9px;border-radius:3px;background:#3b82f6;display:inline-block;"></span>Clicks</span>
+          <span style="display:inline-flex;align-items:center;gap:5px;"><span style="width:9px;height:9px;border-radius:3px;background:#64748b;display:inline-block;"></span>Orders</span>
+        </div>
+      </div>
+      <div style="width:100%;overflow:hidden;">
+        <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block;">
+          ${gridLines}
+          ${bars}
+        </svg>
+      </div>
+    </div>
+  `;
+}
+
+function renderTpTrendBadge(trend, fallbackText = '') {
+  if (trend === null || trend === undefined || Number.isNaN(Number(trend))) {
+    return fallbackText ? `<span class="tp-trend-pill flat">${escapeHtml(fallbackText)}</span>` : '';
+  }
+  const n = Number(trend);
+  const cls = n > 0 ? 'up' : (n < 0 ? 'down' : 'flat');
+  const arrow = n > 0 ? '↗' : (n < 0 ? '↘' : '→');
+  return `<span class="tp-trend-pill ${cls}">${arrow} ${Math.abs(n).toFixed(1)}%</span>`;
+}
+
 function renderDashboard(data) {
   const summary = summarizeDashboard();
   const activity = recentActivity(5);
-  const orders = recentOrders(6);
+  const orders = recentOrders(8);
   const topProducts = buildTopProducts(summary);
+
+  const allOrdersList = (typeof listCollection === 'function' ? listCollection('orders') : orders) || [];
+  const activeRecentOrders = allOrdersList
+    .filter((o) => {
+      const st = String(o?.status || o?.orderStatus || o?.paymentStatus || '').toLowerCase();
+      return st !== 'trash' && st !== 'deleted';
+    })
+    .slice(0, 5);
+
+  const convPct = summary.clicks > 0 ? ((summary.orders / summary.clicks) * 100).toFixed(1) : '0.0';
+  const rangeSub = summary.range === 'all'
+    ? 'all-time total'
+    : (summary.range === 'day' ? 'vs previous 24h' : (summary.range === 'week' ? 'vs last 7 days' : 'vs last 30 days'));
+
   return `
-    <div class="page active">
-      <section class="dashboard-hero">
-        <div class="dashboard-hero-copy panel glass">
-          <div class="panel-head dashboard-header">
+    <div class="page active tp-dash-wrap">
+      <!-- Top Breadcrumb & Header -->
+      <div class="tp-dash-head">
+        <div>
+          <div class="tp-breadcrumb">
+            <i data-lucide="home"></i>
+            <span>&rsaquo;</span>
+            <span>Dashboard</span>
+          </div>
+          <h2 class="tp-dash-title">Dashboard Overview</h2>
+          <p class="tp-dash-sub">Welcome back! Here's what's happening with your store today.</p>
+        </div>
+        <div class="toolbar hero-actions" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          ${renderRangeSwitch()}
+          <button class="btn btn-ghost" data-action="refresh" type="button"><i data-lucide="refresh-cw"></i> Refresh</button>
+          <button class="btn btn-primary" data-action="goto" data-route="products" type="button"><i data-lucide="plus"></i> Add Product</button>
+        </div>
+      </div>
+
+      <!-- Row 1: 4 Crisp TailPanel KPI Cards -->
+      <div class="tp-kpi-grid">
+        <div class="tp-kpi-card" data-action="goto" data-route="orders" style="cursor:pointer;">
+          <div class="tp-kpi-top">
             <div>
-              <h2 class="section-title">Dashboard</h2>
-              <p class="section-subtitle">Real-time overview of your store</p>
+              <div class="tp-kpi-label">Total Revenue</div>
+              <div class="tp-kpi-val">₹${formatNumber(summary.revenueINR)}</div>
+              ${summary.revenueUSDT ? `<div style="font-size:12px;font-weight:700;color:#10b981;margin-top:2px;">+$${formatNumber(summary.revenueUSDT)} USDT</div>` : ''}
             </div>
-            <div class="toolbar hero-actions">
-              ${renderRangeSwitch()}
-              <button class="btn btn-ghost" data-action="refresh" type="button"><i data-lucide="refresh-cw"></i> Refresh</button>
-              <button class="btn btn-primary" data-action="goto" data-route="products" type="button"><i data-lucide="plus"></i> Add Product</button>
-            </div>
+            <div class="tp-kpi-icon-box emerald"><i data-lucide="dollar-sign"></i></div>
           </div>
-          <div class="dashboard-kpi-grid">
-            ${renderKpiCard({
-              label: 'Visitors',
-              value: formatNumber(summary.visitors),
-              change: summary.range === 'all' ? null : summary.visitorsTrend,
-              note: summary.range === 'all'
-                ? `All-time store traffic · ${summary.totals.todaysVisitors || 0} today`
-                : `${summary.range === 'day' ? 'Last 24 Hours' : summary.range === 'week' ? 'Last 7 Days' : 'Last 30 Days'} · ${formatNumber(summary.totals.visitors)} all-time`,
-              icon: 'users',
-              series: summary.visitorSeries,
-              tone: 'primary',
-            })}
-            ${renderKpiCard({
-              label: 'Order Clicks',
-              value: formatNumber(summary.clicks),
-              change: summary.range === 'all' ? null : summary.clicksTrend,
-              note: summary.range === 'all'
-                ? `All-time store clicks · ${summary.totals.todaysClicks || 0} today`
-                : `${summary.range === 'day' ? 'Last 24 Hours' : summary.range === 'week' ? 'Last 7 Days' : 'Last 30 Days'} · ${formatNumber(summary.totals.clicks)} all-time`,
-              icon: 'mouse-pointer-click',
-              series: summary.clickSeries,
-              tone: 'secondary',
-            })}
-            ${renderKpiCard({
-              label: 'Orders',
-              value: formatNumber(summary.orders),
-              change: summary.range === 'all' ? null : summary.ordersTrend,
-              note: summary.range === 'all'
-                ? `All customer orders · ${summary.totals.todaysOrders || 0} today`
-                : `${summary.range === 'day' ? 'Last 24 Hours' : summary.range === 'week' ? 'Last 7 Days' : 'Last 30 Days'} · ${formatNumber(summary.totals.orders)} all-time`,
-              icon: 'receipt-text',
-              series: summary.orderSeries,
-              tone: 'success',
-            })}
-            ${renderKpiCard({
-              label: 'Revenue',
-              value: formatNumber(summary.revenueINR),
-              change: summary.range === 'all' ? null : summary.revenueTrend,
-              note: summary.range === 'all'
-                ? `Approved orders only · ${summary.allPaidOrdersCount || 0} verified`
-                : `${summary.range === 'day' ? 'Last 24 Hours' : summary.range === 'week' ? 'Last 7 Days' : 'Last 30 Days'} · ${summary.paidOrdersCount || 0} approved`,
-              icon: 'banknote',
-              series: summary.revenueSeries,
-              tone: 'accent',
-              valuePrefix: '₹',
-              rawValueHtml: `
-                <div class="revenue-kpi-split" style="display: flex; flex-direction: column; gap: 4px; width: 100%;">
-                  <div style="display: flex; align-items: baseline; justify-content: space-between; gap: 8px;">
-                    <span style="font-size: 1.7rem; font-weight: 800; color: #ffffff; letter-spacing: -0.02em;">₹${formatNumber(summary.revenueINR)}</span>
-                    <span style="font-size: 10px; font-weight: 700; color: #818cf8; background: rgba(99,102,241,0.15); border: 1px solid rgba(99,102,241,0.3); padding: 2px 7px; border-radius: 6px; letter-spacing: 0.05em;">INR</span>
-                  </div>
-                  <div style="display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding-top: 4px; border-top: 1px dashed rgba(255,255,255,0.08);">
-                    <span style="font-size: 1.15rem; font-weight: 750; color: #34d399; letter-spacing: -0.01em;">$${summary.revenueUSDT ? formatNumber(summary.revenueUSDT) : '0.00'}</span>
-                    <span style="font-size: 10px; font-weight: 700; color: #34d399; background: rgba(16,185,129,0.15); border: 1px solid rgba(16,185,129,0.3); padding: 2px 7px; border-radius: 6px; letter-spacing: 0.05em;">USDT</span>
-                  </div>
-                </div>
-              `,
-            })}
-          </div>
-          <div class="dashboard-secondary-grid" style="grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)) !important;">
-            ${renderCompactStatCard('Products', summary.totals.products, 'Live product records', 'package', 'primary')}
-            ${renderCompactStatCard('Categories', summary.totals.categories, 'Live category records', 'layers-3', 'secondary')}
-            ${renderCompactStatCard('Product Views', summary.totalViews, 'Catalog views 👁️', 'eye', 'purple')}
-            <div onclick="window.openLikedHiddenPage && window.openLikedHiddenPage('liked')" style="cursor: pointer;" title="Click to view Liked Packs">${renderCompactStatCard('Total Likes', summary.totalLikes, `❤️ ${summary.todaysLikes || (typeof stats === 'function' ? stats().todaysLikes : 0) || 0} today · Live likes`, 'heart', 'accent')}</div>
-            ${renderCompactStatCard('Affiliate Clicks', summary.affiliateClicks, 'External & Bot clicks', 'send', 'success')}
-            <div onclick="window.openLikedHiddenPage && window.openLikedHiddenPage('hidden')" style="cursor: pointer;" title="Click to view Hidden Packs">${renderCompactStatCard('Hidden Products', summary.hiddenProductsCount, `${summary.visitorHiddenCount} visitor hides`, 'eye-off', 'secondary')}</div>
+          <div class="tp-kpi-foot">
+            ${renderTpTrendBadge(summary.range === 'all' ? null : summary.revenueTrend, `${summary.allPaidOrdersCount || 0} approved`)}
+            <span>${escapeHtml(rangeSub)}</span>
           </div>
         </div>
 
-        <div class="dashboard-hero-side panel glass">
-          <div class="panel-head">
+        <div class="tp-kpi-card" data-action="open-notifications" style="cursor:pointer;">
+          <div class="tp-kpi-top">
             <div>
-              <h3>Live Activity</h3>
-              <p class="section-subtitle">Latest meaningful events from the store</p>
+              <div class="tp-kpi-label">Active Visitors</div>
+              <div class="tp-kpi-val">${formatNumber(summary.visitors)}</div>
             </div>
-            <button class="btn btn-ghost" type="button" data-action="open-notifications"><i data-lucide="external-link"></i> View all</button>
+            <div class="tp-kpi-icon-box cyan"><i data-lucide="users"></i></div>
           </div>
-          <div class="timeline-list activity-list">
-            ${activity.length ? activity.map((item) => {
-              const actorLabel = item.userHandle ? `@${item.userHandle}` : (item.userName || (item.tgUserId ? `TG #${item.tgUserId}` : (item.visitorId ? `Guest #${item.visitorId.slice(-6)}` : 'Visitor')));
-              const srcTag = (item.source === 'mini_app' || item.tgUserId) ? '📱 Mini App' : '🌐 Web';
-              return `
-              <div class="activity-row" style="cursor:pointer;" onclick="window.openUserActivityProfile('${escapeHtml(item.visitorId || '')}','${escapeHtml(item.tgUserId || '')}','${escapeHtml(item.userHandle || '')}','${escapeHtml(item.userName || '')}')" title="Click to inspect user activity">
-                <div class="activity-icon"><i data-lucide="${escapeHtml(getActivityIcon(item.type))}"></i></div>
-                <div class="activity-copy">
-                  <strong>${escapeHtml(item.title)}</strong>
-                  <span><strong style="color:#f472b6;">${escapeHtml(actorLabel)}</strong> · ${srcTag} · ${escapeHtml(formatDateTime(item.timestamp))}</span>
-                </div>
-              </div>
-            `;
-            }).join('') : '<div class="empty-state">No recent activity yet.</div>'}
+          <div class="tp-kpi-foot">
+            ${renderTpTrendBadge(summary.range === 'all' ? null : summary.visitorsTrend, `${summary.totals.todaysVisitors || 0} today`)}
+            <span>${escapeHtml(rangeSub)}</span>
           </div>
         </div>
-      </section>
 
-      <section class="dashboard-main-grid">
+        <div class="tp-kpi-card" data-action="goto" data-route="orders" style="cursor:pointer;">
+          <div class="tp-kpi-top">
+            <div>
+              <div class="tp-kpi-label">Total Orders</div>
+              <div class="tp-kpi-val">${formatNumber(summary.orders)}</div>
+            </div>
+            <div class="tp-kpi-icon-box rose"><i data-lucide="shopping-cart"></i></div>
+          </div>
+          <div class="tp-kpi-foot">
+            ${renderTpTrendBadge(summary.range === 'all' ? null : summary.ordersTrend, `${summary.totals.todaysOrders || 0} today`)}
+            <span>${escapeHtml(rangeSub)}</span>
+          </div>
+        </div>
+
+        <div class="tp-kpi-card" data-action="goto" data-route="analytics" style="cursor:pointer;">
+          <div class="tp-kpi-top">
+            <div>
+              <div class="tp-kpi-label">Conversion Rate</div>
+              <div class="tp-kpi-val">${escapeHtml(convPct)}%</div>
+            </div>
+            <div class="tp-kpi-icon-box indigo"><i data-lucide="trending-up"></i></div>
+          </div>
+          <div class="tp-kpi-foot">
+            ${renderTpTrendBadge(summary.range === 'all' ? null : summary.clicksTrend, `${formatNumber(summary.clicks)} clicks`)}
+            <span>${formatNumber(summary.clicks)} order clicks</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Row 2: 2 Side-by-Side Visual Charts -->
+      <div class="tp-charts-grid">
         ${renderTrafficChart(summary)}
-        <section class="panel glass dashboard-side-panel">
-          <div class="panel-head">
+        ${renderClicksVsOrdersChart(summary)}
+      </div>
+
+      <!-- Row 3: Recent Orders & Top Products -->
+      <div class="tp-bottom-grid">
+        <div class="tp-card">
+          <div class="tp-card-head">
             <div>
-              <h3>Top Products</h3>
-              <p class="section-subtitle">Best performers from existing click and order data.</p>
+              <h3 class="tp-card-title">Recent Orders</h3>
+              <p class="section-subtitle" style="margin:2px 0 0;">Latest customer orders &amp; payment proofs</p>
             </div>
-            <button class="btn btn-ghost" type="button" data-action="goto" data-route="products"><i data-lucide="arrow-right"></i> Manage</button>
+            <button class="btn btn-ghost btn-sm" type="button" data-action="goto" data-route="orders"><i data-lucide="list"></i> View All</button>
           </div>
-          <div class="top-products-list">
-            ${topProducts.length ? topProducts.map((item) => `
-              <div class="top-product-row">
-                <div class="top-product-thumb">${mediaPreview(item) || `<span>${escapeHtml(String(item.title || '?').slice(0, 1).toUpperCase())}</span>`}</div>
-                <div class="top-product-copy">
-                  <strong>${escapeHtml(item.title || item.slug || 'Untitled')}</strong>
-                  <span>${escapeHtml(item.category || 'Uncategorized')}</span>
-                </div>
-                <div class="top-product-stat">
-                  <span>Clicks</span>
-                  <strong>${escapeHtml(String(item.clicks || 0))}</strong>
-                </div>
-                <div class="top-product-stat">
-                  <span>Orders</span>
-                  <strong>${escapeHtml(String(item.orders || 0))}</strong>
-                </div>
-              </div>
-            `).join('') : '<div class="empty-state">No performance data yet.</div>'}
-          </div>
-        </section>
-      </section>
-
-      <section class="panel glass" style="margin-top: 24px;">
-        <div class="panel-head">
           <div>
-            <div style="font-size: 11px; font-weight: 700; color: var(--primary); text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 4px;">Live Stream</div>
-            <h3 style="margin: 0; font-size: 20px; font-weight: 800; color: var(--text);">Recent Orders</h3>
-            <p class="section-subtitle">The latest customer checkout events and payment submissions.</p>
-          </div>
-          <button class="btn btn-ghost" type="button" data-action="goto" data-route="orders"><i data-lucide="list"></i> View All Orders</button>
-        </div>
-        <div class="orders-table-shell" style="border: none; box-shadow: none;">
-          <table class="orders-table">
-            <thead>
-              <tr>
-                <th style="min-width: 260px;">Product & Order</th>
-                <th style="min-width: 120px;">Amount</th>
-                <th style="min-width: 130px;">Method</th>
-                <th style="min-width: 140px;">Status</th>
-                <th style="min-width: 140px;">Time</th>
-                <th style="min-width: 100px; text-align: right;">Action</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${(() => {
-                const allOrdersList = (typeof listCollection === 'function' ? listCollection('orders') : orders) || [];
-                const activeRecentOrders = allOrdersList
-                  .filter((o) => {
-                    const st = String(o?.status || o?.orderStatus || o?.paymentStatus || '').toLowerCase();
-                    return st !== 'trash' && st !== 'deleted';
-                  })
-                  .slice(0, 8);
-                return activeRecentOrders.length ? activeRecentOrders.map((item) => {
-                const proof = orderPaymentProof(item);
-                const isPaid = isPaidOrder(item);
-                const isFailed = isFailedOrder(item);
-                const orderId = item.id || item.orderId || '-';
-                const shortId = orderId.length > 10 ? `${orderId.substring(0, 8)}...` : orderId;
-                const prodTitle = orderProductName(item);
-                const method = orderMethodLabel(item);
-                const methodLower = method.toLowerCase();
-                const methodClass = methodLower.includes('upi') ? 'upi' : methodLower.includes('binance') ? 'binance' : methodLower.includes('paypal') ? 'paypal' : 'crypto';
-                const formattedAmt = formatOrderAmount(item);
-
-                return `
-                  <tr>
-                    <td>
-                      <div class="order-product-cell">
-                        <div class="order-proof-thumb-wrap" data-action="open-order" data-id="${escapeHtml(item.id)}" title="${proof ? 'View Screenshot' : 'View Order'}">
-                          ${proof ? `
-                            <img src="${escapeHtml(proof)}" alt="Proof" loading="lazy" />
-                            <span class="order-proof-badge"><i data-lucide="image" style="width: 8px; height: 8px; vertical-align: middle;"></i> PROOF</span>
-                          ` : `
-                            <div style="width: 100%; height: 100%; display: grid; place-items: center; background: linear-gradient(135deg, #6366f1, #a855f7); color: #fff; font-weight: 800; font-size: 15px;">
-                              ${escapeHtml((prodTitle[0] || 'O').toUpperCase())}
-                            </div>
-                          `}
-                        </div>
-                        <div style="min-width: 0;">
-                          <strong style="display: block; font-size: 13.5px; color: var(--text); font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 220px;" title="${escapeHtml(prodTitle)}">
-                            ${escapeHtml(prodTitle)}
-                          </strong>
-                          <span class="order-id-badge" data-action="copy-order-id" data-id="${escapeHtml(orderId)}" title="Click to Copy #${escapeHtml(orderId)}">
-                            <i data-lucide="copy" style="width: 10px; height: 10px;"></i> #${escapeHtml(shortId)}
-                          </span>
-                        </div>
-                      </div>
-                    </td>
-                    <td>
-                      <span class="order-amount-cell">${escapeHtml(formattedAmt)}</span>
-                    </td>
-                    <td>
-                      <span class="order-method-badge ${methodClass}">
-                        <i data-lucide="${methodClass === 'upi' ? 'smartphone' : methodClass === 'binance' ? 'coins' : methodClass === 'paypal' ? 'wallet' : 'shield-check'}" style="width: 13px; height: 13px;"></i>
-                        ${escapeHtml(method)}
-                      </span>
-                    </td>
-                    <td>
-                      <span class="order-status-pill ${isPaid ? 'approved' : isFailed ? 'rejected' : 'pending'}">
-                        ${isPaid ? '🟢 Approved' : isFailed ? '🔴 Rejected' : '🟡 Pending'}
-                      </span>
-                    </td>
-                    <td>
-                      <div style="font-size: 12.5px; color: var(--text); white-space: nowrap;">${escapeHtml(formatDateTime(orderDateValue(item)))}</div>
-                      <div style="font-size: 11px; color: var(--muted); margin-top: 2px;">${escapeHtml(formatRelativeTime(orderDateValue(item)))}</div>
-                    </td>
-                    <td style="text-align: right;">
-                      <button class="order-quick-btn view" type="button" data-action="open-order" data-id="${escapeHtml(item.id)}" title="View Proof & Order">
-                        <i data-lucide="eye" style="width: 13px; height: 13px;"></i> View
-                      </button>
-                    </td>
-                  </tr>
-                `;
-              }).join('') : `
-                <tr>
-                  <td colspan="6" style="text-align: center; padding: 36px 20px; color: var(--muted);">
-                    <i data-lucide="inbox" style="width: 36px; height: 36px; opacity: 0.3; margin-bottom: 8px;"></i>
-                    <div style="font-size: 14px; font-weight: 600; color: var(--text);">No recent orders yet</div>
-                  </td>
-                </tr>
+            ${activeRecentOrders.length ? activeRecentOrders.map((item) => {
+              const isPaid = isPaidOrder(item);
+              const isFailed = isFailedOrder(item);
+              const prodTitle = orderProductName(item);
+              const customer = orderCustomerLabel(item);
+              const formattedAmt = formatOrderAmount(item);
+              const stLabel = isPaid ? 'approved' : (isFailed ? 'rejected' : 'pending');
+              const stBg = isPaid ? 'rgba(16,185,129,0.14);color:#10b981' : (isFailed ? 'rgba(239,68,68,0.14);color:#f87171' : 'rgba(245,158,11,0.14);color:#fbbf24');
+              return `
+                <div class="tp-list-row" data-action="open-order" data-id="${escapeHtml(item.id)}" style="cursor:pointer;">
+                  <div style="min-width:0;flex:1;">
+                    <div style="font-size:13.5px;font-weight:700;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(customer)}</div>
+                    <div style="font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(prodTitle)}</div>
+                  </div>
+                  <div style="text-align:right;flex-shrink:0;">
+                    <div style="font-size:13.5px;font-weight:800;color:var(--text);font-variant-numeric:tabular-nums;">${escapeHtml(formattedAmt)}</div>
+                    <span style="display:inline-block;margin-top:2px;font-size:10.5px;font-weight:700;padding:1px 8px;border-radius:999px;background:${stBg};">${stLabel}</span>
+                  </div>
+                </div>
               `;
-              })()}
-            </tbody>
-          </table>
+            }).join('') : '<div class="empty-state">No recent orders yet.</div>'}
+          </div>
         </div>
-      </section>
+
+        <div class="tp-card">
+          <div class="tp-card-head">
+            <div>
+              <h3 class="tp-card-title">Top Products</h3>
+              <p class="section-subtitle" style="margin:2px 0 0;">Best performers by clicks &amp; orders</p>
+            </div>
+            <button class="btn btn-ghost btn-sm" type="button" data-action="goto" data-route="products"><i data-lucide="arrow-right"></i> Manage</button>
+          </div>
+          <div>
+            ${topProducts.length ? topProducts.slice(0, 5).map((item) => {
+              const clk = Number(item.clicks || 0);
+              const ord = Number(item.orders || 0);
+              const rate = clk > 0 ? ((ord / clk) * 100).toFixed(1) : '0.0';
+              return `
+                <div class="tp-list-row">
+                  <div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1;">
+                    <div class="top-product-thumb" style="width:38px;height:38px;border-radius:9px;flex-shrink:0;">${mediaPreview(item) || `<span>${escapeHtml(String(item.title || '?').slice(0, 1).toUpperCase())}</span>`}</div>
+                    <div style="min-width:0;flex:1;">
+                      <div style="font-size:13.5px;font-weight:700;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(item.title || item.slug || 'Untitled')}</div>
+                      <div style="font-size:12px;color:var(--muted);">${clk} clicks · ${escapeHtml(item.category || 'Catalog')}</div>
+                    </div>
+                  </div>
+                  <div style="text-align:right;flex-shrink:0;font-variant-numeric:tabular-nums;">
+                    <div style="font-size:13.5px;font-weight:800;color:var(--text);">${ord} orders</div>
+                    <div style="font-size:11px;font-weight:700;color:#10b981;">↗ ${rate}%</div>
+                  </div>
+                </div>
+              `;
+            }).join('') : '<div class="empty-state">No product performance data yet.</div>'}
+          </div>
+        </div>
+      </div>
+
+      <!-- Row 4: Quick Store Pulse Strip -->
+      <div class="tp-mini-strip">
+        ${renderCompactStatCard('Products', summary.totals.products, 'Active catalog', 'package', 'primary')}
+        ${renderCompactStatCard('Categories', summary.totals.categories, 'Collections', 'layers-3', 'secondary')}
+        ${renderCompactStatCard('Product Views', summary.totalViews, 'Catalog views', 'eye', 'purple')}
+        <div onclick="window.openLikedHiddenPage && window.openLikedHiddenPage('liked')" style="cursor:pointer;">${renderCompactStatCard('Total Likes', summary.totalLikes, `${summary.todaysLikes || 0} today`, 'heart', 'accent')}</div>
+        <div data-action="open-notifications" style="cursor:pointer;">${renderCompactStatCard('Live Alerts', activity.length, 'Recent bot events', 'bell-ring', 'success')}</div>
+        <div onclick="window.openLikedHiddenPage && window.openLikedHiddenPage('hidden')" style="cursor:pointer;">${renderCompactStatCard('Hidden Packs', summary.hiddenProductsCount, `${summary.visitorHiddenCount} user hides`, 'eye-off', 'secondary')}</div>
+      </div>
     </div>
   `;
 }
