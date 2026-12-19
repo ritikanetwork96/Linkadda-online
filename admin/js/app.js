@@ -6781,8 +6781,8 @@ function renderApexSparkline(series = [], stroke = '#10b981', idSuffix = 'sp') {
           <stop offset="100%" stop-color="${stroke}" stop-opacity="0.0" />
         </linearGradient>
       </defs>
-      <path d="${areaD}" fill="url(#${gradId})" />
-      <path d="${lineD}" fill="none" stroke="${stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+      <path class="tp-area-anim" d="${areaD}" fill="url(#${gradId})" />
+      <path class="tp-line-anim" d="${lineD}" fill="none" stroke="${stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
     </svg>
   `;
 }
@@ -6827,7 +6827,7 @@ function renderBotTrafficDonutCard(summary) {
       </div>
       <div class="apex-donut-wrap">
         <div style="position:relative;width:112px;height:112px;flex-shrink:0;">
-          <svg viewBox="0 0 112 112" style="width:112px;height:112px;display:block;">
+          <svg class="tp-donut-anim" viewBox="0 0 112 112" style="width:112px;height:112px;display:block;">
             <circle cx="56" cy="56" r="${r}" fill="none" stroke="rgba(148,163,184,0.14)" stroke-width="14" />
             ${segments.map(s => s.seg).join('')}
           </svg>
@@ -7060,8 +7060,8 @@ function renderTpTrafficOverviewCard(summary) {
             </linearGradient>
           </defs>
           ${gridLines}
-          ${areaD ? `<path d="${areaD}" fill="url(#tpAreaGrad)" />` : ''}
-          ${lineD ? `<path d="${lineD}" fill="none" stroke="${cfg.color}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />` : ''}
+          ${areaD ? `<path class="tp-area-anim" d="${areaD}" fill="url(#tpAreaGrad)" />` : ''}
+          ${lineD ? `<path class="tp-line-anim" d="${lineD}" fill="none" stroke="${cfg.color}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />` : ''}
           ${hitZones}
           ${xLabels}
         </svg>
@@ -7121,8 +7121,8 @@ function renderClicksVsOrdersChart(summary) {
     return `
       <g style="cursor:pointer;" onmouseenter="window.showTpChartTip(event,'${escapeHtml(tipMsg)}','tpTip_bars')" onmouseleave="window.hideTpChartTip('tpTip_bars')" onclick="window.showTpChartTip(event,'${escapeHtml(tipMsg)}','tpTip_bars')">
         <rect x="${(cx - slotW / 2).toFixed(1)}" y="${pT}" width="${slotW.toFixed(1)}" height="${innerH}" fill="transparent" />
-        <rect x="${(cx - barW - 1.5).toFixed(1)}" y="${(pT + innerH - cH).toFixed(1)}" width="${barW.toFixed(1)}" height="${cH.toFixed(1)}" rx="4" fill="#3b82f6" />
-        <rect x="${(cx + 1.5).toFixed(1)}" y="${(pT + innerH - oH).toFixed(1)}" width="${barW.toFixed(1)}" height="${oH.toFixed(1)}" rx="4" fill="#64748b" opacity="0.85" />
+        <rect class="tp-bar-anim" style="animation-delay:${Math.min(i * 25, 350)}ms;" x="${(cx - barW - 1.5).toFixed(1)}" y="${(pT + innerH - cH).toFixed(1)}" width="${barW.toFixed(1)}" height="${cH.toFixed(1)}" rx="4" fill="#3b82f6" />
+        <rect class="tp-bar-anim" style="animation-delay:${Math.min(i * 25 + 40, 390)}ms;" x="${(cx + 1.5).toFixed(1)}" y="${(pT + innerH - oH).toFixed(1)}" width="${barW.toFixed(1)}" height="${oH.toFixed(1)}" rx="4" fill="#64748b" opacity="0.85" />
       </g>
       ${showLabel ? `<text x="${cx.toFixed(1)}" y="${H - 8}" text-anchor="middle" font-size="10" fill="#94a3b8">${escapeHtml(label)}</text>` : ''}
     `;
@@ -14085,7 +14085,7 @@ function renderAnalyticsTailBarChart(summary) {
     return `
       <g style="cursor:pointer;" onmouseenter="window.showTpChartTip(event,'${escapeHtml(tip)}','tpTip_anBar')" onmouseleave="window.hideTpChartTip('tpTip_anBar')" onclick="window.showTpChartTip(event,'${escapeHtml(tip)}','tpTip_anBar')">
         <rect x="${(cx - slotW / 2).toFixed(1)}" y="${pT}" width="${slotW.toFixed(1)}" height="${innerH}" fill="transparent" />
-        <rect x="${(cx - barW / 2).toFixed(1)}" y="${(pT + innerH - h).toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" rx="5" fill="${cfg.color}" />
+        <rect class="tp-bar-anim" style="animation-delay:${Math.min(i * 20, 360)}ms;" x="${(cx - barW / 2).toFixed(1)}" y="${(pT + innerH - h).toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" rx="5" fill="${cfg.color}" />
       </g>
       ${showLbl ? `<text x="${cx.toFixed(1)}" y="${H - 8}" text-anchor="middle" font-size="10" fill="#94a3b8">${escapeHtml(lbl)}</text>` : ''}
     `;
@@ -14160,7 +14160,7 @@ function renderUsedDevicesDonutCard(summary) {
       </div>
       <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;flex:1;">
         <div style="position:relative;width:120px;height:120px;">
-          <svg viewBox="0 0 112 112" style="width:120px;height:120px;display:block;">
+          <svg class="tp-donut-anim" viewBox="0 0 112 112" style="width:120px;height:120px;display:block;">
             <circle cx="56" cy="56" r="${r}" fill="none" stroke="rgba(148,163,184,0.14)" stroke-width="13" />
             ${segs}
           </svg>

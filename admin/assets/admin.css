@@ -15521,3 +15521,76 @@ body[data-theme="light"] {
   color: #0f172a !important;
   border: 1px solid #cbd5e1 !important;
 }
+
+/* ━━ SMOOTH SAAS CHART, DONUT & KPI ANIMATIONS ━━ */
+@keyframes tpCardFadeUp {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes tpBarRise {
+  from { opacity: 0; transform: scaleY(0); }
+  to { opacity: 1; transform: scaleY(1); }
+}
+
+@keyframes tpLineDraw {
+  from { stroke-dashoffset: 2400; }
+  to { stroke-dashoffset: 0; }
+}
+
+@keyframes tpAreaFade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes tpDonutPop {
+  from { opacity: 0; transform: scale(0.86) rotate(-24deg); }
+  to { opacity: 1; transform: scale(1) rotate(0deg); }
+}
+
+@keyframes tpGoalGrow {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+.tp-kpi-card {
+  animation: tpCardFadeUp 0.4s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.tp-kpi-card:nth-child(2) { animation-delay: 50ms; }
+.tp-kpi-card:nth-child(3) { animation-delay: 100ms; }
+.tp-kpi-card:nth-child(4) { animation-delay: 150ms; }
+
+.tp-card {
+  animation: tpCardFadeUp 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.tp-bar-anim {
+  transform-box: fill-box;
+  transform-origin: bottom center;
+  animation: tpBarRise 0.65s cubic-bezier(0.22, 1, 0.36, 1) both;
+  transition: filter 0.16s ease, opacity 0.16s ease;
+}
+
+g:hover > .tp-bar-anim {
+  filter: brightness(1.22);
+}
+
+.tp-line-anim {
+  stroke-dasharray: 2400;
+  stroke-dashoffset: 2400;
+  animation: tpLineDraw 0.9s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.tp-area-anim {
+  animation: tpAreaFade 0.7s ease-out 0.15s both;
+}
+
+.tp-donut-anim {
+  transform-origin: center center;
+  animation: tpDonutPop 0.75s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.apex-goal-fill {
+  transform-origin: left center;
+  animation: tpGoalGrow 0.75s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
