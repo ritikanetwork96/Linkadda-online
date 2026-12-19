@@ -85,6 +85,24 @@ async function upsertProductD1(merged, itemId) {
   );
 }
 
+async function findRowByIdD1(table, rawId) {
+  const val = String(rawId || '').trim();
+  if (!val) return null;
+  if (table === 'products' || table === 'categories') {
+    return await d1First(`SELECT * FROM ${table} WHERE id = ? OR slug = ? LIMIT 1`, [val, val], table);
+  }
+  if (table === 'orders') {
+    return await d1First(`SELECT * FROM orders WHERE id = ? OR order_id = ? LIMIT 1`, [val, val], table);
+  }
+  if (table === 'visitors') {
+    return await d1First(`SELECT * FROM visitors WHERE id = ? OR visitor_id = ? LIMIT 1`, [val, val], table);
+  }
+  if (table === 'site_settings') {
+    return await d1First(`SELECT * FROM site_settings WHERE key = ? LIMIT 1`, [val], table);
+  }
+  return await d1First(`SELECT * FROM ${table} WHERE id = ? LIMIT 1`, [val], table);
+}
+
 export default async function handler(req, res) {
   if (handleCors(req, res, 'POST, OPTIONS')) return;
 
@@ -181,7 +199,7 @@ export default async function handler(req, res) {
         ? 'ORDER BY display_order ASC, created_at ASC'
         : (table === 'categories' ? 'ORDER BY display_order ASC, created_at ASC' : 'ORDER BY created_at DESC');
       if (id) {
-        const row = await d1First(`SELECT * FROM ${table} WHERE id = ? OR slug = ? LIMIT 1`, [String(id), String(id)], table);
+        const row = await findRowByIdD1(table, id);
         return res.status(200).json({ success: true, rows: row ? [row] : [] });
       }
       const limitSql = (table === 'events' || table === 'visitors') ? 'LIMIT 5000' : '';
@@ -304,7 +322,7 @@ export default async function handler(req, res) {
         return res.status(200).json({ success: true });
       }
 
-      const existingRow = await d1First(`SELECT * FROM ${table} WHERE id = ? OR slug = ? LIMIT 1`, [String(id), String(id)], table);
+      const existingRow = await findRowByIdD1(table, id);
       const targetDbId = existingRow?.id || String(id);
       const cleanExisting = { ...(existingRow?.data || existingRow || {}) };
       delete cleanExisting.data;
@@ -355,7 +373,14 @@ export default async function handler(req, res) {
         return res.status(200).json({ success: true });
       }
       if (id) {
-        await d1Run(`DELETE FROM ${table} WHERE id = ?`, [String(id)]);
+        const val = String(id).trim();
+        if (table === 'orders') {
+          await d1Run(`DELETE FROM orders WHERE id = ? OR order_id = ?`, [val, val]);
+        } else if (table === 'products' || table === 'categories') {
+          await d1Run(`DELETE FROM ${table} WHERE id = ? OR slug = ?`, [val, val]);
+        } else {
+          await d1Run(`DELETE FROM ${table} WHERE id = ?`, [val]);
+        }
         if (shouldRefreshR2()) syncStoreCacheToR2().catch(() => {});
       }
       return res.status(200).json({ success: true });
