@@ -3320,11 +3320,27 @@ export async function broadcastNewProduct(rawProduct, targetBotIds = ['all'], op
 /**
  * Generic Custom Announcement / Promotion Broadcast to all bot users
  */
-export async function broadcastCustomMessage({ message, photo, buttonText, buttonUrl, targetBotIds = ['all'], autoDeleteSeconds = 0, flashCampaign = null }) {
+export async function broadcastCustomMessage({ message, usdOnlyMessage = '', inrOnlyMessage = '', currencyMode = 'auto', photo, buttonText, buttonUrl, targetBotIds = ['all'], autoDeleteSeconds = 0, flashCampaign = null }) {
   if (!message || typeof message !== 'string' || !message.trim()) {
     return { ok: false, error: 'Broadcast message content cannot be empty.' };
   }
   const cleanMsg = message.trim();
+  const cleanUsdMsg = String(usdOnlyMessage || '').trim();
+  const cleanInrMsg = String(inrOnlyMessage || '').trim();
+  const isIndianLang = (lang) => /^(hi|bn|ta|te|mr|gu|kn|ml|pa|or|as|en-in)\b/i.test(String(lang || '').trim());
+  const pickMessageForTarget = (target = {}) => {
+    if (currencyMode === 'usd' && cleanUsdMsg) return cleanUsdMsg;
+    if (currencyMode === 'inr' && cleanInrMsg) return cleanInrMsg;
+    const prefCurr = String(target.currency || '').toUpperCase();
+    const lang = String(target.language_code || target.languageCode || '').trim();
+    if (cleanUsdMsg && (prefCurr === 'USD' || (lang && !isIndianLang(lang) && target.role !== 'admin'))) {
+      return cleanUsdMsg;
+    }
+    if (cleanInrMsg && (prefCurr === 'INR' || isIndianLang(lang))) {
+      return cleanInrMsg;
+    }
+    return cleanMsg;
+  };
   const botUsers = await getAllBotUsers();
   const adminIds = getAdminChatIds();
   const campaignId = flashCampaign ? (flashCampaign.id || `flash_${Date.now()}`) : null;
@@ -3411,13 +3427,14 @@ export async function broadcastCustomMessage({ message, photo, buttonText, butto
         }
         let delivered = false;
         let deliveredMessageId = null;
+        const recipientMsg = pickMessageForTarget(target);
 
         if (cleanPhoto) {
           try {
             const photoRes = await callTelegram('sendPhoto', {
               chat_id: chatId,
               photo: cleanPhoto,
-              caption: cleanMsg,
+              caption: recipientMsg,
               parse_mode: 'HTML',
               ...(replyMarkup ? { reply_markup: replyMarkup } : {})
             }, currentBot.token);
@@ -3432,7 +3449,7 @@ export async function broadcastCustomMessage({ message, photo, buttonText, butto
           try {
             const msgRes = await callTelegram('sendMessage', {
               chat_id: chatId,
-              text: cleanMsg,
+              text: recipientMsg,
               parse_mode: 'HTML',
               ...(replyMarkup ? { reply_markup: replyMarkup } : {})
             }, currentBot.token);
@@ -3444,7 +3461,7 @@ export async function broadcastCustomMessage({ message, photo, buttonText, butto
               const urlFallbackMarkup = { inline_keyboard: [[{ text: cleanBtnText, url: cleanBtnUrl }]] };
               const retryRes = await callTelegram('sendMessage', {
                 chat_id: chatId,
-                text: cleanMsg,
+                text: recipientMsg,
                 parse_mode: 'HTML',
                 reply_markup: urlFallbackMarkup
               }, currentBot.token).catch(() => null);

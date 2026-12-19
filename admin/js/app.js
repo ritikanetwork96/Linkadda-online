@@ -14773,7 +14773,7 @@ function renderGrowthManagementView(rawGrowth = {}, fullData = {}) {
               </div>
             </div>
 
-            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-bottom:10px;">
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-bottom:10px;">
               <div>
                 <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">Telegram Button Text</label>
                 <input type="text" id="grFlashBtnText" class="input" value="${escapeHtml(g.flashBtnText)}" placeholder="⚡ Grab Flash Deal" />
@@ -14781,6 +14781,14 @@ function renderGrowthManagementView(rawGrowth = {}, fullData = {}) {
               <div>
                 <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">Button Link (Optional — blank = Open Store)</label>
                 <input type="text" id="grFlashBtnUrl" class="input" value="${escapeHtml(g.flashBtnUrl)}" placeholder="https://linkadda-online.onrender.com" />
+              </div>
+              <div>
+                <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">Broadcast Currency</label>
+                <select id="grFlashCurrencyMode" class="input">
+                  <option value="auto">Auto (India = ₹, Foreign = $)</option>
+                  <option value="usd">USD Only ($) — Hide ₹</option>
+                  <option value="inr">INR Only (₹)</option>
+                </select>
               </div>
             </div>
 
@@ -15342,6 +15350,8 @@ window.sendFlashDealBroadcast = async function() {
     return 0;
   };
   const flashProductsMeta = [];
+  const usdLines = [];
+  const inrLines = [];
   const lines = flashIds.map(id => {
     const p = prods[id];
     if (!p) return null;
@@ -15349,12 +15359,20 @@ window.sendFlashDealBroadcast = async function() {
     const disc = orig > 0 ? Math.max(1, Math.round(orig * (1 - flashPct / 100))) : 0;
     const origUSD = resolveAdminProdUSD(p, orig);
     const discUSD = origUSD > 0 ? Number(Math.max(0.5, origUSD * (1 - flashPct / 100)).toFixed(2)) : 0;
+    const titleHtml = escapeHtml(p.title || p.name);
     flashProductsMeta.push({ id: p.id, title: p.title || p.name, orig, disc, origUSD, discUSD });
-    if (orig > 0) {
-      const usdPart = discUSD > 0 ? ` / <b>$${discUSD}</b>` : '';
-      return `🔥 <b>${escapeHtml(p.title || p.name)}</b> — <s>₹${orig}</s> <b>₹${disc}</b>${usdPart} (${flashPct}% OFF)`;
+    if (discUSD > 0) {
+      usdLines.push(`🔥 <b>${titleHtml}</b> — <s>$${origUSD}</s> <b>$${discUSD}</b> (${flashPct}% OFF)`);
+    } else {
+      usdLines.push(`🔥 <b>${titleHtml}</b> — <b>Special Flash Offer (${flashPct}% OFF)</b>`);
     }
-    return `🔥 <b>${escapeHtml(p.title || p.name)}</b> — <b>Special Flash Offer (${flashPct}% OFF)</b>`;
+    if (orig > 0) {
+      inrLines.push(`🔥 <b>${titleHtml}</b> — <s>₹${orig}</s> <b>₹${disc}</b> (${flashPct}% OFF)`);
+      const usdPart = discUSD > 0 ? ` / <b>$${discUSD}</b>` : '';
+      return `🔥 <b>${titleHtml}</b> — <s>₹${orig}</s> <b>₹${disc}</b>${usdPart} (${flashPct}% OFF)`;
+    }
+    inrLines.push(`🔥 <b>${titleHtml}</b> — <b>Special Flash Offer (${flashPct}% OFF)</b>`);
+    return `🔥 <b>${titleHtml}</b> — <b>Special Flash Offer (${flashPct}% OFF)</b>`;
   }).filter(Boolean);
 
   if (!lines.length) {
@@ -15378,7 +15396,11 @@ window.sendFlashDealBroadcast = async function() {
     console.warn('Auto-save flash deal before broadcast warning:', saveErr);
   }
 
-  const msg = `⚡ <b>FLASH DEAL LIVE (${flashHours}H ONLY!)</b> ⚡\n\n${lines.join('\n')}\n\n⏳ Offer ${autoDelete ? `auto-expires in ${flashHours}h` : 'ends soon'} — tap below to grab yours!`;
+  const currencyMode = document.getElementById('grFlashCurrencyMode')?.value || 'auto';
+  const footerNote = `⏳ Offer ${autoDelete ? `auto-expires in ${flashHours}h` : 'ends soon'} — tap below to grab yours!`;
+  const msg = `⚡ <b>FLASH DEAL LIVE (${flashHours}H ONLY!)</b> ⚡\n\n${lines.join('\n')}\n\n${footerNote}`;
+  const usdOnlyMessage = `⚡ <b>FLASH DEAL LIVE (${flashHours}H ONLY!)</b> ⚡\n\n${usdLines.join('\n')}\n\n${footerNote}`;
+  const inrOnlyMessage = `⚡ <b>FLASH DEAL LIVE (${flashHours}H ONLY!)</b> ⚡\n\n${inrLines.join('\n')}\n\n${footerNote}`;
   try {
     const headers = { 'Content-Type': 'application/json', ...(await getAdminAuthHeaders()) };
     const res = await telegramApiFetch('/api/telegram/bot?action=broadcast-message', {
@@ -15386,6 +15408,9 @@ window.sendFlashDealBroadcast = async function() {
       headers,
       body: JSON.stringify({
         message: msg,
+        usdOnlyMessage,
+        inrOnlyMessage,
+        currencyMode,
         parseMode: 'HTML',
         targetBotIds,
         buttonText,
