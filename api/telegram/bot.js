@@ -4905,8 +4905,27 @@ export default async function handler(req, res) {
                     (mediaUrl && v?.url === mediaUrl)
                   );
                   if (!alreadyExists) {
+                    let storedChannelId = '';
+                    let storedMsgId = null;
+                    try {
+                      const gRow = await d1GetSetting('growth_config');
+                      const storageCh = String(gRow?.demoStorageChannelId || '').trim();
+                      if (storageCh && msg.chat?.id && msg.message_id) {
+                        const cpRes = await callTelegram('copyMessage', {
+                          chat_id: storageCh,
+                          from_chat_id: msg.chat.id,
+                          message_id: msg.message_id
+                        }, currentToken).catch(() => null);
+                        if (cpRes?.ok && cpRes.result?.message_id) {
+                          storedChannelId = storageCh;
+                          storedMsgId = cpRes.result.message_id;
+                        }
+                      }
+                    } catch (_) {}
+
                     list.push({
                       ...(mediaFileId ? { fileId: mediaFileId } : { url: mediaUrl }),
+                      ...(storedChannelId && storedMsgId ? { channelId: storedChannelId, messageId: storedMsgId } : {}),
                       type: isAnim ? 'animation' : 'video',
                       botId: currentBotId || '',
                       botUsername: currentBotUsername || '',
@@ -5189,6 +5208,29 @@ export default async function handler(req, res) {
             return res.status(200).json({ ok: true });
           }
 
+          // 4c. Command: /setdemochannel <channelId> (links private demo storage channel across all preview bots)
+          if (/^\/setdemochannel(?:@[a-zA-Z0-9_]+)?(?:\s+.*)?$/i.test(text.trim())) {
+            const chArg = text.trim().replace(/^\/setdemochannel(?:@[a-zA-Z0-9_]+)?\s*/i, '').trim();
+            if (!chArg || !/^-?\d{5,}$/.test(chArg)) {
+              await callTelegram('sendMessage', {
+                chat_id: msg.chat.id,
+                text: `📡 <b>Link Private Demo Storage Channel</b>\n\nSend: <code>/setdemochannel -100XXXXXXXXXX</code>\n\n<i>Note: Sabhi 5 Preview Bots ko us channel me Admin bana dein, phir 1 video har bot me play hoga!</i>`,
+                parse_mode: 'HTML'
+              }, currentToken);
+              return res.status(200).json({ ok: true });
+            }
+            const gCfg = (await d1GetSetting('growth_config')) || {};
+            gCfg.demoStorageChannelId = chArg;
+            gCfg.updatedAt = Date.now();
+            await d1SetSetting('growth_config', gCfg);
+            await callTelegram('sendMessage', {
+              chat_id: msg.chat.id,
+              text: `✅ <b>Demo Storage Channel Linked!</b>\nChannel ID: <code>${escapeTelegramHtml(chArg)}</code>\n\nAb aap jo bhi video upload karoge wo is channel ke through sabhi Preview Bots me play hoga.`,
+              parse_mode: 'HTML'
+            }, currentToken);
+            return res.status(200).json({ ok: true });
+          }
+
           // 5. Command: /broadcast or /send or /announce
           if (/^\/(?:broadcast|send|announce|post)$/i.test(text.trim())) {
             const cleanCurrentId = String(currentBotId || '').replace(/^bot_/, '');
@@ -5460,8 +5502,12 @@ export default async function handler(req, res) {
                 } else if (typeof entry === 'object') {
                   const fid = String(entry.fileId || entry.file_id || '').trim();
                   const u = String(entry.url || '').trim();
+                  const chId = String(entry.channelId || '').trim();
+                  const msgId = Number(entry.messageId || 0) || 0;
                   const entryBot = String(entry.botId || '').replace(/^bot_/, '');
-                  if (fid) {
+                  if (chId && msgId) {
+                    demoMediaList.push({ channelId: chId, messageId: msgId, fileId: (!entryBot || !cleanCurBot || entryBot === cleanCurBot) ? fid : '', isVideo: entry.type !== 'photo', isAnim: entry.type === 'animation' });
+                  } else if (fid) {
                     if (!entryBot || !cleanCurBot || entryBot === cleanCurBot) {
                       demoMediaList.push({ fileId: fid, isVideo: entry.type !== 'photo', isAnim: entry.type === 'animation' });
                     } else if (u && /^https?:\/\//i.test(u)) {
@@ -5521,7 +5567,18 @@ export default async function handler(req, res) {
 
                 let sentDemoRes = null;
                 const mediaVal = item.fileId || item.url || '';
-                if (!item.textOnly && mediaVal) {
+                if (!item.textOnly && item.channelId && item.messageId) {
+                  sentDemoRes = await callTelegram('copyMessage', {
+                    chat_id: msg.chat.id,
+                    from_chat_id: item.channelId,
+                    message_id: item.messageId,
+                    caption: cap,
+                    parse_mode: 'HTML',
+                    protect_content: protectContent,
+                    ...(isLast ? { reply_markup: finalMarkup } : {})
+                  }, currentToken).catch(() => null);
+                }
+                if ((!sentDemoRes || !sentDemoRes.ok) && !item.textOnly && mediaVal) {
                   if (item.isAnim) {
                     sentDemoRes = await callTelegram('sendAnimation', {
                       chat_id: msg.chat.id,

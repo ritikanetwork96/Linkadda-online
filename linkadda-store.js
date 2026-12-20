@@ -1294,19 +1294,37 @@
         const qp = new URLSearchParams(window.location.search || '');
         activeBotUser = String(qp.get('botUser') || localStorage.getItem('linkadda_source_bot_user') || sessionStorage.getItem('linkadda_source_bot_user') || '').replace(/^@/, '').trim();
       } catch (_) {}
-      const prodBot = String(activeBotUser || gCfg.demoDefaultBot || (Array.isArray(gCfg.demoBots) ? gCfg.demoBots[0] : '') || prod.demoBotUsername || prod.data?.demoBotUsername || '').replace(/^@/, '').trim();
+      const demoPool = (Array.isArray(gCfg.demoBots) ? gCfg.demoBots : [])
+        .map(b => String(b || '').replace(/^@/, '').trim())
+        .filter(Boolean);
+      const fallbackBot = String(gCfg.demoDefaultBot || activeBotUser || prod.demoBotUsername || prod.data?.demoBotUsername || '').replace(/^@/, '').trim();
+      const pickNextDemoBot = () => {
+        if (!demoPool.length) return fallbackBot;
+        let idx = 0;
+        try {
+          idx = parseInt(localStorage.getItem('linkadda_demo_bot_rr') || '0', 10) || 0;
+          const chosen = demoPool[idx % demoPool.length];
+          localStorage.setItem('linkadda_demo_bot_rr', String((idx + 1) % demoPool.length));
+          return chosen;
+        } catch (_) {
+          return demoPool[0] || fallbackBot;
+        }
+      };
+      const prodBot = demoPool.length ? demoPool[0] : fallbackBot;
       const botVideosArr = Array.isArray(prod.demoVideos) ? prod.demoVideos : (Array.isArray(prod.data?.demoVideos) ? prod.data.demoVideos : []);
       const urlVideosArr = String(prod.demoVideoUrl || prod.data?.demoVideoUrl || '').split(/[\r\n,]+/).map(s => s.trim()).filter(Boolean);
       const demoCount = botVideosArr.length + urlVideosArr.length;
-      if (demoEnabled && prodBot) {
-        const demoUrl = `https://t.me/${encodeURIComponent(prodBot)}?start=demo_${encodeURIComponent(prod.id || prod.slug || '')}`;
+      if (demoEnabled && (demoPool.length || prodBot)) {
+        const prodKey = encodeURIComponent(prod.id || prod.slug || '');
+        const demoUrl = `https://t.me/${encodeURIComponent(prodBot)}?start=demo_${prodKey}`;
         demoBtn.dataset.demoUrl = demoUrl;
         const labelEl = document.getElementById('fkPvDemoBtnLabel') || demoBtn.querySelector('span');
         if (labelEl) labelEl.textContent = demoCount > 0 ? `Watch Demo Videos (${demoCount})` : 'Watch Demo Videos';
         demoBtn.style.display = 'inline-flex';
         window.openCurrentProductDemoBot = function() {
           if (typeof window.tgHaptic === 'function') window.tgHaptic('medium');
-          const u = demoBtn.dataset.demoUrl;
+          const nextBot = pickNextDemoBot();
+          const u = nextBot ? `https://t.me/${encodeURIComponent(nextBot)}?start=demo_${prodKey}` : demoBtn.dataset.demoUrl;
           if (!u) return;
           if (window.Telegram?.WebApp?.openTelegramLink) {
             window.Telegram.WebApp.openTelegramLink(u);
