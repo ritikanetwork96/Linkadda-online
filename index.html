@@ -6761,6 +6761,9 @@
       if (typeof window.renderCategoriesHubGrid === 'function') {
         window.renderCategoriesHubGrid();
       }
+      if (typeof window.renderFlashDealBanner === 'function') {
+        window.renderFlashDealBanner();
+      }
       if (typeof window.openFkProductPage === 'function' && window.__fkActiveProduct && document.getElementById('fkProductPageOverlay')?.classList.contains('active')) {
         const activeId = window.__fkActiveProduct.id || window.__fkActiveProduct.slug;
         const fresh = liveCollections.products && (liveCollections.products[activeId] || Object.values(liveCollections.products).find(p => String(p?.id) === String(activeId)));
@@ -7848,23 +7851,24 @@
     const now = Date.now();
     if (window.__lastRestSyncTime && (now - window.__lastRestSyncTime < 25000)) return;
 
-    // If returning user already has cached products + categories + settings from < 3 mins ago, skip network completely for 0ms instant open
+    // If returning user already has cached products + categories + settings from < 3 mins ago, skip heavy catalog fetch,
+    // but still refresh lightweight settings.json (max once per 30s) so Flash Deals & Growth changes appear immediately
     const hasWarmProds = liveCollections.products && Object.keys(liveCollections.products).length > 20;
     const hasWarmCats = liveCollections.categories && Object.keys(liveCollections.categories).length > 5;
     const lastR2Check = Number(localStorage.getItem('linkadda_r2_last_check_ts') || '0');
-    if (hasWarmProds && hasWarmCats && lastR2Check && (now - lastR2Check < 3 * 60 * 1000)) {
-      return;
-    }
+    const skipCatalogSync = Boolean(hasWarmProds && hasWarmCats && lastR2Check && (now - lastR2Check < 3 * 60 * 1000));
 
     window.__restSyncInProgress = true;
     window.__lastRestSyncTime = now;
 
     try {
       const R2_CACHE_BASE = 'https://pub-81f10c1135f54a719e5d96e8d7896960.r2.dev/cache';
-      try { localStorage.setItem('linkadda_r2_last_check_ts', String(now)); } catch (_) {}
+      if (!skipCatalogSync) {
+        try { localStorage.setItem('linkadda_r2_last_check_ts', String(now)); } catch (_) {}
+      }
 
       // 1. Sync live products & categories from Cloudflare R2 JSON Cache (₹0 Egress)
-      try {
+      if (!skipCatalogSync) try {
         const catRes = await fetch(`${R2_CACHE_BASE}/catalog.json`);
         const catJson = catRes.ok ? await catRes.json().catch(() => null) : null;
         if (catJson) {
@@ -7908,6 +7912,7 @@
             liveCollections.products = data;
             saveCachedLiveData();
             scheduleRenderLiveStore();
+            if (typeof window.renderFlashDealBanner === 'function') window.renderFlashDealBanner();
             if (latestVer) {
               localStorage.setItem('linkadda_products_last_sync_v4', latestVer);
               localStorage.setItem('linkadda_catalog_ver_v1', latestVer);
@@ -8781,6 +8786,11 @@
     el.style.display = 'block';
 
     const updateTimer = () => {
+      if (!endsAt) {
+        const span = document.getElementById('flashDealCountdown');
+        if (span) span.textContent = 'LIVE NOW';
+        return;
+      }
       const rem = Math.max(0, endsAt - Date.now());
       if (rem <= 0) {
         el.style.display = 'none';
@@ -8795,11 +8805,13 @@
     };
     updateTimer();
     if (_flashInterval) clearInterval(_flashInterval);
-    _flashInterval = setInterval(updateTimer, 1000);
+    if (endsAt > 0) _flashInterval = setInterval(updateTimer, 1000);
   }
   window.renderFlashDealBanner = renderFlashDealBanner;
   window.addEventListener('live_data_updated', () => setTimeout(renderFlashDealBanner, 120));
+  window.addEventListener('linkadda:catalog_updated', () => setTimeout(renderFlashDealBanner, 80));
   window.addEventListener('currencyChange', () => setTimeout(renderFlashDealBanner, 40));
+  renderFlashDealBanner();
   setTimeout(renderFlashDealBanner, 1400);
 
   function getCartTotals() {

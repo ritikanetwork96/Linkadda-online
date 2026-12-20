@@ -1841,53 +1841,89 @@ export async function saveFlashHistoryToD1(list) {
   return clean;
 }
 
-export async function processPendingDeletions() {
+let _lastDeletionSweepAt = 0;
+let _processingDeletionsPromise = null;
+
+async function readPendingDeletionsFromD1() {
   try {
-    const store = readBotStore();
-    if (!store.pendingDeletions) return;
+    const val = await d1GetSetting('pending_deletions');
+    if (val && typeof val.items === 'object' && val.items) return { ...val.items };
+  } catch (_) {}
+  return {};
+}
 
-    const now = Date.now();
-    let changed = false;
-    const touchedCampaignIds = new Set();
+async function savePendingDeletionsToD1(itemsMap) {
+  try {
+    await d1SetSetting('pending_deletions', { items: itemsMap || {}, updatedAt: Date.now() });
+  } catch (_) {}
+}
 
-    for (const [key, item] of Object.entries(store.pendingDeletions)) {
-      if (now >= item.deleteAt) {
-        try {
-          await callTelegram('deleteMessage', {
-            chat_id: item.chatId,
-            message_id: item.messageId
-          }, item.botToken || null);
-          console.log(`[Auto-Delete Worker] Deleted message #${item.messageId} for chat ${item.chatId} (expired)`);
-        } catch (err) {
-          console.warn(`[Auto-Delete Worker] Failed deleting #${item.messageId}:`, err.message);
+export async function processPendingDeletions() {
+  if (_processingDeletionsPromise) return _processingDeletionsPromise;
+  _processingDeletionsPromise = (async () => {
+    try {
+      const store = readBotStore();
+      if (!store.pendingDeletions) store.pendingDeletions = {};
+      const d1Map = await readPendingDeletionsFromD1();
+      const merged = { ...d1Map, ...store.pendingDeletions };
+      const keys = Object.keys(merged);
+      if (!keys.length) return;
+
+      const now = Date.now();
+      let changed = false;
+      const touchedCampaignIds = new Set();
+
+      for (const [key, item] of Object.entries(merged)) {
+        if (!item || !item.chatId || !item.messageId) {
+          delete merged[key];
+          delete store.pendingDeletions[key];
+          changed = true;
+          continue;
         }
-        if (item.campaignId) touchedCampaignIds.add(item.campaignId);
-        delete store.pendingDeletions[key];
-        changed = true;
-      }
-    }
-
-    if (changed) {
-      writeBotStore(store);
-      if (touchedCampaignIds.size > 0) {
-        const remainingCampaignIds = new Set(Object.values(store.pendingDeletions || {}).map(x => x?.campaignId).filter(Boolean));
-        const hist = await readFlashHistoryFromD1();
-        let histChanged = false;
-        hist.forEach(c => {
-          if (c && touchedCampaignIds.has(c.id) && !remainingCampaignIds.has(c.id) && c.status === 'active') {
-            c.status = 'expired_deleted';
-            c.deletedAt = now;
-            histChanged = true;
+        if (now >= Number(item.deleteAt || 0)) {
+          try {
+            await callTelegram('deleteMessage', {
+              chat_id: item.chatId,
+              message_id: item.messageId
+            }, item.botToken || null);
+            console.log(`[Auto-Delete Worker] Deleted message #${item.messageId} for chat ${item.chatId} (expired)`);
+          } catch (err) {
+            console.warn(`[Auto-Delete Worker] Failed deleting #${item.messageId}:`, err.message);
           }
-        });
-        if (histChanged) {
-          await saveFlashHistoryToD1(hist);
+          if (item.campaignId) touchedCampaignIds.add(item.campaignId);
+          delete merged[key];
+          delete store.pendingDeletions[key];
+          changed = true;
         }
       }
+
+      if (changed) {
+        store.pendingDeletions = merged;
+        writeBotStore(store);
+        await savePendingDeletionsToD1(merged);
+        if (touchedCampaignIds.size > 0) {
+          const remainingCampaignIds = new Set(Object.values(merged).map(x => x?.campaignId).filter(Boolean));
+          const hist = await readFlashHistoryFromD1();
+          let histChanged = false;
+          hist.forEach(c => {
+            if (c && touchedCampaignIds.has(c.id) && !remainingCampaignIds.has(c.id) && c.status === 'active') {
+              c.status = 'expired_deleted';
+              c.deletedAt = now;
+              histChanged = true;
+            }
+          });
+          if (histChanged) {
+            await saveFlashHistoryToD1(hist);
+          }
+        }
+      }
+    } catch (err) {
+      console.warn('processPendingDeletions error:', err.message);
+    } finally {
+      _processingDeletionsPromise = null;
     }
-  } catch (err) {
-    console.warn('processPendingDeletions error:', err.message);
-  }
+  })();
+  return _processingDeletionsPromise;
 }
 
 // Background cleanup interval (runs immediately on boot + every 15s)
@@ -1923,12 +1959,12 @@ export function scheduleMessageDeletion(chatId, messageId, delaySeconds = 120) {
  * Schedule broadcast message deletion from Telegram chat (Pack remains permanent on website)
  */
 export function scheduleBroadcastMessageDeletion(chatId, messageId, delaySeconds = 86400, token = null, campaignId = null) {
-  if (!chatId || !messageId || !delaySeconds || delaySeconds <= 0) return;
+  if (!chatId || !messageId || !delaySeconds || delaySeconds <= 0) return Promise.resolve();
   try {
     const store = readBotStore();
     if (!store.pendingDeletions) store.pendingDeletions = {};
     const key = `bc_${chatId}_${messageId}_${Date.now()}`;
-    store.pendingDeletions[key] = {
+    const entry = {
       chatId: String(chatId),
       messageId: Number(messageId),
       deleteAt: Date.now() + (Number(delaySeconds) * 1000),
@@ -1936,7 +1972,16 @@ export function scheduleBroadcastMessageDeletion(chatId, messageId, delaySeconds
       campaignId: campaignId || null,
       type: 'broadcast_auto_delete'
     };
+    store.pendingDeletions[key] = entry;
     writeBotStore(store);
+
+    const d1PersistPromise = (async () => {
+      try {
+        const d1Map = await readPendingDeletionsFromD1();
+        d1Map[key] = entry;
+        await savePendingDeletionsToD1(d1Map);
+      } catch (_) {}
+    })();
 
     if (delaySeconds <= 7200) {
       setTimeout(async () => {
@@ -1951,13 +1996,20 @@ export function scheduleBroadcastMessageDeletion(chatId, messageId, delaySeconds
             delete s.pendingDeletions[key];
             writeBotStore(s);
           }
+          const d1Map = await readPendingDeletionsFromD1();
+          if (d1Map[key]) {
+            delete d1Map[key];
+            await savePendingDeletionsToD1(d1Map);
+          }
         } catch (err) {
           console.warn(`[Auto-Delete] Broadcast message #${messageId} delete note:`, err.message);
         }
       }, delaySeconds * 1000);
     }
+    return d1PersistPromise;
   } catch (err) {
     console.warn('scheduleBroadcastMessageDeletion error:', err.message);
+    return Promise.resolve();
   }
 }
 
@@ -3650,6 +3702,12 @@ export default async function handler(req, res) {
 
   // Background self-healing check to guarantee webhook stays connected to LinkAdda
   ensureWebhookActive(req).catch(() => {});
+
+  // Sweep expired auto-delete messages (persisted in D1 so restarts/serverless never lose them)
+  if (Date.now() - _lastDeletionSweepAt > 10000) {
+    _lastDeletionSweepAt = Date.now();
+    processPendingDeletions().catch(() => {});
+  }
 
   const url = new URL(req.url, 'http://localhost');
   const action = url.searchParams.get('action') || '';
@@ -5682,7 +5740,7 @@ async function resolveCrossBotFileToR2(fileId, sourceBotId, prodId, idx, mediaTy
 
                 const sentMsgId = sentDemoRes?.result?.message_id;
                 if (sentMsgId && autoDeleteSecs > 0) {
-                  scheduleBroadcastMessageDeletion(msg.chat.id, sentMsgId, autoDeleteSecs, currentToken);
+                  await scheduleBroadcastMessageDeletion(msg.chat.id, sentMsgId, autoDeleteSecs, currentToken);
                 }
               }
             } catch (demoErr) {
