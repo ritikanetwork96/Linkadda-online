@@ -2558,6 +2558,66 @@
           transition: transform 0.15s ease, background 0.15s ease;
         }
         .flash-deal-add-btn:active { transform: scale(0.96); }
+        @keyframes fkDemoPulse {
+          0%, 100% { box-shadow: 0 2px 10px rgba(59, 130, 246, 0.35); transform: translateY(0); }
+          50% { box-shadow: 0 4px 16px rgba(99, 102, 241, 0.55); transform: translateY(-1px); }
+        }
+        @keyframes fkDemoPlayBeat {
+          0%, 100% { transform: scale(1); }
+          50% { transform: scale(1.22); }
+        }
+        @keyframes fkDemoShine {
+          0% { transform: translateX(-140%) skewX(-20deg); }
+          60%, 100% { transform: translateX(240%) skewX(-20deg); }
+        }
+        .fk-card-title-row {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 6px;
+        }
+        .fk-card-title-row .fk-card-title {
+          flex: 1;
+          min-width: 0;
+        }
+        .fk-card-demo-btn {
+          position: relative;
+          overflow: hidden;
+          flex-shrink: 0;
+          display: inline-flex;
+          align-items: center;
+          gap: 4px;
+          padding: 4px 9px;
+          border-radius: 999px;
+          border: 1px solid rgba(56, 189, 248, 0.55);
+          background: linear-gradient(135deg, #0284c7 0%, #4f46e5 100%);
+          color: #ffffff !important;
+          font-size: 10.5px;
+          font-weight: 800;
+          letter-spacing: 0.01em;
+          cursor: pointer;
+          white-space: nowrap;
+          animation: fkDemoPulse 2.4s ease-in-out infinite;
+          transition: transform 0.16s ease, filter 0.16s ease;
+        }
+        .fk-card-demo-btn::after {
+          content: '';
+          position: absolute;
+          top: 0;
+          left: 0;
+          width: 45%;
+          height: 100%;
+          background: linear-gradient(90deg, transparent, rgba(255,255,255,0.38), transparent);
+          animation: fkDemoShine 3.2s ease-in-out infinite;
+          pointer-events: none;
+        }
+        .fk-card-demo-btn i {
+          font-size: 9px;
+          animation: fkDemoPlayBeat 1.5s ease-in-out infinite;
+        }
+        .fk-card-demo-btn:active {
+          transform: scale(0.94) !important;
+        }
         [data-theme="light"] .flash-deal-add-btn {
           border: 1.5px solid #4f46e5 !important;
           background: #eef2ff !important;
@@ -6386,7 +6446,14 @@
       </div>
       `}
       <div class="fk-card-body">
-        <h3 class="fk-card-title" onclick="window.openFkProductPage('${esc(id)}')">${esc(baseTitle)}</h3>
+        <div class="fk-card-title-row">
+          <h3 class="fk-card-title" onclick="window.openFkProductPage('${esc(id)}')">${esc(baseTitle)}</h3>
+          ${(!isHidden && (window.__growthConfig?.demoEnabled !== false)) ? `
+            <button type="button" class="fk-card-demo-btn" onclick="event.stopPropagation(); window.openCardDemoBot('${esc(id)}', '${esc(cat.slug || id)}');" title="Watch Demo Video">
+              <i class="fa-solid fa-play"></i> Watch Demo
+            </button>
+          ` : ''}
+        </div>
         <div class="fk-card-rating-row">
           <span class="fk-rating-star"><i class="fa-solid fa-star"></i></span>
           <span class="fk-rating-val">${rating}</span>
@@ -11329,7 +11396,7 @@
 
   <script type="module" src="media-resolver.js?v=20261013_v1"></script>
   <script src="live-ticker.js?v=20261013_v1"></script>
-  <script src="linkadda-store.js?v=20261220_v1"></script>
+  <script src="linkadda-store.js?v=20261220_v2"></script>
   <script type="module" src="auth-modal.js?v=20261202_v1"></script>
   <script>
     if ('serviceWorker' in navigator) {

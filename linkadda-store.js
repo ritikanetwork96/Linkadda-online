@@ -1310,6 +1310,31 @@
           return demoPool[0] || fallbackBot;
         }
       };
+      window.openDemoBotForProduct = function(prodKeyOverride) {
+        if (typeof window.tgHaptic === 'function') window.tgHaptic('medium');
+        const key = encodeURIComponent(prodKeyOverride || prod.id || prod.slug || '');
+        let cfg = window.__growthConfig || {};
+        if (!Object.keys(cfg).length) {
+          try { cfg = JSON.parse(localStorage.getItem('linkadda_growth_config_v1') || '{}'); } catch (_) {}
+        }
+        const pool = (Array.isArray(cfg.demoBots) ? cfg.demoBots : []).map(b => String(b || '').replace(/^@/, '').trim()).filter(Boolean);
+        let bot = '';
+        if (pool.length) {
+          try {
+            const idx = parseInt(localStorage.getItem('linkadda_demo_bot_rr') || '0', 10) || 0;
+            bot = pool[idx % pool.length];
+            localStorage.setItem('linkadda_demo_bot_rr', String((idx + 1) % pool.length));
+          } catch (_) { bot = pool[0]; }
+        }
+        if (!bot) bot = String(cfg.demoDefaultBot || activeBotUser || '').replace(/^@/, '').trim();
+        if (!bot || !key) return;
+        const u = `https://t.me/${encodeURIComponent(bot)}?start=demo_${key}`;
+        if (window.Telegram?.WebApp?.openTelegramLink) {
+          window.Telegram.WebApp.openTelegramLink(u);
+        } else {
+          window.open(u, '_blank', 'noopener');
+        }
+      };
       const prodBot = demoPool.length ? demoPool[0] : fallbackBot;
       const botVideosArr = Array.isArray(prod.demoVideos) ? prod.demoVideos : (Array.isArray(prod.data?.demoVideos) ? prod.data.demoVideos : []);
       const urlVideosArr = String(prod.demoVideoUrl || prod.data?.demoVideoUrl || '').split(/[\r\n,]+/).map(s => s.trim()).filter(Boolean);
@@ -1878,6 +1903,40 @@
       }
     } catch (_) {}
   }, { passive: true });
+
+  window.openCardDemoBot = function (prodId, prodSlug) {
+    if (typeof window.tgHaptic === 'function') window.tgHaptic('medium');
+    var key = encodeURIComponent(prodId || prodSlug || '');
+    if (!key) return;
+    var cfg = window.__growthConfig || {};
+    if (!Object.keys(cfg).length) {
+      try { cfg = JSON.parse(localStorage.getItem('linkadda_growth_config_v1') || '{}'); } catch (_) {}
+    }
+    var pool = (Array.isArray(cfg.demoBots) ? cfg.demoBots : []).map(function (b) {
+      return String(b || '').replace(/^@/, '').trim();
+    }).filter(Boolean);
+    var bot = '';
+    if (pool.length) {
+      try {
+        var idx = parseInt(localStorage.getItem('linkadda_demo_bot_rr') || '0', 10) || 0;
+        bot = pool[idx % pool.length];
+        localStorage.setItem('linkadda_demo_bot_rr', String((idx + 1) % pool.length));
+      } catch (_) { bot = pool[0]; }
+    }
+    if (!bot) {
+      try {
+        var qp = new URLSearchParams(window.location.search || '');
+        bot = String(cfg.demoDefaultBot || qp.get('botUser') || localStorage.getItem('linkadda_source_bot_user') || '').replace(/^@/, '').trim();
+      } catch (_) {}
+    }
+    if (!bot) return;
+    var url = 'https://t.me/' + encodeURIComponent(bot) + '?start=demo_' + key;
+    if (window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.openTelegramLink) {
+      window.Telegram.WebApp.openTelegramLink(url);
+    } else {
+      window.open(url, '_blank', 'noopener');
+    }
+  };
 
   // Re-sync quick view modal if currency changes dynamically
   window.addEventListener('currencyChange', function () {
