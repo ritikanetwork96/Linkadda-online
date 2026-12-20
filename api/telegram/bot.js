@@ -2,7 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { handleCors, verifyAdminRequest } from '../_utils.js';
-import { uploadBase64ToR2 } from '../_r2.js';
+import { uploadBase64ToR2, uploadBufferToR2 } from '../_r2.js';
 import { d1RestFetch, d1First, d1Run, d1GetSetting, d1SetSetting, syncStoreCacheToR2 } from '../_d1.js';
 
 const fetch = (input, init) => (typeof input === 'string' && input.includes('/rest/v1/')) ? d1RestFetch(input, init) : globalThis.fetch(input, init);
@@ -5465,24 +5465,69 @@ export default async function handler(req, res) {
             return res.status(200).json({ ok: true });
           }
 
+async function resolveCrossBotFileToR2(fileId, sourceBotId, prodId, idx, mediaType = 'video') {
+  try {
+    if (!fileId) return '';
+    const cleanSource = String(sourceBotId || '').replace(/^bot_/, '');
+    const bots = getConnectedBots();
+    let sourceBot = bots.find(b => {
+      const bid = String(b.botId || b.id || '').replace(/^bot_/, '');
+      return bid && cleanSource && bid === cleanSource;
+    });
+    let sourceToken = sourceBot?.token || '';
+    if (!sourceToken && process.env.TELEGRAM_BOT_TOKEN) {
+      const envId = String(process.env.TELEGRAM_BOT_TOKEN).split(':')[0];
+      if (!cleanSource || envId === cleanSource) sourceToken = process.env.TELEGRAM_BOT_TOKEN;
+    }
+    if (!sourceToken) return '';
+
+    const gfRes = await fetch(`https://api.telegram.org/bot${sourceToken}/getFile?file_id=${encodeURIComponent(fileId)}`, {
+      signal: AbortSignal.timeout(5000)
+    }).catch(() => null);
+    if (!gfRes || !gfRes.ok) return '';
+    const gfData = await gfRes.json().catch(() => null);
+    const filePath = gfData?.result?.file_path;
+    const fileSize = Number(gfData?.result?.file_size || 0);
+    if (!filePath || fileSize > 20 * 1024 * 1024) return '';
+
+    const dlRes = await fetch(`https://api.telegram.org/file/bot${sourceToken}/${filePath}`, {
+      signal: AbortSignal.timeout(15000)
+    }).catch(() => null);
+    if (!dlRes || !dlRes.ok) return '';
+    const buf = Buffer.from(await dlRes.arrayBuffer());
+    if (!buf.length) return '';
+
+    const extMatch = filePath.match(/\.([a-z0-9]+)$/i);
+    const ext = extMatch ? extMatch[1].toLowerCase() : (mediaType === 'photo' ? 'jpg' : (mediaType === 'animation' ? 'mp4' : 'mp4'));
+    const mimeMap = {
+      mp4: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm', m4v: 'video/mp4',
+      jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif'
+    };
+    const contentType = mimeMap[ext] || (mediaType === 'photo' ? 'image/jpeg' : 'video/mp4');
+    const safeProd = String(prodId || 'prod').replace(/[^a-zA-Z0-9_-]/g, '_');
+    const key = `demos/tg_${safeProd}_${idx}_${Date.now()}.${ext}`;
+    const uploaded = await uploadBufferToR2(key, buf, contentType);
+    return uploaded?.publicUrl || '';
+  } catch (e) {
+    console.warn('resolveCrossBotFileToR2 error:', e.message);
+    return '';
+  }
+}
+
           if (payload && /^demo_/i.test(payload)) {
             const demoKey = payload.replace(/^demo_/i, '').trim();
             try {
-              const { url: dUrl, key: dKey } = getSupabaseConfig();
-              const dHeaders = { 'apikey': dKey, 'Authorization': `Bearer ${dKey}` };
-              const [prodRes, growthRes] = await Promise.all([
-                fetch(`${dUrl}/rest/v1/products?or=(id.eq.${encodeURIComponent(demoKey)},slug.eq.${encodeURIComponent(demoKey)})&select=*&limit=1`, { headers: dHeaders, signal: AbortSignal.timeout(4500) }).catch(() => null),
-                fetch(`${dUrl}/rest/v1/site_settings?key=eq.growth_config&select=value&limit=1`, { headers: dHeaders, signal: AbortSignal.timeout(4000) }).catch(() => null),
+              const [prodRow, gCfgRaw] = await Promise.all([
+                d1First('SELECT * FROM products WHERE id = ? OR slug = ? LIMIT 1', [demoKey, demoKey], 'products').catch(() => null),
+                d1GetSetting('growth_config').catch(() => ({}))
               ]);
-              const prodRows = (prodRes && prodRes.ok) ? await prodRes.json().catch(() => []) : [];
-              const gRows = (growthRes && growthRes.ok) ? await growthRes.json().catch(() => []) : [];
-              const gCfg = gRows?.[0]?.value || {};
+              const gCfg = (gCfgRaw && typeof gCfgRaw === 'object') ? gCfgRaw : {};
               const protectContent = gCfg.demoProtectContent !== false;
               const autoDeleteSecs = Math.max(30, Number(gCfg.demoAutoDeleteSeconds ?? 180) || 180);
               const minsLabel = autoDeleteSecs >= 60 ? `${Math.round(autoDeleteSecs / 60)} min` : `${autoDeleteSecs}s`;
 
-              const prod = prodRows?.[0] || {};
-              const pd = prod.data || {};
+              const prod = prodRow || {};
+              const pd = (prod.data && typeof prod.data === 'object') ? { ...prod.data } : {};
               const prodId = String(prod.id || demoKey);
               const title = String(prod.title || pd.title || pd.name || demoKey.replace(/[-_]+/g, ' ')).trim();
               const rawInr = prod.price_inr ?? pd.priceINR ?? pd.price_inr ?? prod.price ?? 0;
@@ -5492,7 +5537,8 @@ export default async function handler(req, res) {
 
               const demoMediaList = [];
               const cleanCurBot = String(currentBotId || '').replace(/^bot_/, '');
-              const pushDemoItem = (entry) => {
+              const crossBotTasks = [];
+              const pushDemoItem = (entry, entryIdx = 0) => {
                 if (!entry) return;
                 if (typeof entry === 'string') {
                   const s = entry.trim();
@@ -5512,6 +5558,19 @@ export default async function handler(req, res) {
                       demoMediaList.push({ fileId: fid, isVideo: entry.type !== 'photo', isAnim: entry.type === 'animation' });
                     } else if (u && /^https?:\/\//i.test(u)) {
                       demoMediaList.push({ url: u, isVideo: /\.(mp4|mov|webm|m4v)(\?|$)/i.test(u) || u.includes('/videos/') });
+                    } else {
+                      const slotIdx = demoMediaList.length;
+                      demoMediaList.push(null);
+                      crossBotTasks.push(
+                        resolveCrossBotFileToR2(fid, entryBot, prodId, entryIdx, entry.type || 'video').then(r2Url => {
+                          if (r2Url) {
+                            entry.url = r2Url;
+                            demoMediaList[slotIdx] = { url: r2Url, isVideo: entry.type !== 'photo', isAnim: entry.type === 'animation' };
+                            return true;
+                          }
+                          return false;
+                        })
+                      );
                     }
                   } else if (u && /^https?:\/\//i.test(u)) {
                     demoMediaList.push({ url: u, isVideo: /\.(mp4|mov|webm|m4v)(\?|$)/i.test(u) || u.includes('/videos/') });
@@ -5519,9 +5578,19 @@ export default async function handler(req, res) {
                 }
               };
 
-              if (Array.isArray(pd.demoVideos)) pd.demoVideos.forEach(pushDemoItem);
-              if (typeof pd.demoVideos === 'string') pd.demoVideos.split(/[\r\n,]+/).forEach(pushDemoItem);
-              if (pd.demoVideoUrl) String(pd.demoVideoUrl).split(/[\r\n,]+/).forEach(pushDemoItem);
+              if (Array.isArray(pd.demoVideos)) pd.demoVideos.forEach((e, i) => pushDemoItem(e, i));
+              if (typeof pd.demoVideos === 'string') pd.demoVideos.split(/[\r\n,]+/).forEach((e, i) => pushDemoItem(e, i));
+              if (pd.demoVideoUrl) String(pd.demoVideoUrl).split(/[\r\n,]+/).forEach((e, i) => pushDemoItem(e, i));
+
+              if (crossBotTasks.length) {
+                const results = await Promise.all(crossBotTasks);
+                if (results.some(Boolean) && prod.id) {
+                  await d1Run('UPDATE products SET data = ?, updated_at = ? WHERE id = ?', [JSON.stringify(pd), new Date().toISOString(), prod.id]).catch(() => {});
+                }
+              }
+              for (let i = demoMediaList.length - 1; i >= 0; i--) {
+                if (!demoMediaList[i]) demoMediaList.splice(i, 1);
+              }
 
               if (!demoMediaList.length) {
                 const videosList = Array.isArray(prod.videos) ? prod.videos : (Array.isArray(pd.videos) ? pd.videos : []);
