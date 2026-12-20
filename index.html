@@ -2570,31 +2570,23 @@
           0% { transform: translateX(-140%) skewX(-20deg); }
           60%, 100% { transform: translateX(240%) skewX(-20deg); }
         }
-        .fk-card-title-row {
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          gap: 6px;
-        }
-        .fk-card-title-row .fk-card-title {
-          flex: 1;
-          min-width: 0;
-        }
         .fk-card-demo-btn {
           position: relative;
           overflow: hidden;
-          flex-shrink: 0;
+          width: 100%;
           display: inline-flex;
           align-items: center;
-          gap: 4px;
-          padding: 4px 9px;
-          border-radius: 999px;
-          border: 1px solid rgba(56, 189, 248, 0.55);
-          background: linear-gradient(135deg, #0284c7 0%, #4f46e5 100%);
+          justify-content: center;
+          gap: 6px;
+          padding: 6px 10px;
+          margin-top: 2px;
+          border-radius: 9px;
+          border: 1px solid rgba(56, 189, 248, 0.5);
+          background: linear-gradient(135deg, #0284c7 0%, #4f46e5 55%, #7c3aed 100%);
           color: #ffffff !important;
-          font-size: 10.5px;
+          font-size: 11.5px;
           font-weight: 800;
-          letter-spacing: 0.01em;
+          letter-spacing: 0.02em;
           cursor: pointer;
           white-space: nowrap;
           animation: fkDemoPulse 2.4s ease-in-out infinite;
@@ -6446,14 +6438,7 @@
       </div>
       `}
       <div class="fk-card-body">
-        <div class="fk-card-title-row">
-          <h3 class="fk-card-title" onclick="window.openFkProductPage('${esc(id)}')">${esc(baseTitle)}</h3>
-          ${(!isHidden && (window.__growthConfig?.demoEnabled !== false)) ? `
-            <button type="button" class="fk-card-demo-btn" onclick="event.stopPropagation(); window.openCardDemoBot('${esc(id)}', '${esc(cat.slug || id)}');" title="Watch Demo Video">
-              <i class="fa-solid fa-play"></i> Watch Demo
-            </button>
-          ` : ''}
-        </div>
+        <h3 class="fk-card-title" onclick="window.openFkProductPage('${esc(id)}')">${esc(baseTitle)}</h3>
         <div class="fk-card-rating-row">
           <span class="fk-rating-star"><i class="fa-solid fa-star"></i></span>
           <span class="fk-rating-val">${rating}</span>
@@ -6470,6 +6455,11 @@
             <span class="fk-discount-tag">${discountPercent}% OFF</span>
           </div>
         </div>
+        ${(!isHidden && (window.__growthConfig?.demoEnabled !== false)) ? `
+          <button type="button" class="fk-card-demo-btn" onclick="event.stopPropagation(); window.openCardDemoBot('${esc(id)}', '${esc(cat.slug || id)}');" title="Watch Demo Video">
+            <i class="fa-solid fa-circle-play"></i> Watch Demo Video
+          </button>
+        ` : ''}
         <div class="fk-card-actions-row">
           ${isHidden ? `
           <button type="button" class="btn-primary" style="flex:1;padding:8px 12px;font-size:12px;font-weight:700;border-radius:8px;background:linear-gradient(135deg,#10b981,#059669);display:inline-flex;align-items:center;justify-content:center;gap:6px;" onclick="window.restoreSingleProduct(event, '${esc(id)}')">
