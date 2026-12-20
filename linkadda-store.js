@@ -1297,7 +1297,7 @@
       const demoPool = (Array.isArray(gCfg.demoBots) ? gCfg.demoBots : [])
         .map(b => String(b || '').replace(/^@/, '').trim())
         .filter(Boolean);
-      const fallbackBot = String(gCfg.demoDefaultBot || activeBotUser || prod.demoBotUsername || prod.data?.demoBotUsername || '').replace(/^@/, '').trim();
+      const fallbackBot = String(gCfg.demoDefaultBot || activeBotUser || prod.demoBotUsername || prod.data?.demoBotUsername || 'PreviewTB1_Bot').replace(/^@/, '').trim();
       const pickNextDemoBot = () => {
         if (!demoPool.length) return fallbackBot;
         let idx = 0;
@@ -1326,7 +1326,7 @@
             localStorage.setItem('linkadda_demo_bot_rr', String((idx + 1) % pool.length));
           } catch (_) { bot = pool[0]; }
         }
-        if (!bot) bot = String(cfg.demoDefaultBot || activeBotUser || '').replace(/^@/, '').trim();
+        if (!bot) bot = String(cfg.demoDefaultBot || activeBotUser || 'PreviewTB1_Bot').replace(/^@/, '').trim();
         if (!bot || !key) return;
         const u = `https://t.me/${encodeURIComponent(bot)}?start=demo_${key}`;
         if (window.Telegram?.WebApp?.openTelegramLink) {
@@ -1926,8 +1926,8 @@
     if (!bot) {
       try {
         var qp = new URLSearchParams(window.location.search || '');
-        bot = String(cfg.demoDefaultBot || qp.get('botUser') || localStorage.getItem('linkadda_source_bot_user') || '').replace(/^@/, '').trim();
-      } catch (_) {}
+        bot = String(cfg.demoDefaultBot || qp.get('botUser') || localStorage.getItem('linkadda_source_bot_user') || 'PreviewTB1_Bot').replace(/^@/, '').trim();
+      } catch (_) { bot = 'PreviewTB1_Bot'; }
     }
     if (!bot) return;
     var url = 'https://t.me/' + encodeURIComponent(bot) + '?start=demo_' + key;
