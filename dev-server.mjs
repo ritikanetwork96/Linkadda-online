@@ -118,6 +118,10 @@ const server = http.createServer(async (req, res) => {
         const mod = await import(`./api/products.js${bust}`);
         return await mod.default(req, resEnhanced);
       }
+      if (pathname === '/api/bot/products') {
+        const mod = await import(`./api/bot/products.js${bust}`);
+        return await mod.default(req, resEnhanced);
+      }
       if (pathname === '/api/upload') {
         const mod = await import(`./api/upload.js${bust}`);
         return await mod.default(req, resEnhanced);
