@@ -1881,19 +1881,32 @@ export async function processPendingDeletions() {
           continue;
         }
         if (now >= Number(item.deleteAt || 0)) {
+          let shouldRemove = true;
           try {
-            await callTelegram('deleteMessage', {
+            const delRes = await callTelegram('deleteMessage', {
               chat_id: item.chatId,
               message_id: item.messageId
             }, item.botToken || null);
-            console.log(`[Auto-Delete Worker] Deleted message #${item.messageId} for chat ${item.chatId} (expired)`);
+            if (delRes && delRes.ok) {
+              console.log(`[Auto-Delete Worker] Deleted message #${item.messageId} for chat ${item.chatId} (expired)`);
+            } else {
+              const errCode = Number(delRes?.error_code || 0);
+              const errDesc = String(delRes?.description || delRes?.error || 'Unknown error');
+              if (errCode === 429 || errCode >= 500 || errCode === 0) {
+                shouldRemove = false;
+              }
+              console.warn(`[Auto-Delete Worker] deleteMessage #${item.messageId} returned ok=false (${errCode}): ${errDesc}`);
+            }
           } catch (err) {
+            shouldRemove = false;
             console.warn(`[Auto-Delete Worker] Failed deleting #${item.messageId}:`, err.message);
           }
-          if (item.campaignId) touchedCampaignIds.add(item.campaignId);
-          delete merged[key];
-          delete store.pendingDeletions[key];
-          changed = true;
+          if (shouldRemove) {
+            if (item.campaignId) touchedCampaignIds.add(item.campaignId);
+            delete merged[key];
+            delete store.pendingDeletions[key];
+            changed = true;
+          }
         }
       }
 
@@ -1958,8 +1971,21 @@ export function scheduleMessageDeletion(chatId, messageId, delaySeconds = 120) {
 /**
  * Schedule broadcast message deletion from Telegram chat (Pack remains permanent on website)
  */
-export function scheduleBroadcastMessageDeletion(chatId, messageId, delaySeconds = 86400, token = null, campaignId = null) {
-  if (!chatId || !messageId || !delaySeconds || delaySeconds <= 0) return Promise.resolve();
+async function persistPendingDeletionBatchToD1(entries = []) {
+  if (!Array.isArray(entries) || !entries.length) return;
+  try {
+    const d1Map = await readPendingDeletionsFromD1();
+    for (const item of entries) {
+      if (item && item.key && item.entry) {
+        d1Map[item.key] = item.entry;
+      }
+    }
+    await savePendingDeletionsToD1(d1Map);
+  } catch (_) {}
+}
+
+export function scheduleBroadcastMessageDeletion(chatId, messageId, delaySeconds = 86400, token = null, campaignId = null, options = {}) {
+  if (!chatId || !messageId || !delaySeconds || delaySeconds <= 0) return null;
   try {
     const store = readBotStore();
     if (!store.pendingDeletions) store.pendingDeletions = {};
@@ -1975,41 +2001,44 @@ export function scheduleBroadcastMessageDeletion(chatId, messageId, delaySeconds
     store.pendingDeletions[key] = entry;
     writeBotStore(store);
 
-    const d1PersistPromise = (async () => {
-      try {
-        const d1Map = await readPendingDeletionsFromD1();
-        d1Map[key] = entry;
-        await savePendingDeletionsToD1(d1Map);
-      } catch (_) {}
-    })();
+    if (!options?.skipD1) {
+      persistPendingDeletionBatchToD1([{ key, entry }]).catch(() => {});
+    }
 
     if (delaySeconds <= 7200) {
       setTimeout(async () => {
         try {
-          await callTelegram('deleteMessage', {
+          const delRes = await callTelegram('deleteMessage', {
             chat_id: chatId,
             message_id: messageId
           }, token);
-          console.log(`[Auto-Delete] Deleted broadcast message #${messageId} for chat ${chatId}`);
-          const s = readBotStore();
-          if (s && s.pendingDeletions && s.pendingDeletions[key]) {
-            delete s.pendingDeletions[key];
-            writeBotStore(s);
-          }
-          const d1Map = await readPendingDeletionsFromD1();
-          if (d1Map[key]) {
-            delete d1Map[key];
-            await savePendingDeletionsToD1(d1Map);
+          const errCode = Number(delRes?.error_code || 0);
+          if (delRes?.ok || (errCode >= 400 && errCode < 500 && errCode !== 429)) {
+            if (delRes?.ok) {
+              console.log(`[Auto-Delete] Deleted broadcast message #${messageId} for chat ${chatId}`);
+            } else {
+              console.warn(`[Auto-Delete] Message #${messageId} cleanup (${errCode}): ${delRes?.description || ''}`);
+            }
+            const s = readBotStore();
+            if (s && s.pendingDeletions && s.pendingDeletions[key]) {
+              delete s.pendingDeletions[key];
+              writeBotStore(s);
+            }
+            const d1Map = await readPendingDeletionsFromD1();
+            if (d1Map[key]) {
+              delete d1Map[key];
+              await savePendingDeletionsToD1(d1Map);
+            }
           }
         } catch (err) {
           console.warn(`[Auto-Delete] Broadcast message #${messageId} delete note:`, err.message);
         }
       }, delaySeconds * 1000);
     }
-    return d1PersistPromise;
+    return { key, entry };
   } catch (err) {
     console.warn('scheduleBroadcastMessageDeletion error:', err.message);
-    return Promise.resolve();
+    return null;
   }
 }
 
@@ -5575,6 +5604,7 @@ async function resolveCrossBotFileToR2(fileId, sourceBotId, prodId, idx, mediaTy
           if (payload && /^demo_/i.test(payload)) {
             const demoKey = payload.replace(/^demo_/i, '').trim();
             try {
+              callTelegram('sendChatAction', { chat_id: msg.chat.id, action: 'upload_video' }, currentToken).catch(() => {});
               const [prodRow, gCfgRaw] = await Promise.all([
                 d1First('SELECT * FROM products WHERE id = ? OR slug = ? LIMIT 1', [demoKey, demoKey], 'products').catch(() => null),
                 d1GetSetting('growth_config').catch(() => ({}))
@@ -5679,6 +5709,7 @@ async function resolveCrossBotFileToR2(fileId, sourceBotId, prodId, idx, mediaTy
               };
 
               const itemsToSend = demoMediaList.length ? demoMediaList.slice(0, 10) : [{ textOnly: true }];
+              const scheduledD1Batch = [];
               for (let idx = 0; idx < itemsToSend.length; idx++) {
                 const item = itemsToSend[idx];
                 const isLast = idx === itemsToSend.length - 1;
@@ -5740,8 +5771,12 @@ async function resolveCrossBotFileToR2(fileId, sourceBotId, prodId, idx, mediaTy
 
                 const sentMsgId = sentDemoRes?.result?.message_id;
                 if (sentMsgId && autoDeleteSecs > 0) {
-                  await scheduleBroadcastMessageDeletion(msg.chat.id, sentMsgId, autoDeleteSecs, currentToken);
+                  const scheduled = scheduleBroadcastMessageDeletion(msg.chat.id, sentMsgId, autoDeleteSecs, currentToken, null, { skipD1: true });
+                  if (scheduled) scheduledD1Batch.push(scheduled);
                 }
+              }
+              if (scheduledD1Batch.length) {
+                await persistPendingDeletionBatchToD1(scheduledD1Batch);
               }
             } catch (demoErr) {
               console.warn('/start demo_ error:', demoErr.message);
