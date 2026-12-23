@@ -7609,7 +7609,7 @@
               try {
                 const cardHtml = buildCard(item.id, item, idx);
                 if (idx === midInsertAfter) {
-                  return cardHtml + '<div id="midGridAllCollectionSlot" style="grid-column: 1 / -1; margin: 10px 0;"></div>';
+                  return cardHtml + `<div id="midGridAllCollectionSlot" style="grid-column: 1 / -1; margin: 10px 0;"></div>`;
                 }
                 return cardHtml;
               } catch (e) { return ''; }
@@ -7680,7 +7680,7 @@
           try {
             const cardHtml = buildCard(item.id, item, idx);
             if (idx === midInsertAfter) {
-              return cardHtml + '<div id="midGridAllCollectionSlot" style="grid-column: 1 / -1; margin: 10px 0;"></div>';
+              return cardHtml + `<div id="midGridAllCollectionSlot" style="grid-column: 1 / -1; margin: 10px 0;"></div>`;
             }
             return cardHtml;
           } catch (e) {
