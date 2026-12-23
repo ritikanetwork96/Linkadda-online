@@ -506,7 +506,7 @@
         const p1Desc = prod.trustPoint1Desc || 'Your bank statement or UPI app will show a neutral business descriptor. Zero adult keywords or references. 100% anonymous.';
         const p2Title = prod.trustPoint2Title || 'Instant Cloud Access';
         const p2Desc = prod.trustPoint2Desc || 'Direct high-speed Mega.nz & Google Drive cloud folders delivered on-screen and via Telegram bot instantly.';
-        const p3Title = prod.trustPoint3Title || 'Lifetime Link Replacement';
+        const p3Title = prod.trustPoint3Title || '2 Months Replacement Guarantee';
         const p3Desc = prod.trustPoint3Desc || 'If any cloud folder ever gets expired or blocked, our 24/7 VIP helpdesk refreshes your link free forever.';
         const p4Title = prod.trustPoint4Title || '';
         const p4Desc = prod.trustPoint4Desc || '';

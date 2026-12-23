@@ -363,4 +363,144 @@
     ensureMarqueeInDOM();
   }, { once: true });
 
+  // ── Floating Bottom-Right Social Proof Pop-up (hotmynet.shop style) ─────────
+  function ensureSocialPopupStyles() {
+    if (document.getElementById('hotSocialToastStyles')) return;
+    const st = document.createElement('style');
+    st.id = 'hotSocialToastStyles';
+    st.textContent = `
+      .hot-social-toast {
+        position: fixed;
+        right: 18px;
+        bottom: 90px;
+        z-index: 9900;
+        max-width: 310px;
+        min-width: 230px;
+        display: flex;
+        align-items: center;
+        gap: 11px;
+        padding: 12px 16px;
+        border-radius: 12px;
+        background: rgba(20, 19, 28, 0.96);
+        border: 1px solid rgba(255, 255, 255, 0.09);
+        border-left: 3.5px solid #e84393;
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+        color: #f1f1f8;
+        font-size: 13px;
+        font-weight: 500;
+        line-height: 1.35;
+        pointer-events: none;
+        opacity: 0;
+        transform: translateY(14px);
+        transition: opacity 0.32s ease, transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+      }
+      [data-theme="light"] .hot-social-toast {
+        background: rgba(255, 255, 255, 0.98);
+        border-color: rgba(15, 23, 42, 0.08);
+        border-left: 3.5px solid #e84393;
+        box-shadow: 0 10px 28px rgba(15, 23, 42, 0.14);
+        color: #0f172a;
+      }
+      .hot-social-toast.visible {
+        opacity: 1;
+        transform: translateY(0);
+      }
+      .hot-social-toast-icon {
+        color: #e84393;
+        font-size: 15px;
+        flex-shrink: 0;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .hot-social-toast-text strong {
+        color: #f472b6;
+        font-weight: 700;
+      }
+      [data-theme="light"] .hot-social-toast-text strong {
+        color: #db2777;
+      }
+      @media (max-width: 640px) {
+        .hot-social-toast {
+          right: 12px;
+          bottom: 84px;
+          max-width: calc(100vw - 24px);
+          padding: 10px 14px;
+          font-size: 12.5px;
+        }
+      }
+    `;
+    document.head.appendChild(st);
+  }
+
+  function buildSocialToastMessages() {
+    const msgs = [];
+    const orders = Array.isArray(marqueeState.approvedOrders) ? marqueeState.approvedOrders : [];
+    const firstOrder = orders[0];
+    const orderTitle = firstOrder ? escapeHtml(typeof firstOrder === 'string' ? firstOrder : (firstOrder.name || firstOrder.productName || firstOrder.title || 'VIP Pack')) : 'VIP Pack';
+
+    msgs.push({
+      icon: 'fa-solid fa-fire-flame-curved',
+      html: `New order received just now! <strong>${orderTitle}</strong>`
+    });
+
+    const tgClicks = Math.max(3, Number(marqueeState.telegramClicksToday) || 0);
+    msgs.push({
+      icon: 'fa-brands fa-telegram',
+      html: `${tgClicks} people DM'd on Telegram today!`
+    });
+
+    msgs.push({
+      icon: 'fa-solid fa-star',
+      html: `Someone just left a 5-star review!`
+    });
+
+    if (orders.length > 1) {
+      const second = orders[1];
+      const title2 = escapeHtml(typeof second === 'string' ? second : (second.name || second.productName || second.title || 'VIP Collection'));
+      msgs.push({
+        icon: 'fa-solid fa-bolt',
+        html: `<strong>${title2}</strong> unlocked just now!`
+      });
+    }
+    return msgs;
+  }
+
+  let _socialToastIdx = 0;
+  function startSocialPopupLoop() {
+    if (window.__hotSocialPopupStarted) return;
+    window.__hotSocialPopupStarted = true;
+    ensureSocialPopupStyles();
+
+    let toast = document.getElementById('hotSocialToast');
+    if (!toast) {
+      toast = document.createElement('div');
+      toast.id = 'hotSocialToast';
+      toast.className = 'hot-social-toast';
+      toast.setAttribute('aria-live', 'polite');
+      document.body.appendChild(toast);
+    }
+
+    const cycle = () => {
+      const list = buildSocialToastMessages();
+      if (!list.length) return;
+      const item = list[_socialToastIdx % list.length];
+      _socialToastIdx++;
+      toast.innerHTML = `<span class="hot-social-toast-icon"><i class="${item.icon}"></i></span><span class="hot-social-toast-text">${item.html}</span>`;
+      requestAnimationFrame(() => toast.classList.add('visible'));
+      setTimeout(() => {
+        toast.classList.remove('visible');
+        setTimeout(cycle, 2600);
+      }, 4500);
+    };
+
+    setTimeout(cycle, 2500);
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', startSocialPopupLoop);
+  } else {
+    startSocialPopupLoop();
+  }
+
 })();
