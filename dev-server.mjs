@@ -248,16 +248,37 @@ const server = http.createServer(async (req, res) => {
 
     const ext = path.extname(filePath).toLowerCase();
     const contentType = MIME_TYPES[ext] || 'application/octet-stream';
+    const etag = `W/"${stats.size.toString(16)}-${Math.floor(stats.mtimeMs).toString(16)}"`;
     res.setHeader('Content-Type', contentType);
-    if (ext === '.html' || pathname === '/' || pathname.startsWith('/admin/')) {
+    res.setHeader('ETag', etag);
+    res.setHeader('Last-Modified', stats.mtime.toUTCString());
+
+    if (pathname.startsWith('/admin/') && ext === '.html') {
       res.setHeader('Cache-Control', 'no-cache, must-revalidate');
-    } else if (['.jpg', '.jpeg', '.png', '.webp', '.svg', '.ico'].includes(ext)) {
-      res.setHeader('Cache-Control', 'public, max-age=86400, stale-while-revalidate=604800');
+    } else if (ext === '.html' || pathname === '/') {
+      res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
+    } else if (['.jpg', '.jpeg', '.png', '.webp', '.svg', '.ico', '.woff2', '.woff'].includes(ext)) {
+      res.setHeader('Cache-Control', 'public, max-age=604800, stale-while-revalidate=2592000');
     } else if (['.css', '.js', '.mjs'].includes(ext)) {
-      res.setHeader('Cache-Control', 'public, max-age=3600');
+      res.setHeader('Cache-Control', 'public, max-age=86400, stale-while-revalidate=604800');
     }
+
+    const ifNoneMatch = String(req.headers['if-none-match'] || '').trim();
+    if (ifNoneMatch && ifNoneMatch === etag) {
+      res.statusCode = 304;
+      res.end();
+      return;
+    }
+
+    const acceptEnc = String(req.headers['accept-encoding'] || '');
+    const supportsBr = /\bbr\b/i.test(acceptEnc);
+    const supportsGzip = /\bgzip\b/i.test(acceptEnc);
     const compressible = ['.html', '.js', '.mjs', '.css', '.json', '.svg'].includes(ext);
-    if (acceptsGzip && compressible && stats.size > 1024) {
+    if (compressible && stats.size > 1024 && supportsBr) {
+      res.setHeader('Content-Encoding', 'br');
+      res.setHeader('Vary', 'Accept-Encoding');
+      fs.createReadStream(filePath).pipe(zlib.createBrotliCompress()).pipe(res);
+    } else if (compressible && stats.size > 1024 && supportsGzip) {
       res.setHeader('Content-Encoding', 'gzip');
       res.setHeader('Vary', 'Accept-Encoding');
       fs.createReadStream(filePath).pipe(zlib.createGzip()).pipe(res);

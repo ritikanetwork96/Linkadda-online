@@ -107,7 +107,14 @@ export default async function handler(req, res) {
       };
     });
 
-    res.setHeader('Cache-Control', 'no-store');
+    const payloadJson = JSON.stringify({ products });
+    const etag = `W/"${crypto.createHash('sha1').update(payloadJson).digest('hex').slice(0, 16)}"`;
+    res.setHeader('ETag', etag);
+    res.setHeader('Cache-Control', 'private, max-age=60');
+    if (String(req.headers?.['if-none-match'] || '').trim() === etag) {
+      res.statusCode = 304;
+      return res.end();
+    }
     return res.status(200).json({ products });
   } catch (err) {
     console.error('[GET /api/bot/products] Error:', err.message);
