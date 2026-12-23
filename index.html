@@ -219,6 +219,8 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="mobile-web-app-capable" content="yes" />
   <title>Linkadda Online</title>
+  <link rel="preconnect" href="https://pub-81f10c1135f54a719e5d96e8d7896960.r2.dev" crossorigin />
+  <link rel="dns-prefetch" href="https://pub-81f10c1135f54a719e5d96e8d7896960.r2.dev" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@300;400;600;700&family=Montserrat:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700;800&display=swap" media="print" onload="this.media='all'" />
@@ -2670,6 +2672,10 @@
         [data-theme="light"] .pcard-last-sold {
           background: rgba(245, 158, 11, 0.12);
           color: #d97706;
+        }
+        .pcard {
+          content-visibility: auto;
+          contain-intrinsic-size: 280px;
         }
         .pcard-sold-dot {
           width: 7px;
@@ -6492,7 +6498,7 @@
       </div>
       ` : `
       <div class="fk-card-media" onclick="window.openFkProductPage('${esc(id)}')">
-        ${makeCardImgHtml(firstImg, baseTitle, cardIndex < 24)}
+        ${makeCardImgHtml(firstImg, baseTitle, cardIndex < 6)}
         <div class="fk-card-media-gradient"></div>
         <div class="fk-card-quick-view-overlay"><i class="fa-solid fa-expand"></i> Quick View</div>
       </div>
@@ -7333,7 +7339,7 @@
     });
   }
 
-  const LIVE_GRID_CHUNK_SIZE = 36;
+  const LIVE_GRID_CHUNK_SIZE = 12;
   window._currentLiveRecords = [];
   window._liveGridRenderedCount = 0;
   let liveGridSentinelObserver = null;
