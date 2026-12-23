@@ -1906,6 +1906,7 @@
 
   window.openCardDemoBot = function (prodId, prodSlug) {
     if (typeof window.tgHaptic === 'function') window.tgHaptic('medium');
+    if (typeof window.recordUserInterest === 'function') window.recordUserInterest(prodId || prodSlug, 4);
     var key = encodeURIComponent(prodId || prodSlug || '');
     if (!key) return;
     var cfg = window.__growthConfig || {};

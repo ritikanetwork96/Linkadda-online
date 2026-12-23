@@ -4503,12 +4503,66 @@ async function initCheckoutGrowthWidgets() {
       _payGrowthConfig = sJson.settings.growth_config;
       try { localStorage.setItem('linkadda_growth_config_v1', JSON.stringify(_payGrowthConfig)); } catch (_) {}
     }
-    if (_payGrowthConfig?.upsellProductId) {
+    if (_payGrowthConfig?.upsellEnabled) {
       const cRes = await fetch(`https://pub-81f10c1135f54a719e5d96e8d7896960.r2.dev/cache/catalog.json?t=${Math.floor(Date.now() / 60000)}`);
       const cJson = cRes.ok ? await cRes.json().catch(() => null) : null;
-      const foundUp = (cJson?.products || []).find(p => String(p.id) === String(_payGrowthConfig.upsellProductId));
-      if (foundUp) {
-        _upsellProductMeta = { id: foundUp.id, name: foundUp.title || foundUp.name || 'Bonus VIP Pack' };
+      const allCatalogProds = Array.isArray(cJson?.products) ? cJson.products.filter(p => !p.status || p.status === 'active') : [];
+
+      const excludeIds = new Set();
+      if (orderData?.productId) excludeIds.add(String(orderData.productId).toLowerCase());
+      if (Array.isArray(orderData?.items)) {
+        orderData.items.forEach(it => { if (it?.id) excludeIds.add(String(it.id).toLowerCase()); });
+      }
+      try {
+        const cartArr = JSON.parse(localStorage.getItem('linkadda_cart_v1') || '[]');
+        if (Array.isArray(cartArr)) cartArr.forEach(it => { if (it?.id) excludeIds.add(String(it.id).toLowerCase()); });
+      } catch (_) {}
+
+      let smartCandidate = null;
+      if (_payGrowthConfig?.upsellSmartMode !== false && allCatalogProds.length) {
+        let interest = { cats: {}, prods: {} };
+        let recentIds = [];
+        try { interest = JSON.parse(localStorage.getItem('linkadda_user_interest_v1') || '{}') || {}; } catch (_) {}
+        try { recentIds = JSON.parse(localStorage.getItem('linkadda_recently_viewed') || '[]') || []; } catch (_) {}
+
+        const currentCats = new Set();
+        allCatalogProds.forEach(p => {
+          if (excludeIds.has(String(p.id).toLowerCase()) || excludeIds.has(String(p.slug || '').toLowerCase())) {
+            const c = String(p.category || p.data?.category || '').trim().toLowerCase();
+            if (c) currentCats.add(c);
+          }
+        });
+
+        let bestScore = -1;
+        for (const p of allCatalogProds) {
+          const pid = String(p.id || '').toLowerCase();
+          const pslug = String(p.slug || '').toLowerCase();
+          if (excludeIds.has(pid) || (pslug && excludeIds.has(pslug))) continue;
+          let score = 0;
+          const cat = String(p.category || p.data?.category || '').trim().toLowerCase();
+          if (cat && currentCats.has(cat)) score += 6;
+          if (cat && interest.cats && interest.cats[cat]) score += Math.min(15, Number(interest.cats[cat]) * 3);
+          if (interest.prods && (interest.prods[p.id] || interest.prods[p.slug])) {
+            score += Math.min(20, Number(interest.prods[p.id] || interest.prods[p.slug]) * 4);
+          }
+          if (Array.isArray(recentIds) && (recentIds.includes(p.id) || recentIds.includes(p.slug))) score += 4;
+          if (score > bestScore) {
+            bestScore = score;
+            smartCandidate = score > 0 ? p : null;
+          }
+        }
+      }
+
+      const fallbackUp = _payGrowthConfig?.upsellProductId
+        ? allCatalogProds.find(p => String(p.id) === String(_payGrowthConfig.upsellProductId))
+        : null;
+      const chosenUp = smartCandidate || fallbackUp;
+      if (chosenUp) {
+        _upsellProductMeta = {
+          id: chosenUp.id,
+          name: chosenUp.title || chosenUp.name || 'Bonus VIP Pack',
+          isSmartMatch: Boolean(smartCandidate)
+        };
       }
     }
   } catch (_) {}
@@ -4524,9 +4578,41 @@ async function initCheckoutGrowthWidgets() {
     const activeCurr = (typeof window.getStoreCurrency === 'function' ? window.getStoreCurrency() : (localStorage.getItem('linkadda_store_currency') || 'INR'));
     if (badge) badge.textContent = activeCurr === 'USD' ? `+$${upUSD}` : `+₹${upINR}`;
     const upPackTitle = _upsellProductMeta?.name ? ` (${_upsellProductMeta.name})` : '';
-    if (tagEl) tagEl.textContent = (_payGrowthConfig.upsellTagline || 'Sirf ₹29 extra me bonus VIP pack add karein!') + upPackTitle;
+    const smartPrefix = _upsellProductMeta?.isSmartMatch ? '✨ Recommended for you: ' : '';
+    if (tagEl) tagEl.textContent = smartPrefix + (_payGrowthConfig.upsellTagline || 'Sirf ₹29 extra me bonus VIP pack add karein!') + upPackTitle;
     upsellCard.style.display = 'flex';
   }
+
+  try {
+    const qp = new URLSearchParams(window.location.search || '');
+    const tgUser = window.Telegram?.WebApp?.initDataUnsafe?.user || {};
+    const uid = String(tgUser.id || qp.get('tgId') || qp.get('userId') || localStorage.getItem('linkadda_tg_user_id') || '').trim();
+    const uname = String(tgUser.username || qp.get('tgUser') || '').replace(/^@/, '').trim();
+    const poIdParam = String(qp.get('personalOfferId') || '').trim();
+    if (uid || uname) {
+      const poRes = await fetch(`/api/bot/personal-offer?userId=${encodeURIComponent(uid)}&username=${encodeURIComponent(uname)}`, { cache: 'no-store' });
+      const poJson = poRes.ok ? await poRes.json().catch(() => null) : null;
+      const offers = Array.isArray(poJson?.offers) ? poJson.offers : [];
+      const curPid = String(orderData?.productId || qp.get('productId') || '').trim();
+      const matched = offers.find(o => (!poIdParam || o.id === poIdParam) && (Array.isArray(o.productIds) && (o.productIds.includes('all') || o.productIds.includes(curPid))));
+      if (matched && !window.__appliedPersonalOffer) {
+        window.__appliedPersonalOffer = matched;
+        captureBaseOrderSnapshot();
+        const pct = Math.max(5, Math.min(90, Number(matched.discountPct || 20)));
+        const baseINR = Number(_baseOrderSnapshot?.inr || orderData?.amountINRValue || 0);
+        const baseUSD = Number(_baseOrderSnapshot?.usd || orderData?.amountUSDValue || 0);
+        if (baseINR > 0) {
+          const discINR = Math.max(1, Math.round(baseINR * (1 - pct / 100)));
+          const discUSD = Math.max(1, Number((baseUSD * (1 - pct / 100)).toFixed(2)));
+          _baseOrderSnapshot.inr = discINR;
+          _baseOrderSnapshot.usd = discUSD;
+          orderData.personalOfferId = matched.id;
+          orderData.personalOfferPct = pct;
+          recalcCheckoutGrowthTotals();
+        }
+      }
+    }
+  } catch (_) {}
 }
 
 window.toggleCheckoutUpsell = function(checked) {

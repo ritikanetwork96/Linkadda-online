@@ -2457,6 +2457,8 @@
       </div>
       <!-- 24h Flash Deal Strip (Admin Controlled via Growth & Offers) -->
       <div id="flashDealBanner" style="display:none;margin-bottom:18px;"></div>
+      <!-- Personal VIP Offer Banner (User-Specific) -->
+      <div id="personalOfferBanner" style="display:none;margin-bottom:18px;"></div>
       <style>
         body.tg-miniapp-mode #floatingTgDock { display: none !important; }
         .tg-vip-greeting-bar {
@@ -5216,6 +5218,31 @@
 
   // --- RECENTLY VIEWED PRODUCTS SYSTEM (FLIPKART & AMAZON INSPIRED) ---
   const RECENTLY_VIEWED_KEY = 'linkadda_recently_viewed';
+  const USER_INTEREST_KEY = 'linkadda_user_interest_v1';
+
+  window.recordUserInterest = function(prodOrId, weight = 1) {
+    try {
+      const id = typeof prodOrId === 'object' ? String(prodOrId?.id || prodOrId?.slug || '').trim() : String(prodOrId || '').trim();
+      if (!id) return;
+      let prod = typeof prodOrId === 'object' ? prodOrId : null;
+      if (!prod && typeof getLiveRecords === 'function') {
+        prod = getLiveRecords().find(r => r && (String(r.id) === id || String(r.slug) === id));
+      }
+      const cat = String(prod?.category || prod?.data?.category || '').trim().toLowerCase();
+      let state = { cats: {}, prods: {}, updatedAt: 0 };
+      try {
+        const raw = localStorage.getItem(USER_INTEREST_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === 'object') state = { cats: parsed.cats || {}, prods: parsed.prods || {}, updatedAt: 0 };
+        }
+      } catch (_) {}
+      state.prods[id] = Math.min(50, (Number(state.prods[id]) || 0) + Number(weight || 1));
+      if (cat) state.cats[cat] = Math.min(50, (Number(state.cats[cat]) || 0) + Number(weight || 1));
+      state.updatedAt = Date.now();
+      localStorage.setItem(USER_INTEREST_KEY, JSON.stringify(state));
+    } catch (_) {}
+  };
 
   function getRecentlyViewed() {
     try {
@@ -5239,6 +5266,7 @@
       list.unshift(pid);
       const capped = list.slice(0, 15);
       localStorage.setItem(RECENTLY_VIEWED_KEY, JSON.stringify(capped));
+      if (typeof window.recordUserInterest === 'function') window.recordUserInterest(pid, 2);
       renderRecentlyViewedShelf();
       window.dispatchEvent(new CustomEvent('recently_viewed_updated', { detail: { productId: pid, list: capped } }));
     } catch (e) {
@@ -6557,8 +6585,13 @@
   let activeCategoryFilter = 'all';
 
   function renderPinnedBanner() {
-    const wrapper = document.getElementById('pinnedDealWrapper');
+    const midSlot = document.getElementById('midGridAllCollectionSlot');
+    const footerSection = document.getElementById('allCollectionDeal');
+    const wrapper = midSlot || document.getElementById('pinnedDealWrapper');
     if (!wrapper) return;
+    if (midSlot && footerSection) {
+      footerSection.style.display = 'none';
+    }
     let data = liveCollections.banner;
     
     // Check local storage cache if data is not yet in memory
@@ -7531,14 +7564,22 @@
         window._currentLiveRecords = records;
             window._liveGridRenderedCount = 0;
             const initialBatch = records.slice(0, LIVE_GRID_CHUNK_SIZE);
+            const midInsertAfter = initialBatch.length >= 4 ? Math.min(Math.floor(initialBatch.length / 2), 6) - 1 : -1;
             const initialCardsHtml = initialBatch.map((item, idx) => {
-              try { return buildCard(item.id, item, idx); } catch (e) { return ''; }
+              try {
+                const cardHtml = buildCard(item.id, item, idx);
+                if (idx === midInsertAfter) {
+                  return cardHtml + '<div id="midGridAllCollectionSlot" style="grid-column: 1 / -1; margin: 10px 0;"></div>';
+                }
+                return cardHtml;
+              } catch (e) { return ''; }
             }).join('');
             let sentinelHtml = '';
             if (records.length > LIVE_GRID_CHUNK_SIZE) {
               sentinelHtml = `<div id="liveGridSentinel" style="grid-column: 1 / -1; height: 36px; display: flex; align-items: center; justify-content: center; padding: 18px 0; color: #94a3b8; font-size: 13px; font-weight: 600;"><i class="fa-solid fa-spinner fa-spin" style="margin-right: 8px; color: #f43f5e;"></i> Loading more packs...</div>`;
             }
             grid.innerHTML = initialCardsHtml + sentinelHtml;
+            if (typeof renderPinnedBanner === 'function') renderPinnedBanner();
             window._liveGridRenderedCount = initialBatch.length;
             setupLiveGridInfiniteScroll();
           } else {
@@ -7594,9 +7635,14 @@
         window._liveGridRenderedCount = 0;
 
         const initialBatch = records.slice(0, LIVE_GRID_CHUNK_SIZE);
+        const midInsertAfter = initialBatch.length >= 4 ? Math.min(Math.floor(initialBatch.length / 2), 6) - 1 : -1;
         const initialCardsHtml = initialBatch.map((item, idx) => {
           try {
-            return buildCard(item.id, item, idx);
+            const cardHtml = buildCard(item.id, item, idx);
+            if (idx === midInsertAfter) {
+              return cardHtml + '<div id="midGridAllCollectionSlot" style="grid-column: 1 / -1; margin: 10px 0;"></div>';
+            }
+            return cardHtml;
           } catch (e) {
             console.error('Error rendering card for product:', item, e);
             return '';
@@ -7611,6 +7657,7 @@
         const nextHtml = prefixHtml + initialCardsHtml + sentinelHtml;
         grid._lastRenderedHtml = nextHtml;
         grid.innerHTML = nextHtml;
+        if (typeof renderPinnedBanner === 'function') renderPinnedBanner();
         window._liveGridRenderedCount = initialBatch.length;
         setupLiveGridInfiniteScroll();
       }
@@ -8644,6 +8691,7 @@
     });
     
     saveCart(cart);
+    if (typeof window.recordUserInterest === 'function') window.recordUserInterest(item.id || 'product', 3);
     if (typeof window.triggerFlyAnimation === 'function') {
       window.triggerFlyAnimation(window.__lastCartTapEl, 'cart');
     } else {
@@ -8656,6 +8704,7 @@
   function removeCartItem(cartItemId) {
     const cart = getCart().filter(i => i.cartItemId !== cartItemId);
     saveCart(cart);
+    if (typeof window.recordUserInterest === 'function') window.recordUserInterest(item.id || 'product', 3);
   }
 
   function clearCart() {
@@ -8813,6 +8862,57 @@
   window.addEventListener('currencyChange', () => setTimeout(renderFlashDealBanner, 40));
   renderFlashDealBanner();
   setTimeout(renderFlashDealBanner, 1400);
+
+  async function initPersonalOfferBanner() {
+    const el = document.getElementById('personalOfferBanner');
+    if (!el) return;
+    try {
+      const qp = new URLSearchParams(window.location.search || '');
+      const tgUser = window.Telegram?.WebApp?.initDataUnsafe?.user || {};
+      const userId = String(tgUser.id || qp.get('tgId') || qp.get('userId') || localStorage.getItem('linkadda_tg_user_id') || '').trim();
+      const username = String(tgUser.username || qp.get('tgUser') || '').replace(/^@/, '').trim();
+      if (userId) { try { localStorage.setItem('linkadda_tg_user_id', userId); } catch (_) {} }
+      if (!userId && !username) return;
+
+      const res = await fetch(`/api/bot/personal-offer?userId=${encodeURIComponent(userId)}&username=${encodeURIComponent(username)}`, { cache: 'no-store' });
+      const data = res.ok ? await res.json().catch(() => null) : null;
+      const offers = Array.isArray(data?.offers) ? data.offers : [];
+      if (!offers.length) { el.style.display = 'none'; return; }
+
+      const offer = offers[0];
+      window.__activePersonalOffer = offer;
+      const allRecs = (typeof getLiveRecords === 'function' ? getLiveRecords() : []) || [];
+      const targetIds = Array.isArray(offer.productIds) ? offer.productIds : ['all'];
+      const targetProd = (!targetIds.includes('all') && targetIds[0])
+        ? allRecs.find(r => r && (String(r.id) === String(targetIds[0]) || String(r.slug) === String(targetIds[0])))
+        : null;
+      const pct = Math.max(5, Math.min(90, Number(offer.discountPct || 20)));
+      const expStr = offer.expiresAt ? new Date(Number(offer.expiresAt)).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+      const claimUrl = targetProd
+        ? `payment.html?productId=${encodeURIComponent(targetProd.id)}&name=${encodeURIComponent(targetProd.title || targetProd.name)}&personalOfferId=${encodeURIComponent(offer.id)}${userId ? `&tgId=${encodeURIComponent(userId)}` : ''}`
+        : `payment.html?productId=pinned-deal&name=${encodeURIComponent('Personal VIP Offer')}&personalOfferId=${encodeURIComponent(offer.id)}${userId ? `&tgId=${encodeURIComponent(userId)}` : ''}`;
+
+      el.innerHTML = `
+        <div style="border-radius:18px;padding:14px 16px;background:linear-gradient(135deg,rgba(236,72,153,0.16),rgba(139,92,246,0.14));border:1px solid rgba(244,114,182,0.4);display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+          <div style="min-width:0;flex:1;">
+            <div style="font-size:13.5px;font-weight:900;color:#f9a8d4;">🎁 ${esc(offer.title || 'Personal VIP Offer')} · ${pct}% OFF</div>
+            <div style="font-size:12px;opacity:0.85;margin-top:3px;">
+              ${targetProd ? `Special discount on <strong>${esc(targetProd.title || targetProd.name)}</strong>` : 'Exclusive personal discount unlocked for your account'}
+              ${expStr ? ` · Valid till ${esc(expStr)}` : ''}
+            </div>
+          </div>
+          ${targetProd ? `
+            <a href="${claimUrl}" class="flash-deal-grab-btn" style="text-decoration:none;padding:8px 14px;" onclick="window.handleCardBuyNow && window.handleCardBuyNow(event, this, '${claimUrl}')"><i class="fa-solid fa-gift"></i> Claim ${pct}% OFF</a>
+          ` : `
+            <button type="button" class="flash-deal-grab-btn" style="padding:8px 14px;" onclick="document.getElementById('categoriesGrid')?.scrollIntoView({behavior:'smooth'})"><i class="fa-solid fa-gift"></i> ${pct}% OFF Unlocked</button>
+          `}
+        </div>
+      `;
+      el.style.display = 'block';
+    } catch (_) {}
+  }
+  setTimeout(initPersonalOfferBanner, 900);
+  window.addEventListener('linkadda:catalog_updated', () => setTimeout(initPersonalOfferBanner, 120));
 
   function getCartTotals() {
     const cart = getCart();

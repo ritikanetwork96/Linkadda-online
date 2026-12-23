@@ -248,6 +248,15 @@ export default async function handler(req, res) {
         });
       }
 
+      if (payload.personalOfferId) {
+        const growth = (await d1GetSetting('growth_config')) || {};
+        const poList = Array.isArray(growth.personalOffers) ? growth.personalOffers : [];
+        const po = poList.find(o => o && o.id === String(payload.personalOfferId) && o.active !== false);
+        if (!po || (Number(po.expiresAt || 0) > 0 && Number(po.expiresAt) <= Date.now())) {
+          return res.status(400).json({ success: false, code: 'PERSONAL_OFFER_EXPIRED', error: 'This personal offer has expired or is no longer active.' });
+        }
+      }
+
       if (cleanUtr) {
         const dupRows = await d1All(
           'SELECT id, order_id, status FROM orders WHERE LOWER(utr) = LOWER(?) LIMIT 10',

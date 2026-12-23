@@ -125,6 +125,186 @@ export default async function handler(req, res) {
 
     const { action, table, id, data, isSingleton } = body;
 
+    if (action === 'users-activity') {
+      const [orders, events, visitors, tgSubsRaw, userFlagsRaw] = await Promise.all([
+        d1All(`SELECT id, order_id, customer_name, customer_email, customer_phone, product_id, product_title, amount, currency, status, created_at, data FROM orders ORDER BY created_at DESC LIMIT 600`),
+        d1All(`SELECT id, event_type, product_id, product_title, visitor_id, created_at, data FROM events ORDER BY created_at DESC LIMIT 800`),
+        d1All(`SELECT id, visitor_id, page, referrer, user_agent, created_at, data FROM visitors ORDER BY created_at DESC LIMIT 500`),
+        d1GetSetting('tg_subscribers').catch(() => null),
+        d1GetSetting('user_flags').catch(() => null),
+      ]);
+
+      const flagsMap = (userFlagsRaw && typeof userFlagsRaw === 'object') ? userFlagsRaw : {};
+      const usersMap = new Map();
+      const ensureUser = (key) => {
+        const clean = String(key || '').trim();
+        if (!clean) return null;
+        if (!usersMap.has(clean)) {
+          usersMap.set(clean, {
+            userKey: clean,
+            tgUserId: /^\d+$/.test(clean) ? clean : '',
+            username: '',
+            name: '',
+            email: '',
+            sourceBot: '',
+            lastActiveAt: 0,
+            ordersCount: 0,
+            paidOrdersCount: 0,
+            totalSpentINR: 0,
+            totalSpentUSD: 0,
+            viewsCount: 0,
+            clicksCount: 0,
+            likesCount: 0,
+            demoCount: 0,
+            categoryHits: {},
+            recentProducts: [],
+            recentEvents: [],
+            orders: [],
+            vip: Boolean(flagsMap[clean]?.vip),
+            blocked: Boolean(flagsMap[clean]?.blocked),
+          });
+        }
+        return usersMap.get(clean);
+      };
+
+      const touchTs = (u, isoOrMs) => {
+        const ts = typeof isoOrMs === 'number' ? isoOrMs : (new Date(isoOrMs || 0).getTime() || 0);
+        if (ts > u.lastActiveAt) u.lastActiveAt = ts;
+      };
+
+      const tgSubs = Array.isArray(tgSubsRaw?.users) ? tgSubsRaw.users : (Array.isArray(tgSubsRaw) ? tgSubsRaw : Object.values(tgSubsRaw || {}));
+      for (const s of tgSubs) {
+        if (!s || typeof s !== 'object') continue;
+        const uid = String(s.chatId || s.userId || s.id || '').trim();
+        if (!uid) continue;
+        const u = ensureUser(uid);
+        if (!u) continue;
+        u.tgUserId = u.tgUserId || uid;
+        if (s.username) u.username = String(s.username).replace(/^@/, '');
+        if (s.firstName || s.name) u.name = String(s.name || [s.firstName, s.lastName].filter(Boolean).join(' ')).trim();
+        if (s.botUsername || s.sourceBot) u.sourceBot = String(s.botUsername || s.sourceBot).replace(/^@/, '');
+        touchTs(u, s.lastSeenAt || s.joinedAt || s.updatedAt || 0);
+      }
+
+      for (const o of (orders || [])) {
+        const d = (o.data && typeof o.data === 'object') ? o.data : {};
+        const uid = String(d.tgUserId || d.tg_user_id || d.visitorId || o.customer_email || o.customer_phone || o.id).trim();
+        const u = ensureUser(uid);
+        if (!u) continue;
+        if (d.tgUserId || d.tg_user_id) u.tgUserId = String(d.tgUserId || d.tg_user_id);
+        if (d.tgUsername) u.username = u.username || String(d.tgUsername).replace(/^@/, '');
+        if (o.customer_name) u.name = u.name || String(o.customer_name);
+        if (o.customer_email) u.email = u.email || String(o.customer_email);
+        const st = String(o.status || '').toLowerCase();
+        if (st !== 'trash' && st !== 'deleted') {
+          u.ordersCount += 1;
+          const amt = Number(o.amount || 0) || 0;
+          if (['approved', 'completed', 'paid'].includes(st)) {
+            u.paidOrdersCount += 1;
+            if (String(o.currency || 'INR').toUpperCase() === 'USD') u.totalSpentUSD += amt;
+            else u.totalSpentINR += amt;
+          }
+          if (u.orders.length < 10) {
+            u.orders.push({
+              id: o.order_id || o.id,
+              productId: o.product_id || '',
+              productTitle: o.product_title || '',
+              amount: amt,
+              currency: o.currency || 'INR',
+              status: o.status || 'pending',
+              createdAt: o.created_at,
+            });
+          }
+        }
+        touchTs(u, o.created_at);
+      }
+
+      for (const ev of (events || [])) {
+        const d = (ev.data && typeof ev.data === 'object') ? ev.data : {};
+        const uid = String(d.tgUserId || d.userId || ev.visitor_id || d.visitorId || '').trim();
+        if (!uid) continue;
+        const u = ensureUser(uid);
+        if (!u) continue;
+        if (d.tgUserId) u.tgUserId = String(d.tgUserId);
+        if (d.tgUsername) u.username = u.username || String(d.tgUsername).replace(/^@/, '');
+        const et = String(ev.event_type || '').toLowerCase();
+        if (et.includes('view')) u.viewsCount += 1;
+        else if (et.includes('like')) u.likesCount += 1;
+        else if (et.includes('demo')) u.demoCount += 1;
+        else u.clicksCount += 1;
+
+        const cat = String(d.category || '').trim();
+        if (cat) u.categoryHits[cat] = (u.categoryHits[cat] || 0) + 1;
+        const pTitle = String(ev.product_title || d.productTitle || ev.product_id || '').trim();
+        if (pTitle && !u.recentProducts.includes(pTitle) && u.recentProducts.length < 8) {
+          u.recentProducts.push(pTitle);
+        }
+        if (u.recentEvents.length < 20) {
+          u.recentEvents.push({
+            type: ev.event_type,
+            productId: ev.product_id || '',
+            productTitle: pTitle,
+            createdAt: ev.created_at,
+          });
+        }
+        touchTs(u, ev.created_at);
+      }
+
+      for (const v of (visitors || [])) {
+        const d = (v.data && typeof v.data === 'object') ? v.data : {};
+        const uid = String(d.tgUserId || v.visitor_id || '').trim();
+        if (!uid) continue;
+        const u = ensureUser(uid);
+        if (!u) continue;
+        if (d.tgUsername) u.username = u.username || String(d.tgUsername).replace(/^@/, '');
+        if (d.firstName) u.name = u.name || String(d.firstName);
+        touchTs(u, v.created_at);
+      }
+
+      const list = Array.from(usersMap.values()).map((u) => {
+        const topCatEntry = Object.entries(u.categoryHits).sort((a, b) => b[1] - a[1])[0];
+        return {
+          ...u,
+          topCategory: topCatEntry ? topCatEntry[0] : '',
+          categoryHits: undefined,
+        };
+      }).sort((a, b) => (b.lastActiveAt || 0) - (a.lastActiveAt || 0));
+
+      return res.status(200).json({ ok: true, users: list.slice(0, 300), total: list.length });
+    }
+
+    if (action === 'toggle-user-flag') {
+      const userKey = String(body.userKey || '').trim();
+      if (!userKey) return res.status(400).json({ error: 'userKey required' });
+      const flags = (await d1GetSetting('user_flags').catch(() => ({}))) || {};
+      const cur = (flags[userKey] && typeof flags[userKey] === 'object') ? { ...flags[userKey] } : {};
+      if (typeof body.vip === 'boolean') cur.vip = body.vip;
+      if (typeof body.blocked === 'boolean') cur.blocked = body.blocked;
+      cur.updatedAt = Date.now();
+      flags[userKey] = cur;
+      await d1SetSetting('user_flags', flags);
+      return res.status(200).json({ ok: true, userKey, flag: cur });
+    }
+
+    if (action === 'send-user-dm') {
+      const chatId = String(body.chatId || body.tgUserId || '').trim();
+      const text = String(body.text || '').trim();
+      if (!chatId || !text) return res.status(400).json({ error: 'chatId and text required' });
+      const { callTelegram } = await import('../telegram/bot.js');
+      const payload = {
+        chat_id: chatId,
+        text,
+        parse_mode: 'HTML',
+      };
+      if (body.buttonText && body.buttonUrl) {
+        payload.reply_markup = {
+          inline_keyboard: [[{ text: String(body.buttonText), web_app: { url: String(body.buttonUrl) } }]],
+        };
+      }
+      const tgRes = await callTelegram('sendMessage', payload);
+      return res.status(200).json({ ok: Boolean(tgRes?.ok), tgRes });
+    }
+
     if (action === 'sync-r2-cache') {
       const syncResult = await syncStoreCacheToR2();
       return res.status(200).json({ success: syncResult.success, ...syncResult });

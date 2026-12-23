@@ -53,6 +53,7 @@ export const NAV_ITEMS = [
   { key: 'orders', label: 'Orders', icon: 'receipt-text', group: 'Overview & Sales', hint: 'Verify payments, approve, reject & deliver' },
   { key: 'screenshots', label: 'Screenshots', icon: 'image', group: 'Overview & Sales', hint: 'All uploaded payment screenshots' },
   { key: 'alerts', label: 'Live Alerts', icon: 'bell', group: 'Overview & Sales', hint: 'Live user clicks, views & activity' },
+  { key: 'users', label: 'Users & Activity', icon: 'users', group: 'Overview & Sales', hint: 'User activities, interests & personal offers' },
 
   // Catalog & Storefront
   { key: 'catalog', label: 'Catalog', icon: 'package', group: 'Catalog & Storefront', hint: 'Products, categories & Demo Bot videos' },

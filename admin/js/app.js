@@ -14406,6 +14406,7 @@ function getDefaultGrowthConfig(raw = {}) {
     couponsEnabled: raw.couponsEnabled !== false,
     coupons: Array.isArray(raw.coupons) ? raw.coupons : [],
     upsellEnabled: Boolean(raw.upsellEnabled),
+    upsellSmartMode: raw.upsellSmartMode !== false,
     upsellProductId: String(raw.upsellProductId || ''),
     upsellPriceINR: Number(raw.upsellPriceINR ?? 29) || 29,
     upsellPriceUSD: Number(raw.upsellPriceUSD ?? 1) || 1,
@@ -14415,6 +14416,7 @@ function getDefaultGrowthConfig(raw = {}) {
     demoAutoDeleteSeconds: Math.max(30, Number(raw.demoAutoDeleteSeconds ?? 180) || 180),
     demoBots: Array.isArray(raw.demoBots) ? raw.demoBots.map(b => String(b || '').replace(/^@/, '').trim()).filter(Boolean) : [],
     demoDefaultBot: String(raw.demoDefaultBot || '').replace(/^@/, '').trim(),
+    personalOffers: Array.isArray(raw.personalOffers) ? raw.personalOffers : [],
     updatedAt: Number(raw.updatedAt || 0),
   };
 }
@@ -14690,8 +14692,9 @@ function renderGrowthManagementView(rawGrowth = {}, fullData = {}) {
           <div class="panel glass" style="padding:16px;border-radius:14px;border:1px solid rgba(16,185,129,0.28);">
             <h3 style="margin:0 0 10px;font-size:15px;display:flex;align-items:center;gap:8px;"><i data-lucide="sparkles" style="color:#34d399;width:18px;"></i> 2. Checkout 1-Click Upsell Add-On</h3>
             ${renderGrowthToggleSwitch('grUpsellEnabled', g.upsellEnabled, 'Show 1-Click Bonus Add-On on Payment', 'window.saveGrowthUpsell()')}
+            ${renderGrowthToggleSwitch('grUpsellSmartMode', g.upsellSmartMode !== false, 'Smart Interest-Based Suggestion (User ke views/category ke hisaab se)', 'window.saveGrowthUpsell()')}
             <div style="margin-bottom:10px;">
-              <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">Upsell Pack</label>
+              <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">Fallback / Fixed Upsell Pack</label>
               <select id="grUpsellProdId" class="input">
                 <option value="">-- Auto Pick Popular Pack --</option>
                 ${allProds.map(p => `<option value="${escapeHtml(p.id)}" ${p.id === g.upsellProductId ? 'selected' : ''}>${escapeHtml(p.title || p.name || p.id)}</option>`).join('')}
@@ -14897,6 +14900,34 @@ function renderGrowthManagementView(rawGrowth = {}, fullData = {}) {
             </div>
           </div>
           <button type="button" class="btn btn-primary" onclick="window.saveGrowthDemoSettings()"><i data-lucide="save"></i> Save Demo Settings</button>
+        </section>
+
+        <!-- 6. PERSONAL OFFERS (USER-SPECIFIC DEALS) -->
+        <section class="panel glass gr-anim-in" style="padding:18px;border:1px solid rgba(236,72,153,0.28);">
+          <div class="panel-head" style="margin-bottom:12px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">
+            <div>
+              <h3 style="margin:0;font-size:15px;display:flex;align-items:center;gap:8px;"><i data-lucide="gift" style="color:#f472b6;"></i> 6. Personal Offers (Specific Users)</h3>
+              <p class="section-subtitle" style="margin:4px 0 0;">Kisi bhi specific user ke liye personal discount offer banayein — unke store aur Telegram bot me alag se dikhega.</p>
+            </div>
+            <button type="button" class="btn btn-primary" onclick="window.openCreatePersonalOfferModal && window.openCreatePersonalOfferModal()"><i data-lucide="plus"></i> New Personal Offer</button>
+          </div>
+          ${g.personalOffers.length ? `
+            <div style="display:grid;gap:8px;">
+              ${g.personalOffers.map((po, idx) => {
+                const targetLabel = [po.targetUsername ? '@' + po.targetUsername : '', po.targetUserId ? 'ID:' + po.targetUserId : ''].filter(Boolean).join(' · ') || 'User';
+                const isExp = Number(po.expiresAt || 0) > 0 && Number(po.expiresAt) <= Date.now();
+                return `
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border-radius:10px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);flex-wrap:wrap;">
+                    <div style="min-width:0;">
+                      <div style="font-size:13px;font-weight:800;">${escapeHtml(po.title || 'Personal VIP Offer')} · <span style="color:#f472b6;">${Number(po.discountPct || 20)}% OFF</span></div>
+                      <div style="font-size:11.5px;color:var(--muted);margin-top:2px;">Target: <strong>${escapeHtml(targetLabel)}</strong> · ${isExp ? '<span style="color:#f87171;">Expired</span>' : (po.expiresAt ? escapeHtml(formatGrowthTimeRemaining(po.expiresAt)) : 'No expiry')}</div>
+                    </div>
+                    <button type="button" class="btn btn-danger" style="padding:5px 10px;font-size:11.5px;" onclick="window.deletePersonalOffer(${idx})"><i data-lucide="trash-2"></i></button>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          ` : `<div style="font-size:12.5px;color:var(--muted);">Abhi koi personal offer active nahi hai. "New Personal Offer" ya Users &amp; Activity page se create karein.</div>`}
         </section>
       `}
     </div>
@@ -15250,6 +15281,7 @@ window.saveGrowthBundle = async function() {
 window.saveGrowthUpsell = async function() {
   const g = getDefaultGrowthConfig(ui.data?.growth_config || {});
   g.upsellEnabled = Boolean(document.getElementById('grUpsellEnabled')?.checked);
+  g.upsellSmartMode = document.getElementById('grUpsellSmartMode') ? Boolean(document.getElementById('grUpsellSmartMode').checked) : (g.upsellSmartMode !== false);
   g.upsellProductId = String(document.getElementById('grUpsellProdId')?.value || '');
   g.upsellPriceINR = Math.max(1, Number(document.getElementById('grUpsellINR')?.value || 29));
   g.upsellPriceUSD = Math.max(0.5, Number(document.getElementById('grUpsellUSD')?.value || 1));
@@ -15439,6 +15471,347 @@ window.sendFlashDealBroadcast = async function() {
   }
 };
 
+// ═══════════════════════════════════════════════════════════════════════════
+// USERS & ACTIVITY + PERSONAL OFFERS MANAGEMENT
+// ═══════════════════════════════════════════════════════════════════════════
+let _usersActivityState = { loading: false, loaded: false, users: [], search: '', filter: 'all' };
+
+window.loadUsersActivity = async function(force = true) {
+  if (_usersActivityState.loading) return;
+  _usersActivityState.loading = true;
+  if (force && ui.route === 'users') renderView(ui.data || {});
+  try {
+    const headers = { 'Content-Type': 'application/json', ...(await getAdminAuthHeaders()) };
+    const res = await fetch('/api/admin/db', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ action: 'users-activity' })
+    });
+    const out = await res.json().catch(() => ({}));
+    if (res.ok && out.ok) {
+      _usersActivityState.users = Array.isArray(out.users) ? out.users : [];
+      _usersActivityState.loaded = true;
+    } else {
+      showToast(out.error || 'Failed to load user activity', 'error');
+    }
+  } catch (err) {
+    showToast('Users load error: ' + err.message, 'error');
+  } finally {
+    _usersActivityState.loading = false;
+    if (ui.route === 'users') renderView(ui.data || {});
+  }
+};
+
+window.setUsersFilter = function(f) {
+  _usersActivityState.filter = f || 'all';
+  renderView(ui.data || {});
+};
+
+window.setUsersSearch = function(val) {
+  _usersActivityState.search = String(val || '');
+  renderView(ui.data || {});
+};
+
+window.toggleUserFlag = async function(userKey, field, nextVal) {
+  try {
+    const headers = { 'Content-Type': 'application/json', ...(await getAdminAuthHeaders()) };
+    const res = await fetch('/api/admin/db', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ action: 'toggle-user-flag', userKey, [field]: Boolean(nextVal) })
+    });
+    const out = await res.json().catch(() => ({}));
+    if (res.ok && out.ok) {
+      const target = _usersActivityState.users.find(u => u.userKey === userKey);
+      if (target) target[field] = Boolean(nextVal);
+      showToast(`User ${field.toUpperCase()} ${nextVal ? 'enabled' : 'removed'}!`, 'success');
+      renderView(ui.data || {});
+    }
+  } catch (err) {
+    showToast('Flag update error: ' + err.message, 'error');
+  }
+};
+
+window.openUserTimelineModal = function(userKey) {
+  const u = _usersActivityState.users.find(x => x.userKey === userKey);
+  if (!u) return;
+  const label = u.name || (u.username ? '@' + u.username : u.userKey);
+  const eventsHtml = (u.recentEvents || []).length
+    ? u.recentEvents.map(ev => `<div style="padding:7px 10px;border-radius:8px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.06);font-size:12px;display:flex;justify-content:space-between;gap:8px;"><span><strong>${escapeHtml(ev.type || 'event')}</strong> · ${escapeHtml(ev.productTitle || ev.productId || '-')}</span><span style="color:var(--muted);white-space:nowrap;">${escapeHtml(String(ev.createdAt || '').slice(0, 16).replace('T', ' '))}</span></div>`).join('')
+    : '<div style="font-size:12px;color:var(--muted);">No recent events logged.</div>';
+  const ordersHtml = (u.orders || []).length
+    ? u.orders.map(o => `<div style="padding:7px 10px;border-radius:8px;background:rgba(16,185,129,0.06);border:1px solid rgba(16,185,129,0.2);font-size:12px;display:flex;justify-content:space-between;gap:8px;"><span><strong>${escapeHtml(o.productTitle || o.id)}</strong> (${escapeHtml(o.status)})</span><span>${o.currency === 'USD' ? '$' : '₹'}${Number(o.amount || 0)}</span></div>`).join('')
+    : '<div style="font-size:12px;color:var(--muted);">No orders yet.</div>';
+
+  openModal({
+    title: `User Activity · ${label}`,
+    body: `
+      <div style="display:grid;gap:12px;">
+        <div style="display:flex;flex-wrap:wrap;gap:8px;font-size:12px;">
+          ${u.tgUserId ? `<span class="chip">TG ID: ${escapeHtml(u.tgUserId)}</span>` : ''}
+          ${u.username ? `<span class="chip">@${escapeHtml(u.username)}</span>` : ''}
+          ${u.topCategory ? `<span class="chip">Top Interest: ${escapeHtml(u.topCategory)}</span>` : ''}
+          <span class="chip">Views: ${u.viewsCount} · Clicks: ${u.clicksCount} · Demos: ${u.demoCount}</span>
+        </div>
+        <div>
+          <div style="font-size:12.5px;font-weight:800;margin-bottom:6px;">Orders (${u.ordersCount})</div>
+          <div style="display:grid;gap:6px;max-height:160px;overflow:auto;">${ordersHtml}</div>
+        </div>
+        <div>
+          <div style="font-size:12.5px;font-weight:800;margin-bottom:6px;">Recent Activity Timeline</div>
+          <div style="display:grid;gap:6px;max-height:220px;overflow:auto;">${eventsHtml}</div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          ${u.tgUserId ? `<button type="button" class="btn btn-primary" onclick="closeModal(); window.openCreatePersonalOfferModal('${escapeHtml(u.tgUserId)}', '${escapeHtml(u.username || '')}', '${escapeHtml(label)}')">🎁 Create Personal Offer</button>` : ''}
+          ${u.tgUserId ? `<button type="button" class="btn btn-ghost" onclick="closeModal(); window.openSendUserDmModal('${escapeHtml(u.tgUserId)}', '${escapeHtml(label)}')">💬 Send TG DM</button>` : ''}
+        </div>
+      </div>
+    `
+  });
+};
+
+window.openSendUserDmModal = function(tgUserId, label = '') {
+  openModal({
+    title: `Send Telegram DM · ${label || tgUserId}`,
+    body: `
+      <div style="display:grid;gap:10px;">
+        <div>
+          <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">Message (HTML supported)</label>
+          <textarea id="dmUserMsgText" class="input" rows="4" placeholder="Hi! Special discount just for you..."></textarea>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+          <div>
+            <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">Button Text (Optional)</label>
+            <input id="dmUserBtnText" class="input" value="🎁 Open Store" />
+          </div>
+          <div>
+            <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">Button URL (Optional)</label>
+            <input id="dmUserBtnUrl" class="input" value="https://linkadda-online.onrender.com" />
+          </div>
+        </div>
+        <button type="button" class="btn btn-primary" onclick="window.executeSendUserDm('${escapeHtml(tgUserId)}')">Send Message Now</button>
+      </div>
+    `
+  });
+};
+
+window.executeSendUserDm = async function(tgUserId) {
+  const text = String(document.getElementById('dmUserMsgText')?.value || '').trim();
+  const buttonText = String(document.getElementById('dmUserBtnText')?.value || '').trim();
+  const buttonUrl = String(document.getElementById('dmUserBtnUrl')?.value || '').trim();
+  if (!text) { showToast('Enter a message first!', 'warning'); return; }
+  try {
+    const headers = { 'Content-Type': 'application/json', ...(await getAdminAuthHeaders()) };
+    const res = await fetch('/api/admin/db', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ action: 'send-user-dm', chatId: tgUserId, text, buttonText, buttonUrl })
+    });
+    const out = await res.json().catch(() => ({}));
+    if (res.ok && out.ok) {
+      closeModal();
+      showToast('Message sent to user on Telegram!', 'success');
+    } else {
+      showToast(out.tgRes?.description || out.error || 'Failed to send DM', 'error');
+    }
+  } catch (err) {
+    showToast('Send DM error: ' + err.message, 'error');
+  }
+};
+
+window.openCreatePersonalOfferModal = function(prefillUserId = '', prefillUsername = '', prefillLabel = '') {
+  const allProds = listCollection('products');
+  openModal({
+    title: `🎁 Create Personal Offer${prefillLabel ? ' · ' + prefillLabel : ''}`,
+    body: `
+      <div style="display:grid;gap:10px;">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+          <div>
+            <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">Telegram User ID</label>
+            <input id="poUserId" class="input" value="${escapeHtml(prefillUserId)}" placeholder="e.g. 123456789" />
+          </div>
+          <div>
+            <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">Telegram @username (Optional)</label>
+            <input id="poUsername" class="input" value="${escapeHtml(prefillUsername)}" placeholder="without @" />
+          </div>
+        </div>
+        <div>
+          <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">Offer Title</label>
+          <input id="poTitle" class="input" value="Special Personal VIP Offer Just For You" />
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+          <div>
+            <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">Discount (%)</label>
+            <input id="poDiscount" type="number" class="input" min="5" max="90" value="25" />
+          </div>
+          <div>
+            <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">Valid For (Hours)</label>
+            <input id="poHours" type="number" class="input" min="1" max="720" value="24" />
+          </div>
+        </div>
+        <div>
+          <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">Target Product</label>
+          <select id="poProductId" class="input">
+            <option value="all">All Packs (Storewide Personal Discount)</option>
+            ${allProds.map(p => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.title || p.name || p.id)}</option>`).join('')}
+          </select>
+        </div>
+        <label style="display:flex;align-items:center;gap:8px;font-size:12.5px;cursor:pointer;">
+          <input type="checkbox" id="poNotifyTg" checked style="accent-color:#f472b6;" />
+          <span>Notify user immediately on Telegram Bot</span>
+        </label>
+        <button type="button" class="btn btn-primary" onclick="window.savePersonalOffer()">Save &amp; Activate Personal Offer</button>
+      </div>
+    `
+  });
+};
+
+window.savePersonalOffer = async function() {
+  const targetUserId = String(document.getElementById('poUserId')?.value || '').trim();
+  const targetUsername = String(document.getElementById('poUsername')?.value || '').replace(/^@/, '').trim();
+  if (!targetUserId && !targetUsername) {
+    showToast('Telegram User ID ya @username enter karein!', 'warning');
+    return;
+  }
+  const title = String(document.getElementById('poTitle')?.value || '').trim() || 'Special Personal VIP Offer';
+  const discountPct = Math.max(5, Math.min(90, Number(document.getElementById('poDiscount')?.value || 25)));
+  const hours = Math.max(1, Math.min(720, Number(document.getElementById('poHours')?.value || 24)));
+  const productId = String(document.getElementById('poProductId')?.value || 'all').trim();
+  const notifyTg = Boolean(document.getElementById('poNotifyTg')?.checked);
+
+  const offer = {
+    id: `po_${Date.now()}`,
+    targetUserId,
+    targetUsername,
+    title,
+    discountPct,
+    productIds: productId === 'all' ? ['all'] : [productId],
+    expiresAt: Date.now() + hours * 3600000,
+    active: true,
+    createdAt: Date.now(),
+  };
+
+  const g = getDefaultGrowthConfig(ui.data?.growth_config || {});
+  g.personalOffers = [offer, ...(g.personalOffers || [])].slice(0, 100);
+  await persistGrowthConfig(g, `Personal Offer (${discountPct}% OFF) created!`);
+  closeModal();
+
+  if (notifyTg && targetUserId) {
+    try {
+      const headers = { 'Content-Type': 'application/json', ...(await getAdminAuthHeaders()) };
+      const msg = `🎁 <b>${escapeHtml(title)}</b>\n\nAapke liye special <b>${discountPct}% OFF</b> unlock ho gaya hai (${hours}h valid)! Neeche button tap karke claim karein:`;
+      const btnUrl = productId !== 'all'
+        ? `https://linkadda-online.onrender.com/?productId=${encodeURIComponent(productId)}&tgId=${encodeURIComponent(targetUserId)}`
+        : `https://linkadda-online.onrender.com/?tgId=${encodeURIComponent(targetUserId)}`;
+      await fetch('/api/admin/db', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ action: 'send-user-dm', chatId: targetUserId, text: msg, buttonText: `🎁 Claim ${discountPct}% OFF`, buttonUrl: btnUrl })
+      });
+    } catch (_) {}
+  }
+};
+
+window.deletePersonalOffer = async function(idx) {
+  const g = getDefaultGrowthConfig(ui.data?.growth_config || {});
+  g.personalOffers.splice(idx, 1);
+  await persistGrowthConfig(g, 'Personal Offer deleted!');
+};
+
+function renderUsersActivityView() {
+  if (!_usersActivityState.loaded && !_usersActivityState.loading) {
+    setTimeout(() => window.loadUsersActivity(false), 50);
+  }
+  const allUsers = _usersActivityState.users || [];
+  const q = _usersActivityState.search.trim().toLowerCase();
+  const f = _usersActivityState.filter || 'all';
+  const filtered = allUsers.filter(u => {
+    if (f === 'buyers' && u.paidOrdersCount <= 0) return false;
+    if (f === 'intent' && (u.paidOrdersCount > 0 || (u.viewsCount + u.demoCount + u.clicksCount) < 1)) return false;
+    if (f === 'tg' && !u.tgUserId) return false;
+    if (f === 'vip' && !u.vip) return false;
+    if (q) {
+      const hay = `${u.name} ${u.username} ${u.tgUserId} ${u.email} ${u.topCategory} ${(u.recentProducts || []).join(' ')}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  const buyersCount = allUsers.filter(u => u.paidOrdersCount > 0).length;
+  const intentCount = allUsers.filter(u => u.paidOrdersCount === 0 && (u.viewsCount + u.demoCount + u.clicksCount) > 0).length;
+  const tgCount = allUsers.filter(u => Boolean(u.tgUserId)).length;
+
+  return `
+    <div style="display:grid;gap:16px;">
+      <section class="panel glass" style="padding:18px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
+          <div>
+            <h2 style="margin:0;font-size:18px;display:flex;align-items:center;gap:8px;"><i data-lucide="users" style="color:#38bdf8;"></i> Users &amp; Live Activity</h2>
+            <p class="section-subtitle" style="margin:4px 0 0;">Har user ke views, demo plays, clicks, orders aur direct actions (DM, Personal Offer, VIP/Block).</p>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-primary" onclick="window.openCreatePersonalOfferModal()"><i data-lucide="gift"></i> New Personal Offer</button>
+            <button type="button" class="btn btn-ghost" onclick="window.loadUsersActivity(true)"><i data-lucide="refresh-cw"></i> Refresh</button>
+          </div>
+        </div>
+
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:14px;">
+          <div class="tp-kpi-card"><div class="tp-kpi-label">Total Tracked Users</div><div class="tp-kpi-val">${allUsers.length}</div></div>
+          <div class="tp-kpi-card"><div class="tp-kpi-label">Telegram Users</div><div class="tp-kpi-val">${tgCount}</div></div>
+          <div class="tp-kpi-card"><div class="tp-kpi-label">High Intent (No Buy)</div><div class="tp-kpi-val" style="color:#fbbf24;">${intentCount}</div></div>
+          <div class="tp-kpi-card"><div class="tp-kpi-label">Paid Buyers</div><div class="tp-kpi-val" style="color:#34d399;">${buyersCount}</div></div>
+        </div>
+
+        <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-bottom:12px;">
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            ${[
+              ['all', 'All Users'],
+              ['intent', 'High Intent'],
+              ['buyers', 'Buyers'],
+              ['tg', 'TG Bot Users'],
+              ['vip', 'VIP']
+            ].map(([k, lbl]) => `<button type="button" class="btn ${f === k ? 'btn-primary' : 'btn-ghost'}" style="padding:6px 12px;font-size:12px;" onclick="window.setUsersFilter('${k}')">${lbl}</button>`).join('')}
+          </div>
+          <input type="text" class="input" style="max-width:260px;" placeholder="Search name, @user, ID, interest..." value="${escapeHtml(_usersActivityState.search)}" oninput="window.setUsersSearch(this.value)" />
+        </div>
+
+        ${_usersActivityState.loading && !allUsers.length ? `
+          <div style="padding:28px;text-align:center;color:var(--muted);">Loading user activities from D1...</div>
+        ` : (filtered.length ? `
+          <div style="display:grid;gap:10px;">
+            ${filtered.slice(0, 80).map(u => {
+              const title = u.name || (u.username ? '@' + u.username : u.userKey);
+              return `
+                <div style="padding:12px 14px;border-radius:12px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+                  <div style="min-width:220px;flex:1;">
+                    <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                      <strong style="font-size:13.5px;">${escapeHtml(title)}</strong>
+                      ${u.username ? `<span class="chip" style="font-size:11px;">@${escapeHtml(u.username)}</span>` : ''}
+                      ${u.vip ? `<span class="chip" style="font-size:10.5px;background:rgba(245,158,11,0.2);color:#fbbf24;">VIP</span>` : ''}
+                      ${u.blocked ? `<span class="chip" style="font-size:10.5px;background:rgba(239,68,68,0.2);color:#f87171;">Blocked</span>` : ''}
+                      ${u.topCategory ? `<span class="chip" style="font-size:10.5px;background:rgba(56,189,248,0.16);color:#38bdf8;">Interest: ${escapeHtml(u.topCategory)}</span>` : ''}
+                    </div>
+                    <div style="font-size:11.5px;color:var(--muted);margin-top:4px;">
+                      Views: <strong>${u.viewsCount}</strong> · Clicks: <strong>${u.clicksCount}</strong> · Demos: <strong>${u.demoCount}</strong> · Orders: <strong>${u.paidOrdersCount}/${u.ordersCount}</strong>
+                      ${u.totalSpentINR > 0 ? ` · Spent: <strong style="color:#34d399;">₹${u.totalSpentINR}</strong>` : ''}
+                    </div>
+                  </div>
+                  <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                    <button type="button" class="btn btn-ghost" style="padding:6px 10px;font-size:11.5px;" onclick="window.openUserTimelineModal('${escapeHtml(u.userKey)}')">Timeline</button>
+                    ${u.tgUserId ? `<button type="button" class="btn btn-primary" style="padding:6px 10px;font-size:11.5px;" onclick="window.openCreatePersonalOfferModal('${escapeHtml(u.tgUserId)}', '${escapeHtml(u.username || '')}', '${escapeHtml(title)}')">🎁 Offer</button>` : ''}
+                    ${u.tgUserId ? `<button type="button" class="btn btn-ghost" style="padding:6px 10px;font-size:11.5px;" onclick="window.openSendUserDmModal('${escapeHtml(u.tgUserId)}', '${escapeHtml(title)}')">DM</button>` : ''}
+                    <button type="button" class="btn btn-ghost" style="padding:6px 10px;font-size:11.5px;" onclick="window.toggleUserFlag('${escapeHtml(u.userKey)}', 'vip', ${!u.vip})">${u.vip ? 'Un-VIP' : 'VIP'}</button>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        ` : `<div style="padding:24px;text-align:center;color:var(--muted);">No matching users found.</div>`)}
+      </section>
+    </div>
+  `;
+}
+
 function renderView(data) {
   try {
     ui.data = data;
@@ -15492,6 +15865,7 @@ function renderView(data) {
       html = renderOrdersManagementView(data.orders || {}, data || {});
     }
     else if (current === 'alerts') html = renderAlertsFullPage();
+    else if (current === 'users') html = renderUsersActivityView();
     else if (current === 'growth') html = renderGrowthManagementView(data.growth_config || {}, data || {});
     else if (current === 'telegram') html = renderTelegramBotPageView(data);
     else if (current === 'welcome') {
