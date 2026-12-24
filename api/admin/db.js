@@ -427,8 +427,50 @@ export default async function handler(req, res) {
 
     if (action === 'set') {
       if (isSingleton) {
+        let prevPayment = null;
+        if (String(id || '') === 'payment') {
+          prevPayment = await d1GetSetting('payment').catch(() => null);
+        }
         await d1SetSetting(id, data);
         if (shouldRefreshR2()) syncStoreCacheToR2().catch(() => {});
+
+        if (String(id || '') === 'payment') {
+          (async () => {
+            try {
+              const prevObj = (prevPayment && typeof prevPayment === 'object') ? prevPayment : {};
+              const nextObj = (data && typeof data === 'object') ? data : {};
+              const allKeys = Array.from(new Set([...Object.keys(prevObj), ...Object.keys(nextObj)]));
+              const changedKeys = allKeys.filter(k => k !== 'updatedAt' && k !== 'updated_at' && JSON.stringify(prevObj[k] ?? '') !== JSON.stringify(nextObj[k] ?? ''));
+              if (!changedKeys.length && prevPayment) return;
+
+              const clientIp = getClientIp(req);
+              const nowIso = new Date().toISOString();
+              await d1Run(
+                `INSERT INTO events (event_type, product_id, product_title, data, created_at) VALUES (?, ?, ?, ?, ?)`,
+                ['payment_changed', 'payment', 'Payment Settings Updated', JSON.stringify({ changedKeys, ip: clientIp, timestamp: Date.now() }), nowIso]
+              ).catch(() => {});
+
+              const { callTelegram, getAdminChatIds } = await import('../telegram/bot.js');
+              const adminIds = getAdminChatIds();
+              if (adminIds.length) {
+                const summaryLines = changedKeys.slice(0, 8).map(k => `• <b>${k}</b>: <code>${String(nextObj[k] ?? '').slice(0, 60) || '(cleared)'}</code>`);
+                const alertText = [
+                  `🚨 <b>SECURITY ALERT: Payment Details Changed</b>`,
+                  ``,
+                  summaryLines.length ? summaryLines.join('\n') : '• Payment configuration saved',
+                  ``,
+                  `🌐 IP: <code>${clientIp}</code>`,
+                  `🕒 Time: <code>${nowIso}</code>`
+                ].join('\n');
+                await Promise.allSettled(
+                  adminIds.map(chatId => callTelegram('sendMessage', { chat_id: chatId, text: alertText, parse_mode: 'HTML' }))
+                );
+              }
+            } catch (alertErr) {
+              console.warn('[Payment Change Alert Error]:', alertErr.message);
+            }
+          })();
+        }
         return res.status(200).json({ success: true });
       }
 

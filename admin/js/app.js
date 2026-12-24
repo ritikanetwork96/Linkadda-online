@@ -14899,7 +14899,10 @@ function renderGrowthManagementView(rawGrowth = {}, fullData = {}) {
               <input type="text" id="grDemoDefaultBot" class="input" value="${escapeHtml(g.demoDefaultBot)}" placeholder="Optional fallback @username" />
             </div>
           </div>
-          <button type="button" class="btn btn-primary" onclick="window.saveGrowthDemoSettings()"><i data-lucide="save"></i> Save Demo Settings</button>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-primary" onclick="window.saveGrowthDemoSettings()"><i data-lucide="save"></i> Save Demo Settings</button>
+            <button type="button" class="btn btn-ghost" style="border-color:rgba(56,189,248,0.35);color:#38bdf8;" onclick="window.openDemoBotManagerModal && window.openDemoBotManagerModal()"><i data-lucide="key"></i> Set Preview Bot Token / Manage Pool</button>
+          </div>
         </section>
 
         <!-- 6. PERSONAL OFFERS (USER-SPECIFIC DEALS) -->
@@ -15065,6 +15068,13 @@ window.openDemoBotManagerModal = function() {
           <input type="text" id="dmPoolInput" class="input" value="${escapeHtml(botPool.join(', '))}" placeholder="DemoBot1, DemoBot2, DemoBot3" style="flex:1;min-width:200px;" />
           <button type="button" class="btn btn-primary" onclick="window.saveDemoPoolFromModal()">Save Bots</button>
         </div>
+        <div style="margin-top:10px;padding-top:10px;border-top:1px dashed rgba(56,189,248,0.28);">
+          <div style="font-size:11.5px;font-weight:800;color:#38bdf8;margin-bottom:6px;">⚡ Set Preview Bot Token (1-Click Connect + Auto-Webhook)</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-start;">
+            <textarea id="dmPreviewTokensInput" class="input" rows="2" placeholder="Paste 1 or more Bot Tokens (one per line)&#10;e.g. 9158183333:AAERBhLD..." style="flex:1;min-width:220px;font-family:monospace;font-size:12px;"></textarea>
+            <button type="button" class="btn btn-primary" style="background:linear-gradient(135deg,#0284c7,#2563eb);" onclick="window.connectPreviewBotTokens()"><i data-lucide="key"></i> Set Preview Bot Token</button>
+          </div>
+        </div>
       </div>
 
       <!-- 1-Click Bot Swap -->
@@ -15217,6 +15227,50 @@ window.saveDemoPoolFromModal = async function() {
   g.demoBots = raw.split(/[\s,]+/).map(s => s.replace(/^@/, '').trim()).filter(Boolean);
   if (!g.demoDefaultBot && g.demoBots[0]) g.demoDefaultBot = g.demoBots[0];
   await persistGrowthConfig(g, 'Demo Bot pool updated!');
+  window.openDemoBotManagerModal();
+};
+
+window.connectPreviewBotTokens = async function() {
+  const raw = String(document.getElementById('dmPreviewTokensInput')?.value || '').trim();
+  const tokens = raw.split(/[\r\n,]+/).map(s => s.trim()).filter(t => t.includes(':'));
+  if (!tokens.length) {
+    showToast('Valid Bot Token paste karein (e.g. 9158183333:AAER...)', 'warning');
+    return;
+  }
+  showToast(`Connecting ${tokens.length} preview bot(s)...`, 'info');
+  const headers = { 'Content-Type': 'application/json', ...(await getAdminAuthHeaders()) };
+  const addedUsernames = [];
+  const errors = [];
+
+  for (const token of tokens) {
+    try {
+      const res = await telegramApiFetch('/api/telegram/bot?action=add-bot', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ token })
+      });
+      const out = await res.json().catch(() => ({}));
+      if (res.ok && out.ok) {
+        const uname = String(out.bot?.username || '').replace(/^@/, '').trim();
+        if (uname) addedUsernames.push(uname);
+      } else {
+        errors.push(out.error || 'Token rejected');
+      }
+    } catch (err) {
+      errors.push(err.message);
+    }
+  }
+
+  if (addedUsernames.length) {
+    const g = getDefaultGrowthConfig(ui.data?.growth_config || {});
+    const merged = Array.from(new Set([...(g.demoBots || []), ...addedUsernames]));
+    g.demoBots = merged;
+    if (!g.demoDefaultBot) g.demoDefaultBot = addedUsernames[0];
+    await persistGrowthConfig(g, `Connected ${addedUsernames.map(u => '@' + u).join(', ')} to Preview Pool!`);
+  }
+  if (errors.length) {
+    showToast(`Some tokens failed: ${errors[0]}`, 'error');
+  }
   window.openDemoBotManagerModal();
 };
 
