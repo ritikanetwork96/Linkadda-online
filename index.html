@@ -11361,4 +11361,218 @@
   <div id="notifDetailModal" class="notif-detail-modal" style="display: none;" onclick="if(event.target === this) window.closeNotificationDetailModal && window.closeNotificationDetailModal()">
     <div class="notif-detail-card" role="dialog" aria-modal="true">
       <div class="notif-detail-header">
-... [truncated for diff preview]
+        <div class="notif-detail-head-meta">
+          <div class="notif-detail-icon-wrap" id="notifDetailIcon">
+            <i class="fa-solid fa-circle-check"></i>
+          </div>
+          <div>
+            <h3 class="notif-detail-title" id="notifDetailTitle">Order Approved! 🎉</h3>
+            <span class="notif-detail-time" id="notifDetailTime">Just now</span>
+          </div>
+        </div>
+        <button type="button" class="btn-notif-detail-close" onclick="window.closeNotificationDetailModal && window.closeNotificationDetailModal()" aria-label="Close message">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <div class="notif-detail-body">
+        <div class="notif-detail-status-pill" id="notifDetailStatusPill">
+          <i class="fa-solid fa-circle-check"></i> <span id="notifDetailStatusText">Order Verified &amp; Approved</span>
+        </div>
+
+        <div class="notif-detail-order-box" id="notifDetailOrderBox" style="display: none;">
+          <div class="notif-detail-row">
+            <span class="notif-detail-lbl">Purchased Item</span>
+            <strong class="notif-detail-val" id="notifDetailItemName">—</strong>
+          </div>
+          <div class="notif-detail-row">
+            <span class="notif-detail-lbl">Order Ref</span>
+            <code class="notif-detail-code" id="notifDetailOrderId">—</code>
+          </div>
+        </div>
+
+        <div class="notif-detail-desc-box">
+          <p class="notif-detail-message-text" id="notifDetailMessageText">
+            Your order has been approved! Content access and VIP Telegram details are now unlocked.
+          </p>
+        </div>
+
+        <!-- TELEGRAM VIP GROUP / CHANNEL ACTION -->
+        <div class="notif-detail-action-container" id="notifDetailActionContainer" style="display: none;">
+          <a href="#" target="_blank" rel="noopener" id="notifDetailVipLinkBtn" class="btn-vip-channel-direct">
+            <i class="fa-brands fa-telegram"></i>
+            <span id="notifDetailVipBtnLabel">Join Telegram VIP Channel / Group</span>
+          </a>
+          <button type="button" id="notifDetailCopyBtn" class="btn-vip-copy-link" onclick="window.copyNotifVipLink && window.copyNotifVipLink(this)">
+            <i class="fa-regular fa-clone"></i>
+            <span>Copy VIP Link</span>
+          </button>
+          <div class="notif-detail-guarantee">
+            <i class="fa-solid fa-shield-halved" style="color:#10b981;"></i>
+            <span>100% Verified VIP Channel Access • Private &amp; Discrete</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== LINKADDA FULL-PAGE NATIVE APP SEARCH VIEW ===== -->
+  <div id="appSearchView" class="app-search-view" style="display: none;">
+    <!-- Search Top App Bar -->
+    <header class="app-search-topbar">
+      <button type="button" class="btn-search-top-back" id="btnBackFromSearch" onclick="window.hideSearchPage && window.hideSearchPage()" aria-label="Back to store">
+        <i class="fa-solid fa-arrow-left"></i>
+        <span class="back-btn-text">Store</span>
+      </button>
+
+      <div class="app-search-input-wrap">
+        <i class="fa-solid fa-magnifying-glass search-bar-icon"></i>
+        <input type="search" id="appSearchInput" class="app-search-input" placeholder="Search products, categories..." autocomplete="off" spellcheck="false" enterkeyhint="search" />
+        <button type="button" class="btn-search-clear" id="appSearchClear" style="display: none;" aria-label="Clear search">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <button type="button" class="btn-search-action" id="appSearchSubmitBtn" aria-label="Search">
+        <i class="fa-solid fa-magnifying-glass search-submit-icon"></i>
+        <span class="search-submit-text">Search</span>
+      </button>
+    </header>
+
+    <!-- Search Scrollable Content -->
+    <main class="app-search-body">
+      <!-- 1. DISCOVERY CONTAINER (Visible when query is empty: Recent + Trending Searches + Trending Picks + New Releases) -->
+      <div id="searchDiscoverySection" class="search-discovery-section">
+        <!-- A. Recent Searches (Name Only Chips) -->
+        <section class="search-section-block" id="searchRecentBlock" style="display: none;">
+          <div class="search-section-head">
+            <h3 class="search-section-title">
+              <i class="fa-solid fa-clock-rotate-left"></i> Recent Searches
+            </h3>
+            <button type="button" class="btn-search-clear-recent" id="btnClearAllRecentSearches">
+              Clear All
+            </button>
+          </div>
+          <div class="search-recent-chips" id="searchRecentChipsList">
+            <!-- Dynamically populated name-only chips with remove buttons -->
+          </div>
+        </section>
+
+        <!-- B. Trending Searches Quick Tags -->
+        <section class="search-section-block">
+          <div class="search-section-head">
+            <h3 class="search-section-title">
+              <i class="fa-solid fa-fire-flame-curved" style="color: #f43f5e;"></i> Trending Searches
+            </h3>
+          </div>
+          <div class="search-tags-cloud" id="searchTrendingTags">
+            <button type="button" class="search-trend-tag" data-query="Trending">
+              <i class="fa-solid fa-arrow-trend-up"></i> Trending Now
+            </button>
+            <button type="button" class="search-trend-tag" data-query="Indian">
+              <span>🇮🇳</span> Indian Exclusive
+            </button>
+            <button type="button" class="search-trend-tag" data-query="VIP">
+              <i class="fa-solid fa-crown" style="color: #eab308;"></i> VIP Packs
+            </button>
+            <button type="button" class="search-trend-tag" data-query="4K">
+              <i class="fa-solid fa-film" style="color: #06b6d4;"></i> 4K Ultra HD
+            </button>
+            <button type="button" class="search-trend-tag" data-query="New">
+              <i class="fa-solid fa-sparkles" style="color: #ec4899;"></i> New Drops
+            </button>
+          </div>
+        </section>
+
+        <!-- C. Curated Trending Picks (4-6 Curated Items) -->
+        <section class="search-section-block">
+          <div class="search-section-head">
+            <h3 class="search-section-title">
+              <i class="fa-solid fa-bolt" style="color: #f59e0b;"></i> Trending Picks
+            </h3>
+            <span class="search-section-badge">Hot</span>
+          </div>
+          <div class="search-cards-grid" id="searchTrendingPicksGrid">
+            <!-- Injected dynamically: 4-6 cards only -->
+          </div>
+        </section>
+
+        <!-- D. Curated New Releases (4 Curated Items) -->
+        <section class="search-section-block">
+          <div class="search-section-head">
+            <h3 class="search-section-title">
+              <i class="fa-solid fa-star" style="color: #a855f7;"></i> New Releases
+            </h3>
+            <span class="search-section-badge new">Fresh</span>
+          </div>
+          <div class="search-cards-grid" id="searchNewReleasesGrid">
+            <!-- Injected dynamically: 4 newest cards only -->
+          </div>
+        </section>
+      </div>
+
+      <!-- 2. ACTIVE SEARCH RESULTS CONTAINER (Products + Categories ONLY) -->
+      <div id="searchResultsSection" class="search-results-section" style="display: none;">
+        <!-- Matched Categories -->
+        <div id="searchCategoriesWrap" class="search-categories-block" style="display: none;">
+          <div class="search-group-header">
+            <i class="fa-solid fa-layer-group"></i> Categories (<span id="searchCategoriesCount">0</span>)
+          </div>
+          <div class="search-categories-list" id="searchCategoriesList"></div>
+        </div>
+
+        <!-- Matched Products -->
+        <div id="searchProductsWrap" class="search-products-block" style="display: none;">
+          <div class="search-group-header">
+            <i class="fa-solid fa-bag-shopping"></i> Products (<span id="searchProductsCount">0</span>)
+          </div>
+          <div class="search-cards-grid" id="searchProductsList"></div>
+        </div>
+
+        <!-- No Results Fallback -->
+        <div id="searchEmptyState" class="search-empty-card" style="display: none;">
+          <div class="search-empty-icon"><i class="fa-solid fa-magnifying-glass-minus"></i></div>
+          <h4 class="search-empty-title">No matching packs found</h4>
+          <p class="search-empty-sub">We couldn't find anything matching "<strong id="searchEmptyTerm"></strong>". Try searching for "Indian", "VIP", "4K", or explore Trending picks.</p>
+          <button type="button" class="btn-search-reset" id="btnSearchReset">
+            <i class="fa-solid fa-rotate-left"></i> View Trending
+          </button>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script type="module" src="media-resolver.js?v=20261013_v1"></script>
+  <script src="live-ticker.js?v=20261225_v1"></script>
+  <script src="linkadda-store.js?v=20261225_v1"></script>
+  <script type="module" src="auth-modal.js?v=20261202_v1"></script>
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('/sw.js').catch(() => {});
+      });
+    }
+    document.addEventListener('click', (e) => {
+      const buyBtn = e.target.closest('.fk-card-btn-buy, .fk-btn-buy-action, .rv-btn-buy');
+      if (buyBtn && !buyBtn.dataset.originalHtml) {
+        buyBtn.dataset.originalHtml = buyBtn.innerHTML;
+        buyBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Opening...';
+        return;
+      }
+      const btn = e.target.closest('.fk-card-btn-cart, .fk-btn-cart-action, .btn-card-add-cart');
+      if (!btn || btn.dataset.cartAnimActive === '1') return;
+      btn.dataset.cartAnimActive = '1';
+      const origHtml = btn.innerHTML;
+      btn.classList.add('is-cart-animating');
+      setTimeout(() => {
+        btn.classList.remove('is-cart-animating');
+        btn.innerHTML = '<i class="bi bi-check-lg"></i> Added';
+        setTimeout(() => {
+          btn.innerHTML = origHtml;
+          delete btn.dataset.cartAnimActive;
+        }, 1100);
+      }, 280);
+    }, { passive: true });
+  </script>
+</body>
+</html>
